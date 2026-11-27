@@ -1,0 +1,155 @@
+import React, { useState } from 'react';
+import { Heart, Star } from 'lucide-react';
+import { Product } from '../types';
+import { useStore } from '../context/StoreContext';
+import { useT } from '../i18n/translations';
+import { BagArrowAnim } from './Animations';
+import { FadeImage } from './MotionPrimitives';
+
+export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
+  const { lang, navigate, wishlistIds, toggleWishlist, addToCart, showToast } = useStore();
+  const t = useT(lang);
+  const [imgError, setImgError] = useState(false);
+  const [heartAnim, setHeartAnim] = useState(false);
+  const [quickAddKey, setQuickAddKey] = useState(0);
+
+  const isWishlisted = wishlistIds.includes(product.id);
+  const effectivePrice = product.discountPrice ?? product.price;
+  const hasDiscount = product.discountPrice !== undefined && product.discountPrice < product.price;
+  const name = lang === 'bn' ? product.nameBn : product.nameEn;
+  const category = lang === 'bn' ? product.categoryBn : product.categoryEn;
+
+  const handleHeart = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setHeartAnim(true);
+    setTimeout(() => setHeartAnim(false), 380);
+    toggleWishlist(product.id);
+  };
+
+  const handleQuickAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setQuickAddKey((k) => k + 1);
+    const defaultSize = product.sizes[0] || 'M';
+    const defaultColor = product.colors[0]?.nameEn || 'Default';
+    const defaultColorHex = product.colors[0]?.hex || '#1F1A16';
+    const stockKey = `${defaultSize}_${defaultColor}`;
+    const variantAvail = product.variantStock?.[stockKey] ?? product.totalStock ?? 1;
+
+    addToCart({
+      key: `${product.id}_${defaultSize}_${defaultColor}`,
+      productId: product.id,
+      sku: product.sku,
+      nameEn: product.nameEn,
+      nameBn: product.nameBn,
+      image: product.images[0] || '',
+      size: defaultSize,
+      color: defaultColor,
+      colorHex: defaultColorHex,
+      unitPrice: effectivePrice,
+      quantity: 1,
+      maxStock: Math.max(1, variantAvail),
+    });
+    showToast(t.product.addedToBag, 'success');
+  };
+
+  return (
+    <article
+      onClick={() => navigate(`/product/${product.id}`)}
+      className="group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
+    >
+      {/* 4:3 Image Container */}
+      <div className="relative aspect-[4/3] bg-[var(--dhr-surface)] overflow-hidden">
+        {!imgError && product.images[0] ? (
+          <FadeImage
+            src={product.images[0]}
+            alt={name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[var(--dhr-surface)] text-[var(--dhr-muted)]">
+            <BagArrowAnim className="w-10 h-10 mb-1 opacity-60" label={name} />
+            <span className="text-xs font-medium line-clamp-1">{name}</span>
+          </div>
+        )}
+
+        {/* Wishlist Heart Button */}
+        <button
+          type="button"
+          onClick={handleHeart}
+          aria-label="Toggle wishlist"
+          className={`absolute top-2.5 right-2.5 min-h-[38px] min-w-[38px] rounded-full bg-[var(--dhr-canvas)]/90 backdrop-blur-xs border border-[var(--dhr-border)] flex items-center justify-center transition-transform cursor-pointer ${
+            heartAnim ? 'scale-125' : 'hover:scale-105'
+          }`}
+        >
+          <Heart
+            className={`w-4 h-4 ${
+              isWishlisted ? 'fill-red-600 text-red-600' : 'text-[var(--dhr-ink)]'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Card Body */}
+      <div className="p-3.5 md:p-4 flex-1 flex flex-col justify-between gap-2.5">
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] text-[var(--dhr-muted)] truncate">
+            <span>{category}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-tabular">{product.sku}</span>
+            {product.isDemo && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Demo</span>
+              </>
+            )}
+          </div>
+
+          <h3 className="text-sm md:text-[15px] font-semibold text-[var(--dhr-ink)] leading-snug line-clamp-2">
+            {name}
+          </h3>
+        </div>
+
+        <div className="flex items-end justify-between gap-2 pt-1">
+          <div>
+            <div className="flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-sm md:text-base font-bold text-[var(--dhr-ink)]">
+                ৳{effectivePrice.toLocaleString()}
+              </span>
+              {hasDiscount && (
+                <span className="text-xs text-[var(--dhr-muted)] line-through">
+                  ৳{product.price.toLocaleString()}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 text-[11px] text-[var(--dhr-muted)] tabular-nums mt-0.5">
+              <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+              <span>{product.rating.toFixed(1)}</span>
+              <span>({product.reviewCount})</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            disabled={product.totalStock <= 0}
+            aria-label={t.product.addToCart}
+            className="group/add min-h-[38px] px-3 rounded-lg bg-[var(--dhr-surface)] text-[var(--dhr-ink)] hover:bg-[var(--dhr-accent)] hover:text-[var(--dhr-accent-fg)] disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {product.totalStock > 0 && (
+              <BagArrowAnim
+                className="w-4 h-4 shrink-0 group-hover/add:brightness-0 group-hover/add:invert"
+                triggerKey={quickAddKey}
+                playOnClick={false}
+                label={t.product.addToCart}
+              />
+            )}
+            <span>{product.totalStock <= 0 ? t.product.outOfStock : t.product.addToCart}</span>
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+};

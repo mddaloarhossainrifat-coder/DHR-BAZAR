@@ -1,0 +1,534 @@
+import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { auth, isSuperAdminEmail, signInWithGooglePopup } from '../firebase';
+import {
+  AllSettings,
+  AdminUser,
+  Banner,
+  CartItem,
+  Category,
+  Coupon,
+  CustomerProfile,
+  Language,
+  LocationDivision,
+  Order,
+  Product,
+  Review,
+  ThemeConfig,
+} from '../types';
+import {
+  DEFAULT_SETTINGS,
+  INITIAL_BANNERS,
+  INITIAL_CATEGORIES,
+  INITIAL_COUPONS,
+  INITIAL_PRODUCTS,
+} from '../data/initialData';
+import { BANGLADESH_DIVISIONS } from '../data/bangladeshLocations';
+import {
+  ensureCustomerProfile,
+  resolveAdminAccount,
+  seedInitialStorefrontData,
+  subscribeBanners,
+  subscribeCategories,
+  subscribeCoupons,
+  subscribeLocations,
+  subscribeProducts,
+  subscribeReviews,
+  subscribeSettings,
+  updateCustomerWishlist,
+} from '../services/firestoreService';
+
+interface ToastState {
+  id: number;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
+
+interface StoreContextValue {
+  // Routing
+  currentPath: string;
+  queryParams: URLSearchParams;
+  navigate: (to: string) => void;
+
+  // Language
+  lang: Language;
+  setLang: (lang: Language) => void;
+  toggleLang: () => void;
+
+  // Catalog & Storefront Data
+  products: Product[];
+  categories: Category[];
+  banners: Banner[];
+  coupons: Coupon[];
+  locations: LocationDivision[];
+  reviews: Review[];
+  settings: AllSettings;
+  dataSource: 'firebase' | 'initial';
+
+  // Theme Preview (for Admin Theme Studio)
+  previewTheme: ThemeConfig | null;
+  setPreviewTheme: (theme: ThemeConfig | null) => void;
+  activeTheme: ThemeConfig;
+
+  // Auth & Admin
+  user: User | null;
+  authReady: boolean;
+  isCustomerPreview: boolean;
+  customerProfile: CustomerProfile | null;
+  adminAccount: AdminUser | null;
+  signInCustomerGoogle: () => Promise<User | null>;
+  logout: () => Promise<void>;
+  refreshAdminSession: (u: User | null) => Promise<AdminUser | null>;
+
+  // Cart & Drawer
+  cart: CartItem[];
+  isCartOpen: boolean;
+  setIsCartOpen: (open: boolean) => void;
+  addToCart: (item: CartItem) => void;
+  updateCartQty: (key: string, qty: number) => void;
+  removeFromCart: (key: string) => void;
+  clearCart: () => void;
+  appliedCoupon: Coupon | null;
+  applyCouponCode: (code: string) => { ok: boolean; messageEn: string; messageBn: string };
+  removeCoupon: () => void;
+  cartSubtotal: number;
+  cartDiscount: number;
+
+  // Wishlist
+  wishlistIds: string[];
+  toggleWishlist: (productId: string) => void;
+
+  // Order Confirmation Handoff
+  lastConfirmedOrder: Order | null;
+  setLastConfirmedOrder: (order: Order | null) => void;
+
+  // Toast
+  toast: ToastState | null;
+  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+const CART_STORAGE_KEY = 'dhr_bazar_cart_v1';
+const WISHLIST_STORAGE_KEY = 'dhr_bazar_wishlist_v1';
+const LANG_STORAGE_KEY = 'dhr_bazar_lang_v1';
+
+export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [urlState, setUrlState] = useState(() => ({
+    path: window.location.pathname || '/',
+    search: window.location.search || '',
+  }));
+
+  useEffect(() => {
+    const onPop = () => {
+      setUrlState({
+        path: window.location.pathname || '/',
+        search: window.location.search || '',
+      });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const queryParams = useMemo(() => new URLSearchParams(urlState.search), [urlState.search]);
+  const isCustomerPreview = queryParams.get('storefrontPreview') === '1';
+
+  const navigate = useCallback((to: string) => {
+    const [rawPath, rawQuery] = to.split('?');
+    let normalizedPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    const currentParams = new URLSearchParams(window.location.search);
+    const inPreview = currentParams.get('storefrontPreview') === '1';
+
+    if (inPreview && normalizedPath.startsWith('/admin')) {
+      normalizedPath = '/';
+    }
+
+    const nextParams = new URLSearchParams(rawQuery || '');
+    if (inPreview) {
+      nextParams.set('storefrontPreview', '1');
+      const previewLang = currentParams.get('previewLang');
+      if (previewLang && !nextParams.get('previewLang')) {
+        nextParams.set('previewLang', previewLang);
+      }
+    }
+
+    const nextQueryString = nextParams.toString();
+    const fullUrl = nextQueryString ? `${normalizedPath}?${nextQueryString}` : normalizedPath;
+    if (window.location.pathname + window.location.search !== fullUrl) {
+      window.history.pushState({}, '', fullUrl);
+    }
+    setUrlState({
+      path: normalizedPath,
+      search: nextQueryString ? `?${nextQueryString}` : '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Language
+  const [lang, setLangState] = useState<Language>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const previewLang = params.get('previewLang');
+    if (previewLang === 'bn' || previewLang === 'en') {
+      return previewLang;
+    }
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    return saved === 'bn' ? 'bn' : 'en';
+  });
+
+  useEffect(() => {
+    const pLang = queryParams.get('previewLang');
+    if (isCustomerPreview && (pLang === 'bn' || pLang === 'en')) {
+      setLangState(pLang);
+    }
+  }, [isCustomerPreview, queryParams]);
+
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+    if (!isCustomerPreview) {
+      localStorage.setItem(LANG_STORAGE_KEY, next);
+    }
+  }, [isCustomerPreview]);
+
+  const toggleLang = useCallback(() => {
+    setLangState((prev) => {
+      const next = prev === 'en' ? 'bn' : 'en';
+      if (!isCustomerPreview) {
+        localStorage.setItem(LANG_STORAGE_KEY, next);
+      }
+      return next;
+    });
+  }, [isCustomerPreview]);
+
+  // Toast
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    const id = Date.now();
+    setToast({ id, message, type });
+    setTimeout(() => {
+      setToast((curr) => (curr?.id === id ? null : curr));
+    }, 3200);
+  }, []);
+
+  // Auth
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
+  const [adminAccount, setAdminAccount] = useState<AdminUser | null>(null);
+
+  // Wishlist (guest localStorage + customer Firestore sync)
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const refreshAdminSession = useCallback(async (u: User | null): Promise<AdminUser | null> => {
+    if (!u || auth.currentUser?.uid !== u.uid) {
+      setAdminAccount(null);
+      return null;
+    }
+    try {
+      const resolved = await resolveAdminAccount(
+        u.uid,
+        u.email,
+        u.emailVerified,
+        u.displayName,
+        u.photoURL
+      );
+      if (auth.currentUser?.uid !== u.uid) {
+        setAdminAccount(null);
+        return null;
+      }
+      setAdminAccount(resolved);
+      if (resolved) {
+        // Seed initial storefront catalog & settings automatically if Firestore is empty
+        await seedInitialStorefrontData(false).catch(() => {});
+      }
+      return resolved;
+    } catch {
+      setAdminAccount(null);
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      setAuthReady(true);
+      if (u) {
+        const resolvedAdmin = await refreshAdminSession(u);
+        if (auth.currentUser?.uid !== u.uid) {
+          return;
+        }
+        const onAdminRoute = window.location.pathname.startsWith('/admin');
+        const ownerEmail = isSuperAdminEmail(u.email);
+        if (u.email && !ownerEmail && (resolvedAdmin || !onAdminRoute)) {
+          try {
+            const guestRaw = localStorage.getItem(WISHLIST_STORAGE_KEY);
+            const guestList = guestRaw ? (JSON.parse(guestRaw) as string[]) : [];
+            const profile = await ensureCustomerProfile(
+              u.uid,
+              u.displayName || 'DHR Customer',
+              u.email || undefined,
+              guestList
+            );
+            if (auth.currentUser?.uid !== u.uid) {
+              return;
+            }
+            setCustomerProfile(profile);
+            setWishlistIds(profile.wishlistIds || []);
+            localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(profile.wishlistIds || []));
+          } catch {
+            // Staff accounts or interrupted sign-ins gracefully skip
+          }
+        }
+      } else {
+        setCustomerProfile(null);
+        setAdminAccount(null);
+      }
+    });
+    return () => unsub();
+  }, [refreshAdminSession]);
+
+  // Storefront Firestore Subscriptions
+  const [fsProducts, setFsProducts] = useState<Product[]>([]);
+  const [fsCategories, setFsCategories] = useState<Category[]>([]);
+  const [fsBanners, setFsBanners] = useState<Banner[]>([]);
+  const [fsCoupons, setFsCoupons] = useState<Coupon[]>([]);
+  const [fsLocations, setFsLocations] = useState<LocationDivision[]>([]);
+  const [fsReviews, setFsReviews] = useState<Review[]>([]);
+  const [fsSettings, setFsSettings] = useState<Partial<AllSettings>>({});
+
+  const isAdminView = !isCustomerPreview && urlState.path.startsWith('/admin') && Boolean(adminAccount);
+
+  useEffect(() => {
+    const unsubs = [
+      subscribeProducts(isAdminView, setFsProducts),
+      subscribeCategories(isAdminView, setFsCategories),
+      subscribeBanners(isAdminView, setFsBanners),
+      subscribeCoupons(isAdminView, setFsCoupons),
+      subscribeLocations(isAdminView, setFsLocations),
+      subscribeReviews(isAdminView, setFsReviews),
+      subscribeSettings(setFsSettings),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, [isAdminView]);
+
+  const products = fsProducts.length > 0 ? fsProducts : INITIAL_PRODUCTS;
+  const categories = fsCategories.length > 0 ? fsCategories : INITIAL_CATEGORIES;
+  const banners = fsBanners.length > 0 ? fsBanners : INITIAL_BANNERS;
+  const coupons = fsCoupons.length > 0 ? fsCoupons : INITIAL_COUPONS;
+  const locations = fsLocations.length > 0 ? fsLocations : BANGLADESH_DIVISIONS;
+  const reviews = fsReviews;
+  const dataSource: 'firebase' | 'initial' = fsProducts.length > 0 ? 'firebase' : 'initial';
+
+  const settings: AllSettings = useMemo(
+    () => ({
+      theme: fsSettings.theme || DEFAULT_SETTINGS.theme,
+      delivery: fsSettings.delivery || DEFAULT_SETTINGS.delivery,
+      contact: fsSettings.contact || DEFAULT_SETTINGS.contact,
+      footer: fsSettings.footer || DEFAULT_SETTINGS.footer,
+      language: fsSettings.language || DEFAULT_SETTINGS.language,
+      animations: fsSettings.animations || DEFAULT_SETTINGS.animations,
+      website: fsSettings.website || DEFAULT_SETTINGS.website,
+      logo: fsSettings.logo
+        ? { ...DEFAULT_SETTINGS.logo, ...fsSettings.logo }
+        : DEFAULT_SETTINGS.logo,
+    }),
+    [fsSettings]
+  );
+
+  // Theme Preview & CSS Variable Application
+  const [previewTheme, setPreviewTheme] = useState<ThemeConfig | null>(null);
+  const activeTheme = previewTheme || settings.theme;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--dhr-canvas', activeTheme.canvasColor);
+    root.style.setProperty('--dhr-surface', activeTheme.surfaceColor);
+    root.style.setProperty('--dhr-card', activeTheme.cardColor);
+    root.style.setProperty('--dhr-ink', activeTheme.textColor);
+    root.style.setProperty('--dhr-muted', activeTheme.mutedColor);
+    root.style.setProperty('--dhr-accent', activeTheme.accentColor);
+    root.style.setProperty('--dhr-accent-fg', activeTheme.accentFgColor);
+  }, [activeTheme]);
+
+  // Cart
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as CartItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [lastConfirmedOrder, setLastConfirmedOrder] = useState<Order | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+  }, [cart]);
+
+  const addToCart = useCallback(
+    (incoming: CartItem) => {
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.key === incoming.key);
+        if (idx >= 0) {
+          const next = [...prev];
+          const updatedQty = Math.min(incoming.maxStock || 99, next[idx].quantity + incoming.quantity);
+          next[idx] = { ...next[idx], quantity: updatedQty };
+          return next;
+        }
+        return [...prev, incoming];
+      });
+    },
+    []
+  );
+
+  const updateCartQty = useCallback((key: string, qty: number) => {
+    setCart((prev) =>
+      qty <= 0
+        ? prev.filter((item) => item.key !== key)
+        : prev.map((item) =>
+            item.key === key ? { ...item, quantity: Math.min(item.maxStock || 99, qty) } : item
+          )
+    );
+  }, []);
+
+  const removeFromCart = useCallback((key: string) => {
+    setCart((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
+  const clearCart = useCallback(() => {
+    setCart([]);
+    setAppliedCoupon(null);
+  }, []);
+
+  const cartSubtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    [cart]
+  );
+
+  const cartDiscount = useMemo(() => {
+    if (!appliedCoupon || cartSubtotal < appliedCoupon.minOrder) return 0;
+    if (appliedCoupon.type === 'percent') {
+      return Math.round((cartSubtotal * appliedCoupon.value) / 100);
+    }
+    return Math.min(cartSubtotal, appliedCoupon.value);
+  }, [appliedCoupon, cartSubtotal]);
+
+  const applyCouponCode = useCallback(
+    (code: string) => {
+      const normalized = code.trim().toUpperCase();
+      const found = coupons.find((c) => c.code.toUpperCase() === normalized && c.isActive);
+      if (!found) {
+        return {
+          ok: false,
+          messageEn: 'Invalid or expired coupon code.',
+          messageBn: 'অকার্যকর বা মেয়াদোত্তীর্ণ কুপন কোড।',
+        };
+      }
+      if (cartSubtotal < found.minOrder) {
+        return {
+          ok: false,
+          messageEn: `Minimum order of ৳${found.minOrder} required for ${found.code}.`,
+          messageBn: `${found.code} ব্যবহার করতে ন্যূনতম ৳${found.minOrder} টাকার অর্ডার প্রয়োজন।`,
+        };
+      }
+      setAppliedCoupon(found);
+      return {
+        ok: true,
+        messageEn: `Coupon ${found.code} applied!`,
+        messageBn: `${found.code} কুপন প্রয়োগ হয়েছে!`,
+      };
+    },
+    [coupons, cartSubtotal]
+  );
+
+  const removeCoupon = useCallback(() => setAppliedCoupon(null), []);
+
+  // Wishlist toggle
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      setWishlistIds((prev) => {
+        const exists = prev.includes(productId);
+        const next = exists ? prev.filter((id) => id !== productId) : [...prev, productId];
+        localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(next));
+        if (user && customerProfile) {
+          updateCustomerWishlist(user.uid, next).catch(() => {});
+        }
+        return next;
+      });
+    },
+    [user, customerProfile]
+  );
+
+  const signInCustomerGoogle = useCallback(async (): Promise<User | null> => {
+    const cred = await signInWithGooglePopup();
+    return cred.user;
+  }, []);
+
+  const logout = useCallback(async () => {
+    await signOut(auth);
+    setAdminAccount(null);
+    setCustomerProfile(null);
+  }, []);
+
+  const value: StoreContextValue = {
+    currentPath: urlState.path,
+    queryParams,
+    navigate,
+    lang,
+    setLang,
+    toggleLang,
+    products,
+    categories,
+    banners,
+    coupons,
+    locations,
+    reviews,
+    settings,
+    dataSource,
+    previewTheme,
+    setPreviewTheme,
+    activeTheme,
+    user,
+    authReady,
+    isCustomerPreview,
+    customerProfile,
+    adminAccount,
+    signInCustomerGoogle,
+    logout,
+    refreshAdminSession,
+    cart,
+    isCartOpen,
+    setIsCartOpen,
+    addToCart,
+    updateCartQty,
+    removeFromCart,
+    clearCart,
+    appliedCoupon,
+    applyCouponCode,
+    removeCoupon,
+    cartSubtotal,
+    cartDiscount,
+    wishlistIds,
+    toggleWishlist,
+    lastConfirmedOrder,
+    setLastConfirmedOrder,
+    toast,
+    showToast,
+  };
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+};
+
+export function useStore() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used within StoreProvider');
+  return ctx;
+}

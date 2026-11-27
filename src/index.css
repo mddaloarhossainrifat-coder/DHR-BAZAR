@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+:root {
+  --dhr-canvas: #FFFDF8;
+  --dhr-surface: #F3EBDD;
+  --dhr-card: #FFFFFF;
+  --dhr-ink: #1F1A16;
+  --dhr-muted: #6B5E52;
+  --dhr-accent: #7A4E2D;
+  --dhr-accent-hover: #633D21;
+  --dhr-accent-fg: #FFFDF8;
+  --dhr-border: rgba(31, 26, 22, 0.11);
+  --font-display: "Playfair Display", "Hind Siliguri", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: var(--dhr-canvas);
+  color: var(--dhr-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars cleanly for horizontal carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Purposeful lightweight animations */
+@keyframes truck-drive {
+  0% { transform: translateX(-18px); opacity: 0.4; }
+  45% { transform: translateX(6px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes bag-bounce {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.16) rotate(-4deg); }
+  75% { transform: scale(0.96) rotate(2deg); }
+}
+
+@keyframes pop-in {
+  0% { transform: scale(0.75); opacity: 0; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes page-enter {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float-gentle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.9; }
+}
+
+.animate-truck-drive {
+  animation: truck-drive 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bag-bounce {
+  animation: bag-bounce 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-pop-in {
+  animation: pop-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-page-enter {
+  animation: page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-float-gentle {
+  animation: float-gentle 3.4s ease-in-out infinite;
+}
+
+.skeleton-shimmer {
+  background-color: var(--dhr-surface);
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-truck-drive,
+  .animate-bag-bounce,
+  .animate-pop-in,
+  .animate-page-enter,
+  .animate-float-gentle,
+  .skeleton-shimmer {
+    animation: none !important;
+  }
+}
+
+/* 58mm Thermal Printer Receipt Styling */
+@media print {
+  @page {
+    size: 58mm auto;
+    margin: 2mm;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  #thermal-memo-print-root,
+  #thermal-memo-print-root * {
+    visibility: visible !important;
+  }
+  #thermal-memo-print-root {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 54mm !important;
+    max-width: 54mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

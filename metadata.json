@@ -1,0 +1,6 @@
+{
+  "name": "DHR Bazar",
+  "description": "DHR Bazar — Modern Bangladeshi Winter Apparel & Lifestyle E-Commerce Storefront with Admin Dashboard, Bangladesh Cascading Locations, COD Checkout, Order Tracking & 58mm Thermal Memos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

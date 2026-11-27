@@ -1,0 +1,92 @@
+import React from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { StoreProvider, useStore } from './context/StoreContext';
+import { Header } from './components/Header';
+import { Footer } from './components/Footer';
+import { CartDrawer } from './components/CartDrawer';
+import { WhatsAppButton } from './components/WhatsAppButton';
+import { HomePage } from './pages/HomePage';
+import { ShopPage } from './pages/ShopPage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
+import { CartAndCheckoutPage } from './pages/CartAndCheckoutPage';
+import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
+import { OrderTrackingPage } from './pages/OrderTrackingPage';
+import { CustomerAccountPage } from './pages/CustomerAccountPage';
+import { StaticPages } from './pages/StaticPages';
+import { AdminLoginPage } from './pages/AdminLoginPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
+
+const AppRouter: React.FC = () => {
+  const { currentPath, toast, isCustomerPreview } = useStore();
+
+  const isAdminDashboard = !isCustomerPreview && currentPath === '/admin';
+  const isAdminLogin = !isCustomerPreview && currentPath === '/admin/login';
+
+  const renderPage = () => {
+    if (isCustomerPreview && currentPath.startsWith('/admin')) {
+      return <HomePage />;
+    }
+    if (currentPath === '/' || currentPath === '') return <HomePage />;
+    if (currentPath === '/shop') return <ShopPage mode="shop" />;
+    if (currentPath === '/categories') return <ShopPage mode="categories" />;
+    if (currentPath === '/wishlist') return <ShopPage mode="wishlist" />;
+    if (currentPath.startsWith('/product/')) {
+      const id = decodeURIComponent(currentPath.replace('/product/', ''));
+      return <ProductDetailPage productId={id} />;
+    }
+    if (currentPath === '/checkout' || currentPath === '/cart') {
+      return <CartAndCheckoutPage />;
+    }
+    if (currentPath === '/order-confirmation') return <OrderConfirmationPage />;
+    if (currentPath === '/track') return <OrderTrackingPage />;
+    if (currentPath === '/account') return <CustomerAccountPage />;
+    if (currentPath === '/about') return <StaticPages page="about" />;
+    if (currentPath === '/contact') return <StaticPages page="contact" />;
+    if (currentPath === '/privacy') return <StaticPages page="privacy" />;
+    if (currentPath === '/terms') return <StaticPages page="terms" />;
+    if (currentPath === '/refund') return <StaticPages page="refund" />;
+    if (isAdminLogin) return <AdminLoginPage />;
+    if (isAdminDashboard) return <AdminDashboardPage />;
+    return <HomePage />;
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
+      {!isAdminDashboard && <Header />}
+      <div
+        key={currentPath}
+        className={`flex-1 animate-page-enter ${!isAdminDashboard ? 'pb-20 md:pb-0' : ''}`}
+      >
+        {renderPage()}
+      </div>
+      {!isAdminDashboard && !isAdminLogin && <Footer />}
+      {!isAdminDashboard && !isAdminLogin && <WhatsAppButton />}
+      {!isAdminDashboard && <CartDrawer />}
+
+      {toast && (
+        <div
+          role="status"
+          className={`fixed z-50 top-16 right-4 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg border animate-pop-in ${
+            toast.type === 'error'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : toast.type === 'info'
+              ? 'bg-[var(--dhr-surface)] border-[var(--dhr-border)] text-[var(--dhr-ink)]'
+              : 'bg-[var(--dhr-ink)] border-transparent text-[var(--dhr-canvas)]'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <StoreProvider>
+        <AppRouter />
+      </StoreProvider>
+    </ErrorBoundary>
+  );
+}
