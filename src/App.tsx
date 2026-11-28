@@ -5,6 +5,9 @@ import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
 import { WhatsAppButton } from './components/WhatsAppButton';
+import { PromoPopupModal } from './components/PromoPopupModal';
+import { SearchOverlayModal } from './components/SearchOverlayModal';
+import { SeoManager } from './components/SeoManager';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -13,6 +16,7 @@ import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { CustomerAccountPage } from './pages/CustomerAccountPage';
 import { StaticPages } from './pages/StaticPages';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
@@ -29,9 +33,13 @@ const AppRouter: React.FC = () => {
     if (currentPath === '/' || currentPath === '') return <HomePage />;
     if (currentPath === '/shop') return <ShopPage mode="shop" />;
     if (currentPath === '/categories') return <ShopPage mode="categories" />;
+    if (currentPath.startsWith('/category/')) {
+      const slug = decodeURIComponent(currentPath.replace('/category/', '').split('/')[0]);
+      return <ShopPage mode="shop" categorySlug={slug} />;
+    }
     if (currentPath === '/wishlist') return <ShopPage mode="wishlist" />;
     if (currentPath.startsWith('/product/')) {
-      const id = decodeURIComponent(currentPath.replace('/product/', ''));
+      const id = decodeURIComponent(currentPath.replace('/product/', '').split('/')[0]);
       return <ProductDetailPage productId={id} />;
     }
     if (currentPath === '/checkout' || currentPath === '/cart') {
@@ -47,21 +55,24 @@ const AppRouter: React.FC = () => {
     if (currentPath === '/refund') return <StaticPages page="refund" />;
     if (isAdminLogin) return <AdminLoginPage />;
     if (isAdminDashboard) return <AdminDashboardPage />;
-    return <HomePage />;
+    return <NotFoundPage />;
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
+      <SeoManager />
       {!isAdminDashboard && <Header />}
       <div
         key={currentPath}
-        className={`flex-1 animate-page-enter ${!isAdminDashboard ? 'pb-20 md:pb-0' : ''}`}
+        className={`flex-1 animate-page-enter ${!isAdminDashboard ? 'pb-24 md:pb-0' : ''}`}
       >
         {renderPage()}
       </div>
       {!isAdminDashboard && !isAdminLogin && <Footer />}
       {!isAdminDashboard && !isAdminLogin && <WhatsAppButton />}
       {!isAdminDashboard && <CartDrawer />}
+      {!isAdminDashboard && <SearchOverlayModal />}
+      {!isAdminDashboard && !isAdminLogin && <PromoPopupModal />}
 
       {toast && (
         <div

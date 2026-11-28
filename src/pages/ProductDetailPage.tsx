@@ -2,19 +2,23 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Heart,
+  ImagePlus,
   PlayCircle,
   Star,
+  X,
   ZoomIn,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
-import { submitProductReview } from '../services/firestoreService';
+import { submitProductReview, uploadProductMedia } from '../services/firestoreService';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BagArrowAnim, CheckboxAnim } from '../components/Animations';
 
 export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }) => {
   const {
     lang,
     products,
+    categories,
     reviews,
     navigate,
     addToCart,
@@ -27,17 +31,24 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   } = useStore();
   const t = useT(lang);
 
-  const product = useMemo(() => products.find((p) => p.id === productId), [products, productId]);
+  const product = useMemo(
+    () => products.find((p) => p.id === productId || p.slug === productId),
+    [products, productId]
+  );
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
-  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes[0] || 'M');
-  const [selectedColor, setSelectedColor] = useState<string>(product?.colors[0]?.nameEn || 'Default');
+  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes?.[0] || 'Standard');
+  const [selectedColor, setSelectedColor] = useState<string>(
+    product?.colors?.[0]?.nameEn || 'Default'
+  );
   const [qty, setQty] = useState(1);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewImages, setReviewImages] = useState<string[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
   const [addBagKey, setAddBagKey] = useState(0);
   const [buyNowKey, setBuyNowKey] = useState(0);
@@ -47,18 +58,34 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
     return (
       <main className="max-w-4xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-display text-2xl font-bold">{t.search.noResults}</h1>
-        <button
-          type="button"
-          onClick={() => navigate('/shop')}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold cursor-pointer"
-        >
-          {t.cart.continueShopping}
-        </button>
+        <p className="text-sm text-[var(--dhr-muted)]">{t.search.noResultsHint}</p>
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/shop')}
+            className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold cursor-pointer"
+          >
+            {t.cart.continueShopping}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="px-5 py-2.5 rounded-xl border border-[var(--dhr-border)] text-sm font-semibold cursor-pointer"
+          >
+            {t.nav.home}
+          </button>
+        </div>
       </main>
     );
   }
 
-  const effectiveSize = product.sizes.includes(selectedSize) ? selectedSize : product.sizes[0] || 'M';
+  const hasSizes = product.sizes && product.sizes.length > 0;
+  const effectiveSize = hasSizes
+    ? product.sizes.includes(selectedSize)
+      ? selectedSize
+      : product.sizes[0]
+    : 'Standard';
+
   const colorObj =
     product.colors.find((c) => c.nameEn === selectedColor) ||
     product.colors[0] || { nameEn: 'Default', nameBn: 'ডিফল্ট', hex: '#1F1A16' };
@@ -67,13 +94,28 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   const variantStock =
     product.variantStock && stockKey in product.variantStock
       ? product.variantStock[stockKey]
+      : product.variantStock && `Standard_${colorObj.nameEn}` in product.variantStock
+      ? product.variantStock[`Standard_${colorObj.nameEn}`]
+      : product.variantStock && colorObj.nameEn in product.variantStock
+      ? product.variantStock[colorObj.nameEn]
       : product.totalStock;
 
-  const effectivePrice = product.discountPrice ?? product.price;
-  const hasDiscount = product.discountPrice !== undefined && product.discountPrice < product.price;
+  const variantOverridePrice =
+    product.variantPrices?.[stockKey] ?? product.variantPrices?.[effectiveSize];
+  const baseEffectivePrice = product.discountPrice ?? product.price;
+  const effectivePrice =
+    typeof variantOverridePrice === 'number' && variantOverridePrice > 0
+      ? variantOverridePrice
+      : baseEffectivePrice;
+
+  const hasDiscount = effectivePrice < product.price;
   const isWishlisted = wishlistIds.includes(product.id);
+  const productVideos = Array.from(
+    new Set([...(product.videoUrl ? [product.videoUrl] : []), ...(product.videos || [])].filter(Boolean))
+  );
 
   const productReviews = reviews.filter((r) => r.productId === product.id && r.isApproved);
+  const matchedCat = categories.find((c) => c.id === product.categoryId);
 
   const handleAdd = (goCheckout: boolean) => {
     if (variantStock <= 0) return;
@@ -121,6 +163,20 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
     setTouchStartX(null);
   };
 
+  const handleReviewPhotoUpload = async (file?: File) => {
+    if (!file || reviewImages.length >= 3) return;
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadProductMedia(file, 'reviews');
+      setReviewImages((prev) => [...prev, url].slice(0, 3));
+      showToast(lang === 'bn' ? 'ছবি যুক্ত হয়েছে' : 'Photo attached!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Photo upload unavailable', 'error');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !reviewComment.trim()) return;
@@ -133,9 +189,11 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
         authorName: user.displayName || 'Verified Customer',
         rating: reviewRating,
         comment: reviewComment.trim(),
+        images: reviewImages,
         isApproved: true,
       });
       setReviewComment('');
+      setReviewImages([]);
       setReviewKey((k) => k + 1);
       showToast(lang === 'bn' ? 'রিভিউ প্রকাশিত হয়েছে' : 'Review submitted!', 'success');
     } catch {
@@ -146,15 +204,29 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 md:px-6 py-5 md:py-10 space-y-10">
-      <button
-        type="button"
-        onClick={() => navigate('/shop')}
-        className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)] cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>{t.nav.shop}</span>
-      </button>
+    <main className="max-w-7xl mx-auto px-4 md:px-6 py-5 md:py-10 space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumbs
+          items={[
+            { label: t.nav.shop, path: '/shop' },
+            {
+              label: lang === 'bn' ? product.categoryBn : product.categoryEn,
+              path: matchedCat?.slug
+                ? `/category/${matchedCat.slug}`
+                : `/shop?category=${encodeURIComponent(product.categoryId)}`,
+            },
+            { label: lang === 'bn' ? product.nameBn : product.nameEn },
+          ]}
+        />
+        <button
+          type="button"
+          onClick={() => navigate('/shop')}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)] cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>{t.nav.shop}</span>
+        </button>
+      </div>
 
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -166,14 +238,20 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             onClick={() => setZoomed((z) => !z)}
             className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[var(--dhr-surface)] border border-[var(--dhr-border)] cursor-zoom-in"
           >
-            <img
-              src={product.images[activeImageIdx] || product.images[0]}
-              alt={lang === 'bn' ? product.nameBn : product.nameEn}
-              referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover transition-transform duration-300 ${
-                zoomed ? 'scale-150 cursor-zoom-out' : 'scale-100'
-              }`}
-            />
+            {product.images[activeImageIdx] || product.images[0] ? (
+              <img
+                src={product.images[activeImageIdx] || product.images[0]}
+                alt={lang === 'bn' ? product.nameBn : product.nameEn}
+                referrerPolicy="no-referrer"
+                className={`w-full h-full object-cover transition-transform duration-300 ${
+                  zoomed ? 'scale-150 cursor-zoom-out' : 'scale-100'
+                }`}
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs text-[var(--dhr-muted)]">
+                No image available
+              </div>
+            )}
             <span className="absolute bottom-3 right-3 px-2.5 py-1.5 rounded-lg bg-[var(--dhr-canvas)]/85 text-[11px] font-medium inline-flex items-center gap-1 border border-[var(--dhr-border)]">
               <ZoomIn className="w-3.5 h-3.5" />
               <span>{zoomed ? '1.5x' : 'Zoom'}</span>
@@ -207,18 +285,23 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             </div>
           )}
 
-          {product.videoUrl && (
-            <div className="p-4 rounded-2xl bg-[var(--dhr-surface)] border border-[var(--dhr-border)] space-y-2">
+          {productVideos.length > 0 && (
+            <div className="p-4 rounded-2xl bg-[var(--dhr-surface)] border border-[var(--dhr-border)] space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold">
                 <PlayCircle className="w-4 h-4 text-[var(--dhr-accent)]" />
                 <span>{t.product.videoTitle}</span>
               </div>
-              <video
-                src={product.videoUrl}
-                controls
-                playsInline
-                className="w-full rounded-xl max-h-64 bg-black"
-              />
+              <div className="grid grid-cols-1 gap-3">
+                {productVideos.map((vUrl, vIdx) => (
+                  <video
+                    key={`${vUrl}-${vIdx}`}
+                    src={vUrl}
+                    controls
+                    playsInline
+                    className="w-full rounded-xl max-h-72 bg-black"
+                  />
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -228,6 +311,12 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--dhr-muted)]">
               <span>{lang === 'bn' ? product.categoryBn : product.categoryEn}</span>
+              {(product.subcategoryEn || product.subcategoryBn) && (
+                <>
+                  <span aria-hidden="true">›</span>
+                  <span>{lang === 'bn' ? product.subcategoryBn : product.subcategoryEn}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span className="font-mono-tabular">
                 {t.product.sku}: {product.sku}
@@ -243,6 +332,14 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             <h1 className="font-display text-2xl md:text-3xl font-bold leading-snug">
               {lang === 'bn' ? product.nameBn : product.nameEn}
             </h1>
+
+            {(product.shortDescriptionEn || product.shortDescriptionBn) && (
+              <p className="text-xs sm:text-sm text-[var(--dhr-muted)] leading-relaxed">
+                {lang === 'bn'
+                  ? product.shortDescriptionBn || product.shortDescriptionEn
+                  : product.shortDescriptionEn || product.shortDescriptionBn}
+              </p>
+            )}
 
             <div className="flex items-center justify-between pt-1">
               <div className="flex items-baseline gap-2.5 tabular-nums">
@@ -264,7 +361,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             </div>
           </div>
 
-          {/* Color Variants */}
+          {/* Color / Variant Selector */}
           {product.colors.length > 0 && (
             <div className="space-y-2">
               <div className="text-xs font-semibold">
@@ -299,10 +396,10 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             </div>
           )}
 
-          {/* Size Variants */}
+          {/* Size / Option Variants + Stock Badge */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-semibold">
-              <span>{t.product.selectSize}</span>
+              <span>{hasSizes ? t.product.selectSize : t.common.status}</span>
               <span
                 className={`tabular-nums ${
                   variantStock > 0 ? 'text-emerald-700' : 'text-red-600'
@@ -313,30 +410,32 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
                   : t.product.outOfStock}
               </span>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {product.sizes.map((sz) => {
-                const active = sz === effectiveSize;
-                const szStock =
-                  product.variantStock?.[`${sz}_${colorObj.nameEn}`] ?? product.totalStock;
-                return (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => {
-                      setSelectedSize(sz);
-                      setQty(1);
-                    }}
-                    className={`min-w-[48px] h-11 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] border-transparent'
-                        : 'bg-[var(--dhr-card)] border-[var(--dhr-border)] hover:bg-[var(--dhr-surface)]'
-                    } ${szStock <= 0 ? 'opacity-45' : ''}`}
-                  >
-                    {sz}
-                  </button>
-                );
-              })}
-            </div>
+            {hasSizes && (
+              <div className="flex flex-wrap gap-2">
+                {product.sizes.map((sz) => {
+                  const active = sz === effectiveSize;
+                  const szStock =
+                    product.variantStock?.[`${sz}_${colorObj.nameEn}`] ?? product.totalStock;
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSize(sz);
+                        setQty(1);
+                      }}
+                      className={`min-w-[48px] h-11 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] border-transparent'
+                          : 'bg-[var(--dhr-card)] border-[var(--dhr-border)] hover:bg-[var(--dhr-surface)]'
+                      } ${szStock <= 0 ? 'opacity-45' : ''}`}
+                    >
+                      {sz}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Quantity & Action Buttons */}
@@ -379,7 +478,11 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               onClick={() => handleAdd(false)}
               className="h-12 rounded-xl border border-[var(--dhr-accent)] text-[var(--dhr-accent)] font-semibold text-sm flex items-center justify-center gap-2 hover:bg-[var(--dhr-surface)] disabled:opacity-40 cursor-pointer"
             >
-              <BagArrowAnim className="w-5 h-5 shrink-0" triggerKey={addBagKey} playOnClick={false} />
+              <BagArrowAnim
+                className="w-5 h-5 shrink-0"
+                triggerKey={addBagKey}
+                playOnClick={false}
+              />
               <span>{t.product.addToCart}</span>
             </button>
             <button
@@ -388,18 +491,58 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               onClick={() => handleAdd(true)}
               className="h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-40 cursor-pointer"
             >
-              <CheckboxAnim className="w-5 h-5 shrink-0" inverted triggerKey={buyNowKey} playOnClick={false} label={t.product.buyNow} />
+              <CheckboxAnim
+                className="w-5 h-5 shrink-0"
+                inverted
+                triggerKey={buyNowKey}
+                playOnClick={false}
+                label={t.product.buyNow}
+              />
               <span>{t.product.buyNow}</span>
             </button>
           </div>
 
-          <div className="pt-3 border-t border-[var(--dhr-border)] space-y-1.5">
-            <h2 className="text-xs font-semibold text-[var(--dhr-muted)]">
-              {t.product.description}
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--dhr-ink)]">
-              {lang === 'bn' ? product.descriptionBn : product.descriptionEn}
-            </p>
+          {/* Description + Brand/Material/Attributes */}
+          <div className="pt-3 border-t border-[var(--dhr-border)] space-y-3">
+            <div className="space-y-1.5">
+              <h2 className="text-xs font-semibold text-[var(--dhr-muted)]">
+                {t.product.description}
+              </h2>
+              <p className="text-sm leading-relaxed text-[var(--dhr-ink)] whitespace-pre-line">
+                {lang === 'bn' ? product.descriptionBn : product.descriptionEn}
+              </p>
+            </div>
+
+            {(product.brand || product.material || (product.attributes && product.attributes.length > 0)) && (
+              <div className="rounded-xl bg-[var(--dhr-surface)]/50 border border-[var(--dhr-border)] divide-y divide-[var(--dhr-border)] text-xs">
+                {product.brand && (
+                  <div className="px-3 py-2 flex justify-between gap-3">
+                    <span className="text-[var(--dhr-muted)]">
+                      {lang === 'bn' ? 'ব্র্যান্ড' : 'Brand'}
+                    </span>
+                    <span className="font-semibold">{product.brand}</span>
+                  </div>
+                )}
+                {product.material && (
+                  <div className="px-3 py-2 flex justify-between gap-3">
+                    <span className="text-[var(--dhr-muted)]">
+                      {lang === 'bn' ? 'মেটেরিয়াল / স্পেসিফিকেশন' : 'Material / Spec'}
+                    </span>
+                    <span className="font-semibold">{product.material}</span>
+                  </div>
+                )}
+                {(product.attributes || []).map((attr, idx) => (
+                  <div key={idx} className="px-3 py-2 flex justify-between gap-3">
+                    <span className="text-[var(--dhr-muted)]">
+                      {lang === 'bn' ? attr.nameBn : attr.nameEn}
+                    </span>
+                    <span className="font-semibold">
+                      {lang === 'bn' ? attr.valueBn : attr.valueEn}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -417,7 +560,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               {productReviews.map((r) => (
                 <div
                   key={r.id}
-                  className="p-4 rounded-xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-1.5"
+                  className="p-4 rounded-xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-2"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold">{r.authorName}</span>
@@ -428,6 +571,18 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
                     </div>
                   </div>
                   <p className="text-sm text-[var(--dhr-muted)]">{r.comment}</p>
+                  {r.images && r.images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {r.images.map((url, idx) => (
+                        <img
+                          key={`${url}-${idx}`}
+                          src={url}
+                          alt="Customer review"
+                          className="w-16 h-16 rounded-lg object-cover border border-[var(--dhr-border)]"
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -439,13 +594,26 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
           {!user ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--dhr-muted)]">{t.product.signInToReview}</p>
-              <button
-                type="button"
-                onClick={signInCustomerGoogle}
-                className="px-4 py-2.5 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold cursor-pointer"
-              >
-                {t.account.googleBtn}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={signInCustomerGoogle}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold cursor-pointer"
+                >
+                  {t.account.googleBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/account?redirect=${encodeURIComponent(`/product/${product.slug || product.id}`)}`
+                    )
+                  }
+                  className="px-4 py-2.5 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold cursor-pointer"
+                >
+                  {t.nav.account}
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleReviewSubmit} className="space-y-3">
@@ -476,12 +644,56 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
                 required
                 className="w-full p-3 rounded-xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
               />
+              <div className="flex flex-wrap items-center gap-2">
+                {reviewImages.length < 3 && (
+                  <label className="px-3 py-1.5 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--dhr-surface)]">
+                    <ImagePlus className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
+                    <span>
+                      {uploadingPhoto
+                        ? lang === 'bn'
+                          ? 'আপলোড হচ্ছে...'
+                          : 'Uploading...'
+                        : lang === 'bn'
+                        ? 'ছবি যোগ করুন'
+                        : 'Add Photo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingPhoto}
+                      onChange={(e) => {
+                        void handleReviewPhotoUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+                {reviewImages.map((img, idx) => (
+                  <div key={img} className="relative w-11 h-11 rounded-lg overflow-hidden border">
+                    <img src={img} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setReviewImages((prev) => prev.filter((_, i) => i !== idx))}
+                      className="absolute top-0 right-0 bg-black/70 text-white w-4 h-4 flex items-center justify-center"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
               <button
                 type="submit"
-                disabled={submittingReview}
+                disabled={submittingReview || uploadingPhoto}
                 className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
-                <CheckboxAnim className="w-4 h-4 shrink-0" inverted triggerKey={reviewKey} playOnClick={false} label={t.product.submitReview} />
+                <CheckboxAnim
+                  className="w-4 h-4 shrink-0"
+                  inverted
+                  triggerKey={reviewKey}
+                  playOnClick={false}
+                  label={t.product.submitReview}
+                />
                 <span>{t.product.submitReview}</span>
               </button>
             </form>

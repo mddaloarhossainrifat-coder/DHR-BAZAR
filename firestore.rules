@@ -63,14 +63,7 @@ service cloud.firestore {
     }
 
     function isValidOrderStatus(s) {
-      return s in [
-        'Order Received',
-        'Confirmed',
-        'Packaging in Progress',
-        'Shipped to Courier',
-        'Delivered',
-        'Cancelled'
-      ];
+      return s is string && s.size() >= 1 && s.size() <= 80;
     }
 
     // ---------------------------------------------------------
@@ -79,28 +72,45 @@ service cloud.firestore {
     function isValidProduct(data) {
       return data.keys().hasAll(['id', 'sku', 'nameEn', 'nameBn', 'categoryId', 'price', 'isPublished', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
-          'id', 'sku', 'nameEn', 'nameBn', 'descriptionEn', 'descriptionBn',
-          'categoryId', 'categoryEn', 'categoryBn', 'price', 'discountPrice',
-          'images', 'videoUrl', 'sizes', 'colors', 'variantStock', 'totalStock',
+          'id', 'sku', 'slug', 'nameEn', 'nameBn', 'shortDescriptionEn', 'shortDescriptionBn',
+          'descriptionEn', 'descriptionBn', 'seoTitle', 'seoDescription',
+          'categoryId', 'categoryEn', 'categoryBn', 'subcategoryId', 'subcategoryEn', 'subcategoryBn',
+          'brand', 'material', 'tags', 'price', 'discountPrice',
+          'images', 'videoUrl', 'videos', 'sizes', 'colors', 'attributes',
+          'variantStock', 'variantPrices', 'totalStock',
           'rating', 'reviewCount', 'isFeatured', 'isNewArrival', 'isBestSeller',
           'isSpecialOffer', 'isPublished', 'isDemo', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64 &&
+        (!('slug' in data) || (data.slug is string && data.slug.size() <= 180)) &&
         data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 180 &&
         data.nameBn is string && data.nameBn.size() >= 1 && data.nameBn.size() <= 180 &&
-        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 4000)) &&
-        (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 4000)) &&
+        (!('shortDescriptionEn' in data) || (data.shortDescriptionEn is string && data.shortDescriptionEn.size() <= 1000)) &&
+        (!('shortDescriptionBn' in data) || (data.shortDescriptionBn is string && data.shortDescriptionBn.size() <= 1000)) &&
+        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 10000)) &&
+        (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 10000)) &&
+        (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 160)) &&
+        (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 400)) &&
         isValidId(data.categoryId) &&
         (!('categoryEn' in data) || (data.categoryEn is string && data.categoryEn.size() <= 100)) &&
         (!('categoryBn' in data) || (data.categoryBn is string && data.categoryBn.size() <= 100)) &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 128)) &&
+        (!('subcategoryEn' in data) || (data.subcategoryEn is string && data.subcategoryEn.size() <= 100)) &&
+        (!('subcategoryBn' in data) || (data.subcategoryBn is string && data.subcategoryBn.size() <= 100)) &&
+        (!('brand' in data) || (data.brand is string && data.brand.size() <= 120)) &&
+        (!('material' in data) || (data.material is string && data.material.size() <= 160)) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30)) &&
         data.price is number && data.price >= 0 && data.price <= 1000000 &&
         (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= data.price)) &&
-        (!('images' in data) || (data.images is list && data.images.size() <= 12 && (data.images.size() == 0 || data.images[0] is string))) &&
-        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500)) &&
-        (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 16)) &&
-        (!('colors' in data) || (data.colors is list && data.colors.size() <= 16)) &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 30 && (data.images.size() == 0 || data.images[0] is string))) &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 1000)) &&
+        (!('videos' in data) || (data.videos is list && data.videos.size() <= 10)) &&
+        (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 30)) &&
+        (!('colors' in data) || (data.colors is list && data.colors.size() <= 30)) &&
+        (!('attributes' in data) || (data.attributes is list && data.attributes.size() <= 30)) &&
         (!('variantStock' in data) || data.variantStock is map) &&
+        (!('variantPrices' in data) || data.variantPrices is map) &&
         (!('totalStock' in data) || (data.totalStock is number && data.totalStock >= 0)) &&
         (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
         (!('reviewCount' in data) || (data.reviewCount is number && data.reviewCount >= 0)) &&
@@ -116,12 +126,16 @@ service cloud.firestore {
 
     function isValidCategory(data) {
       return data.keys().hasAll(['id', 'nameEn', 'nameBn', 'slug', 'order', 'isActive']) &&
-        data.keys().hasOnly(['id', 'nameEn', 'nameBn', 'slug', 'image', 'order', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nameEn', 'nameBn', 'slug', 'image', 'parentId', 'descriptionEn', 'descriptionBn', 'isFeatured', 'order', 'isActive', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
         data.nameBn is string && data.nameBn.size() >= 1 && data.nameBn.size() <= 100 &&
         data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 &&
-        (!('image' in data) || (data.image is string && data.image.size() <= 500)) &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 1000)) &&
+        (!('parentId' in data) || (data.parentId is string && data.parentId.size() <= 128)) &&
+        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 500)) &&
+        (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 500)) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
         data.order is number && data.order >= 0 &&
         data.isActive is bool;
     }
@@ -137,7 +151,7 @@ service cloud.firestore {
         (!('ctaTextEn' in data) || (data.ctaTextEn is string && data.ctaTextEn.size() <= 60)) &&
         (!('ctaTextBn' in data) || (data.ctaTextBn is string && data.ctaTextBn.size() <= 60)) &&
         (!('ctaLink' in data) || (data.ctaLink is string && data.ctaLink.size() <= 200)) &&
-        data.image is string && data.image.size() >= 1 && data.image.size() <= 500 &&
+        data.image is string && data.image.size() >= 1 && data.image.size() <= 1000 &&
         data.order is number && data.order >= 0 &&
         data.isActive is bool;
     }
@@ -152,8 +166,10 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'trackingId', 'userId', 'isGuest', 'customerName', 'phone', 'phoneLast4',
           'country', 'division', 'district', 'upazila', 'area', 'detailedAddress',
-          'instructions', 'items', 'subtotal', 'discount', 'couponCode',
-          'deliveryCharge', 'total', 'paymentMethod', 'status', 'statusHistory',
+          'instructions', 'adminNotes', 'items', 'subtotal', 'discount', 'couponCode',
+          'deliveryCharge', 'total', 'paymentMethod', 'status',
+          'customStatusLabelEn', 'customStatusLabelBn', 'destinationEn', 'destinationBn',
+          'iconKey', 'carrierName', 'estimatedDelivery', 'statusHistory',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -169,7 +185,8 @@ service cloud.firestore {
         data.upazila is string && data.upazila.size() >= 2 && data.upazila.size() <= 80 &&
         data.area is string && data.area.size() >= 2 && data.area.size() <= 120 &&
         data.detailedAddress is string && data.detailedAddress.size() >= 4 && data.detailedAddress.size() <= 400 &&
-        (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 300)) &&
+        (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 500)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 500)) &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
         data.subtotal is number && data.subtotal >= 0 &&
         data.discount is number && data.discount >= 0 &&
@@ -178,22 +195,42 @@ service cloud.firestore {
         data.total is number && data.total >= 0 &&
         data.paymentMethod == 'COD' &&
         isValidOrderStatus(data.status) &&
-        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 20 &&
+        (!('customStatusLabelEn' in data) || (data.customStatusLabelEn is string && data.customStatusLabelEn.size() <= 120)) &&
+        (!('customStatusLabelBn' in data) || (data.customStatusLabelBn is string && data.customStatusLabelBn.size() <= 120)) &&
+        (!('destinationEn' in data) || (data.destinationEn is string && data.destinationEn.size() <= 160)) &&
+        (!('destinationBn' in data) || (data.destinationBn is string && data.destinationBn.size() <= 160)) &&
+        (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40)) &&
+        (!('carrierName' in data) || (data.carrierName is string && data.carrierName.size() <= 100)) &&
+        (!('estimatedDelivery' in data) || (data.estimatedDelivery is string && data.estimatedDelivery.size() <= 100)) &&
+        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 40 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
     function isValidTrackingLookup(data) {
       return data.keys().hasAll(['lookupKey', 'trackingId', 'orderId', 'division', 'itemCount', 'total', 'status', 'statusHistory', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['lookupKey', 'trackingId', 'orderId', 'division', 'itemCount', 'total', 'status', 'statusHistory', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'lookupKey', 'trackingId', 'orderId', 'division',
+          'destinationEn', 'destinationBn', 'itemCount', 'total',
+          'status', 'customStatusLabelEn', 'customStatusLabelBn',
+          'iconKey', 'carrierName', 'estimatedDelivery', 'statusHistory',
+          'createdAt', 'updatedAt'
+        ]) &&
         isValidId(data.lookupKey) &&
         isValidId(data.trackingId) &&
         isValidId(data.orderId) &&
         data.division is string && data.division.size() >= 2 && data.division.size() <= 80 &&
+        (!('destinationEn' in data) || (data.destinationEn is string && data.destinationEn.size() <= 160)) &&
+        (!('destinationBn' in data) || (data.destinationBn is string && data.destinationBn.size() <= 160)) &&
         data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 200 &&
         data.total is number && data.total >= 0 &&
         isValidOrderStatus(data.status) &&
-        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 20 &&
+        (!('customStatusLabelEn' in data) || (data.customStatusLabelEn is string && data.customStatusLabelEn.size() <= 120)) &&
+        (!('customStatusLabelBn' in data) || (data.customStatusLabelBn is string && data.customStatusLabelBn.size() <= 120)) &&
+        (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40)) &&
+        (!('carrierName' in data) || (data.carrierName is string && data.carrierName.size() <= 100)) &&
+        (!('estimatedDelivery' in data) || (data.estimatedDelivery is string && data.estimatedDelivery.size() <= 100)) &&
+        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 40 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -213,13 +250,14 @@ service cloud.firestore {
 
     function isValidReview(data) {
       return data.keys().hasAll(['id', 'productId', 'userId', 'authorName', 'rating', 'comment', 'isApproved', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'productId', 'userId', 'authorName', 'rating', 'comment', 'isApproved', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'productId', 'userId', 'authorName', 'rating', 'comment', 'images', 'isApproved', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.productId) &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
         data.rating is number && data.rating >= 1 && data.rating <= 5 &&
         data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000 &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 5)) &&
         data.isApproved is bool &&
         data.createdAt is timestamp;
     }
@@ -250,7 +288,7 @@ service cloud.firestore {
       return data.keys().hasAll(['key', 'data', 'updatedAt']) &&
         data.keys().hasOnly(['key', 'data', 'updatedAt']) &&
         data.key is string && data.key.size() >= 1 && data.key.size() <= 64 &&
-        data.data is map &&
+        (data.data is map || data.data is list) &&
         data.updatedAt is timestamp;
     }
 
@@ -264,7 +302,7 @@ service cloud.firestore {
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
         data.authType in ['google', 'mobile_password'] &&
         data.role in ['super_admin', 'admin', 'manager', 'staff'] &&
-        data.permissions is list && data.permissions.size() <= 30 &&
+        data.permissions is list && data.permissions.size() <= 40 &&
         data.active is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -276,7 +314,7 @@ service cloud.firestore {
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         data.role in ['admin', 'manager', 'staff'] &&
-        data.permissions is list && data.permissions.size() <= 30 &&
+        data.permissions is list && data.permissions.size() <= 40 &&
         data.active is bool &&
         data.createdAt is timestamp;
     }
@@ -309,10 +347,32 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidNewsletterSubscriber(data) {
+      return data.keys().hasAll(['id', 'email', 'lang', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'email', 'lang', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.lang in ['en', 'bn'] &&
+        data.createdAt is timestamp;
+    }
+
     function canEditSettingKey(settingKey) {
       return isSuperAdmin() || (
-        settingKey in ['logo', 'theme', 'delivery', 'language', 'footer', 'contact', 'animations', 'website'] &&
-        hasPermission(settingKey)
+        settingKey in [
+          'logo', 'theme', 'delivery', 'language', 'footer', 'contact',
+          'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
+          'promotions', 'announcement', 'flashSale', 'popups', 'seo',
+          'builderDraft', 'builderPublished', 'builderHistory'
+        ] &&
+        (
+          hasPermission(settingKey) ||
+          (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
+          ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
+          (settingKey in ['builderDraft', 'builderPublished', 'builderHistory'] && (hasPermission('builder') || hasPermission('sections'))) ||
+          (settingKey in ['announcement', 'flashSale', 'popups'] && (hasPermission('banners') || hasPermission('popups') || hasPermission('flashSale'))) ||
+          (settingKey == 'seo' && (hasPermission('seo') || hasPermission('website')))
+        )
       );
     }
 
@@ -361,9 +421,12 @@ service cloud.firestore {
           (incoming().isGuest == true && !('userId' in incoming())) ||
           (incoming().isGuest == false && isSignedIn() && incoming().userId == request.auth.uid)
         ) &&
-        existsAfter(/databases/$(database)/documents/trackingLookups/$(incoming().trackingId + '_' + incoming().phoneLast4));
+        (
+          existsAfter(/databases/$(database)/documents/trackingLookups/$(incoming().trackingId)) ||
+          existsAfter(/databases/$(database)/documents/trackingLookups/$(incoming().trackingId + '_' + incoming().phoneLast4))
+        );
       allow update: if isValidId(orderId) &&
-        (hasPermission('orders') || hasPermission('memos')) &&
+        (hasPermission('orders') || hasPermission('memos') || hasPermission('tracking')) &&
         isValidOrder(incoming()) &&
         incoming().id == existing().id &&
         incoming().trackingId == existing().trackingId &&
@@ -378,12 +441,11 @@ service cloud.firestore {
       allow create: if isValidId(lookupId) &&
         isValidTrackingLookup(incoming()) &&
         incoming().lookupKey == lookupId &&
-        incoming().status == 'Order Received' &&
+        (isAdmin() || (incoming().status == 'Order Received' && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)))) &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+        incoming().updatedAt == request.time;
       allow update: if isValidId(lookupId) &&
-        (hasPermission('orders') || hasPermission('memos')) &&
+        (hasPermission('orders') || hasPermission('memos') || hasPermission('tracking')) &&
         isValidTrackingLookup(incoming()) &&
         incoming().lookupKey == existing().lookupKey &&
         incoming().orderId == existing().orderId &&
@@ -416,7 +478,7 @@ service cloud.firestore {
         isSignedIn() &&
         isValidReview(incoming()) &&
         incoming().id == reviewId &&
-        incoming().userId == request.auth.uid &&
+        (isAdmin() || incoming().userId == request.auth.uid) &&
         incoming().isApproved == true &&
         incoming().createdAt == request.time &&
         exists(/databases/$(database)/documents/products/$(incoming().productId));
@@ -522,6 +584,16 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    match /newsletterSubscribers/{subId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(subId) &&
+        isValidNewsletterSubscriber(incoming()) &&
+        incoming().id == subId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(subId) && isAdmin();
     }
   }
 }

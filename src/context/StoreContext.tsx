@@ -5,6 +5,7 @@ import {
   AllSettings,
   AdminUser,
   Banner,
+  BuilderConfig,
   CartItem,
   Category,
   Coupon,
@@ -17,6 +18,7 @@ import {
   ThemeConfig,
 } from '../types';
 import {
+  DEFAULT_BUILDER_CONFIG,
   DEFAULT_SETTINGS,
   INITIAL_BANNERS,
   INITIAL_CATEGORIES,
@@ -80,10 +82,18 @@ interface StoreContextValue {
   logout: () => Promise<void>;
   refreshAdminSession: (u: User | null) => Promise<AdminUser | null>;
 
-  // Cart & Drawer
+  // Visual Builder & Preview Helpers
+  activeBuilderConfig: BuilderConfig;
+  isBuilderDraftPreview: boolean;
+  highlightSectionId: string | null;
+  setHighlightSectionId: (id: string | null) => void;
+
+  // Cart & Search Drawers
   cart: CartItem[];
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
+  isSearchOpen: boolean;
+  setIsSearchOpen: (open: boolean) => void;
   addToCart: (item: CartItem) => void;
   updateCartQty: (key: string, qty: number) => void;
   removeFromCart: (key: string) => void;
@@ -132,6 +142,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const queryParams = useMemo(() => new URLSearchParams(urlState.search), [urlState.search]);
   const isCustomerPreview = queryParams.get('storefrontPreview') === '1';
+  const isBuilderDraftPreview = isCustomerPreview && queryParams.get('builderPreview') === 'draft';
+  const [highlightSectionId, setHighlightSectionId] = useState<string | null>(
+    () => queryParams.get('highlightSection') || null
+  );
+
+  useEffect(() => {
+    const paramHighlight = queryParams.get('highlightSection');
+    if (paramHighlight) {
+      setHighlightSectionId(paramHighlight);
+    }
+  }, [queryParams]);
+
+  useEffect(() => {
+    if (!isCustomerPreview) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'DHR_BUILDER_HIGHLIGHT') {
+        setHighlightSectionId(event.data.sectionId || null);
+        if (event.data.sectionId) {
+          const el = document.querySelector(`[data-builder-section="${event.data.sectionId}"]`);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isCustomerPreview]);
 
   const navigate = useCallback((to: string) => {
     const [rawPath, rawQuery] = to.split('?');
@@ -149,6 +186,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const previewLang = currentParams.get('previewLang');
       if (previewLang && !nextParams.get('previewLang')) {
         nextParams.set('previewLang', previewLang);
+      }
+      const builderPrev = currentParams.get('builderPreview');
+      if (builderPrev && !nextParams.get('builderPreview')) {
+        nextParams.set('builderPreview', builderPrev);
       }
     }
 
@@ -329,17 +370,82 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     () => ({
       theme: fsSettings.theme || DEFAULT_SETTINGS.theme,
       delivery: fsSettings.delivery || DEFAULT_SETTINGS.delivery,
-      contact: fsSettings.contact || DEFAULT_SETTINGS.contact,
-      footer: fsSettings.footer || DEFAULT_SETTINGS.footer,
+      contact: fsSettings.contact
+        ? { ...DEFAULT_SETTINGS.contact, ...fsSettings.contact }
+        : DEFAULT_SETTINGS.contact,
+      footer: fsSettings.footer
+        ? { ...DEFAULT_SETTINGS.footer, ...fsSettings.footer }
+        : DEFAULT_SETTINGS.footer,
       language: fsSettings.language || DEFAULT_SETTINGS.language,
       animations: fsSettings.animations || DEFAULT_SETTINGS.animations,
       website: fsSettings.website || DEFAULT_SETTINGS.website,
       logo: fsSettings.logo
         ? { ...DEFAULT_SETTINGS.logo, ...fsSettings.logo }
         : DEFAULT_SETTINGS.logo,
+      trackingStatuses:
+        Array.isArray(fsSettings.trackingStatuses) && fsSettings.trackingStatuses.length > 0
+          ? fsSettings.trackingStatuses
+          : DEFAULT_SETTINGS.trackingStatuses,
+      sections:
+        Array.isArray(fsSettings.sections) && fsSettings.sections.length > 0
+          ? fsSettings.sections
+          : DEFAULT_SETTINGS.sections,
+      navigation: fsSettings.navigation
+        ? {
+            headerLinks: fsSettings.navigation.headerLinks?.length
+              ? fsSettings.navigation.headerLinks
+              : DEFAULT_SETTINGS.navigation!.headerLinks,
+            footerQuickLinks: fsSettings.navigation.footerQuickLinks?.length
+              ? fsSettings.navigation.footerQuickLinks
+              : DEFAULT_SETTINGS.navigation!.footerQuickLinks,
+          }
+        : DEFAULT_SETTINGS.navigation,
+      promotions: fsSettings.promotions
+        ? { ...DEFAULT_SETTINGS.promotions, ...fsSettings.promotions }
+        : DEFAULT_SETTINGS.promotions,
+      announcement: fsSettings.announcement
+        ? { ...DEFAULT_SETTINGS.announcement!, ...fsSettings.announcement }
+        : DEFAULT_SETTINGS.announcement,
+      flashSale: fsSettings.flashSale
+        ? { ...DEFAULT_SETTINGS.flashSale!, ...fsSettings.flashSale }
+        : DEFAULT_SETTINGS.flashSale,
+      popups: fsSettings.popups
+        ? { ...DEFAULT_SETTINGS.popups!, ...fsSettings.popups }
+        : DEFAULT_SETTINGS.popups,
+      seo: fsSettings.seo
+        ? { ...DEFAULT_SETTINGS.seo!, ...fsSettings.seo }
+        : DEFAULT_SETTINGS.seo,
+      builderDraft: fsSettings.builderDraft
+        ? {
+            ...DEFAULT_BUILDER_CONFIG,
+            ...fsSettings.builderDraft,
+            design: {
+              ...DEFAULT_BUILDER_CONFIG.design,
+              ...(fsSettings.builderDraft.design || {}),
+            },
+          }
+        : DEFAULT_BUILDER_CONFIG,
+      builderPublished: fsSettings.builderPublished
+        ? {
+            ...DEFAULT_BUILDER_CONFIG,
+            ...fsSettings.builderPublished,
+            design: {
+              ...DEFAULT_BUILDER_CONFIG.design,
+              ...(fsSettings.builderPublished.design || {}),
+            },
+          }
+        : DEFAULT_BUILDER_CONFIG,
+      builderHistory: fsSettings.builderHistory || DEFAULT_SETTINGS.builderHistory,
     }),
     [fsSettings]
   );
+
+  const activeBuilderConfig: BuilderConfig = useMemo(() => {
+    if (isBuilderDraftPreview) {
+      return settings.builderDraft || DEFAULT_BUILDER_CONFIG;
+    }
+    return settings.builderPublished || DEFAULT_BUILDER_CONFIG;
+  }, [isBuilderDraftPreview, settings.builderDraft, settings.builderPublished]);
 
   // Theme Preview & CSS Variable Application
   const [previewTheme, setPreviewTheme] = useState<ThemeConfig | null>(null);
@@ -356,7 +462,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--dhr-accent-fg', activeTheme.accentFgColor);
   }, [activeTheme]);
 
-  // Cart
+  // Cart & Search Drawers
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const raw = localStorage.getItem(CART_STORAGE_KEY);
@@ -366,6 +472,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [lastConfirmedOrder, setLastConfirmedOrder] = useState<Order | null>(null);
 
@@ -504,9 +611,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     signInCustomerGoogle,
     logout,
     refreshAdminSession,
+    activeBuilderConfig,
+    isBuilderDraftPreview,
+    highlightSectionId,
+    setHighlightSectionId,
     cart,
     isCartOpen,
     setIsCartOpen,
+    isSearchOpen,
+    setIsSearchOpen,
     addToCart,
     updateCartQty,
     removeFromCart,

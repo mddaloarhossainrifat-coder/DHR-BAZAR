@@ -103,7 +103,10 @@ export const CartDrawer: React.FC = () => {
                       </button>
                     </div>
                     <p className="text-xs text-[var(--dhr-muted)]">
-                      {t.cart.size}: {item.size} · {t.cart.color}: {item.color}
+                      {item.size && item.size !== 'Standard'
+                        ? `${t.cart.size}: ${item.size} · `
+                        : ''}
+                      {t.cart.color}: {item.color}
                     </p>
                   </div>
 

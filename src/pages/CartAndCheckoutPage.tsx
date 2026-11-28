@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Lock,
   Minus,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   Truck,
@@ -11,9 +13,32 @@ import {
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { placeOrderAtomic } from '../services/firestoreService';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CartLottieAnim, CheckboxAnim } from '../components/Animations';
 
 const CUSTOM_AREA_VALUE = '__CUSTOM_AREA__';
+const CHECKOUT_DRAFT_KEY = 'dhr_checkout_draft_v1';
+
+interface CheckoutDraft {
+  customerName: string;
+  phone: string;
+  divisionId: string;
+  districtId: string;
+  upazilaId: string;
+  areaId: string;
+  customArea: string;
+  detailedAddress: string;
+  instructions: string;
+}
+
+function readCheckoutDraft(): Partial<CheckoutDraft> {
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as Partial<CheckoutDraft>) : {};
+  } catch {
+    return {};
+  }
+}
 
 export const CartAndCheckoutPage: React.FC = () => {
   const {
@@ -37,25 +62,58 @@ export const CartAndCheckoutPage: React.FC = () => {
   } = useStore();
   const t = useT(lang);
 
+  const savedDraft = useMemo(() => readCheckoutDraft(), []);
+
   const [step, setStep] = useState<'form' | 'review'>('form');
   const [couponInput, setCouponInput] = useState('');
 
-  // Form Fields
+  // Form Fields (restored from sessionStorage if present)
   const [customerName, setCustomerName] = useState(
-    customerProfile?.name || user?.displayName || ''
+    savedDraft.customerName || customerProfile?.name || user?.displayName || ''
   );
-  const [phone, setPhone] = useState(customerProfile?.phone || '');
+  const [phone, setPhone] = useState(savedDraft.phone || customerProfile?.phone || '');
   const country = 'Bangladesh';
-  const [divisionId, setDivisionId] = useState('div-dhaka');
-  const [districtId, setDistrictId] = useState('dist-dhaka');
-  const [upazilaId, setUpazilaId] = useState('upz-savar');
-  const [areaId, setAreaId] = useState('ar-nabinagar');
-  const [customArea, setCustomArea] = useState('');
-  const [detailedAddress, setDetailedAddress] = useState('');
-  const [instructions, setInstructions] = useState('');
+  const [divisionId, setDivisionId] = useState(savedDraft.divisionId || 'div-dhaka');
+  const [districtId, setDistrictId] = useState(savedDraft.districtId || 'dist-dhaka');
+  const [upazilaId, setUpazilaId] = useState(savedDraft.upazilaId || 'upz-savar');
+  const [areaId, setAreaId] = useState(savedDraft.areaId || 'ar-nabinagar');
+  const [customArea, setCustomArea] = useState(savedDraft.customArea || '');
+  const [detailedAddress, setDetailedAddress] = useState(savedDraft.detailedAddress || '');
+  const [instructions, setInstructions] = useState(savedDraft.instructions || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [confirmBtnKey, setConfirmBtnKey] = useState(0);
+
+  // Persist checkout form draft across reloads/network errors
+  useEffect(() => {
+    try {
+      const draft: CheckoutDraft = {
+        customerName,
+        phone,
+        divisionId,
+        districtId,
+        upazilaId,
+        areaId,
+        customArea,
+        detailedAddress,
+        instructions,
+      };
+      sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // sessionStorage blocked
+    }
+  }, [
+    customerName,
+    phone,
+    divisionId,
+    districtId,
+    upazilaId,
+    areaId,
+    customArea,
+    detailedAddress,
+    instructions,
+  ]);
 
   const activeDivisions = useMemo(() => locations.filter((d) => d.isActive), [locations]);
   const selectedDivision = useMemo(
@@ -87,7 +145,6 @@ export const CartAndCheckoutPage: React.FC = () => {
     [activeAreas, areaId]
   );
 
-  // Delivery Charge: Inside Dhaka (Dhaka District) = 80, Outside Dhaka = 120 (editable via Admin)
   const isInsideDhaka =
     selectedDivision?.nameEn.toLowerCase() === 'dhaka' &&
     selectedDistrict?.nameEn.toLowerCase() === 'dhaka';
@@ -134,6 +191,7 @@ export const CartAndCheckoutPage: React.FC = () => {
   const handleProceedToReview = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    setSubmitError('');
     const digits = phone.replace(/[^0-9]/g, '');
     if (customerName.trim().length < 2) {
       setFormError(lang === 'bn' ? 'সঠিক নাম লিখুন।' : 'Please enter your full name.');
@@ -178,6 +236,7 @@ export const CartAndCheckoutPage: React.FC = () => {
   const handlePlaceFinalOrder = async () => {
     if (isSubmitting || cart.length === 0) return;
     setIsSubmitting(true);
+    setSubmitError('');
     try {
       const cleanPhone = phone.replace(/[^0-9]/g, '');
       const phoneLast4 = cleanPhone.slice(-4);
@@ -220,11 +279,23 @@ export const CartAndCheckoutPage: React.FC = () => {
         paymentMethod: 'COD',
       });
 
+      sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      try {
+        sessionStorage.setItem('dhr_order_success_anim_id', savedOrder.id);
+      } catch {
+        // Ignore storage errors; checkout proceeds normally
+      }
       setLastConfirmedOrder(savedOrder);
       clearCart();
       navigate('/order-confirmation');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Order failed';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : lang === 'bn'
+          ? 'অর্ডার জমা দিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+          : 'Could not place your order. Please check your connection and try again.';
+      setSubmitError(msg);
       showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
@@ -234,6 +305,9 @@ export const CartAndCheckoutPage: React.FC = () => {
   if (cart.length === 0) {
     return (
       <main className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
+        <div className="flex justify-center">
+          <Breadcrumbs items={[{ label: t.checkout.title }]} />
+        </div>
         <div className="w-20 h-20 mx-auto rounded-2xl bg-[var(--dhr-surface)] border border-[var(--dhr-border)] flex items-center justify-center">
           <CartLottieAnim className="w-12 h-12" label={t.cart.empty} />
         </div>
@@ -252,6 +326,8 @@ export const CartAndCheckoutPage: React.FC = () => {
 
   return (
     <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
+      <Breadcrumbs items={[{ label: t.nav.shop, path: '/shop' }, { label: t.checkout.title }]} />
+
       {/* Header & Step Indicator */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--dhr-border)] pb-4">
         <h1 className="font-display text-2xl md:text-3xl font-bold">{t.checkout.title}</h1>
@@ -282,7 +358,6 @@ export const CartAndCheckoutPage: React.FC = () => {
         <div className="lg:col-span-7 space-y-6">
           {step === 'form' ? (
             <form onSubmit={handleProceedToReview} className="space-y-6">
-              {/* Guest / Logged-in Banner */}
               <div className="p-3.5 rounded-xl bg-[var(--dhr-surface)]/80 border border-[var(--dhr-border)] flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[var(--dhr-accent)]" />
@@ -294,7 +369,6 @@ export const CartAndCheckoutPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Customer Contact */}
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
@@ -450,7 +524,6 @@ export const CartAndCheckoutPage: React.FC = () => {
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3">
                 <h2 className="font-display text-base font-bold">{t.checkout.paymentMethod}</h2>
                 <div className="space-y-2.5">
-                  {/* COD Active */}
                   <label className="flex items-start gap-3 p-3.5 rounded-xl border-2 border-[var(--dhr-accent)] bg-[var(--dhr-surface)]/45 cursor-pointer">
                     <input type="radio" name="payment" checked readOnly className="mt-1 accent-[var(--dhr-accent)]" />
                     <div className="flex-1">
@@ -459,7 +532,6 @@ export const CartAndCheckoutPage: React.FC = () => {
                     </div>
                   </label>
 
-                  {/* bKash Disabled */}
                   <div
                     aria-disabled="true"
                     className="flex items-center justify-between p-3.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-surface)]/30 opacity-60 cursor-not-allowed select-none"
@@ -474,7 +546,6 @@ export const CartAndCheckoutPage: React.FC = () => {
                     <Lock className="w-4 h-4 text-[var(--dhr-muted)]" />
                   </div>
 
-                  {/* Nagad Disabled */}
                   <div
                     aria-disabled="true"
                     className="flex items-center justify-between p-3.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-surface)]/30 opacity-60 cursor-not-allowed select-none"
@@ -505,7 +576,6 @@ export const CartAndCheckoutPage: React.FC = () => {
               </button>
             </form>
           ) : (
-            /* Step 2: Complete Order Review Page */
             <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 md:p-6 space-y-5 animate-pop-in">
               <div className="flex items-center justify-between">
                 <div>
@@ -538,55 +608,76 @@ export const CartAndCheckoutPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Editable Review Items */}
               <div className="divide-y divide-[var(--dhr-border)]">
-                {cart.map((item) => (
-                  <div key={item.key} className="py-3 flex items-center gap-3">
-                    <img
-                      src={item.image}
-                      alt={lang === 'bn' ? item.nameBn : item.nameEn}
-                      referrerPolicy="no-referrer"
-                      className="w-14 h-14 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold truncate">
-                        {lang === 'bn' ? item.nameBn : item.nameEn}
-                      </p>
-                      <p className="text-xs text-[var(--dhr-muted)]">
-                        {item.size} · {item.color} · ৳{item.unitPrice.toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="inline-flex items-center border border-[var(--dhr-border)] rounded-lg">
+                {cart.map((item) => {
+                  const showSize = item.size && item.size !== 'Standard';
+                  return (
+                    <div key={item.key} className="py-3 flex items-center gap-3">
+                      <img
+                        src={item.image}
+                        alt={lang === 'bn' ? item.nameBn : item.nameEn}
+                        referrerPolicy="no-referrer"
+                        className="w-14 h-14 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold truncate">
+                          {lang === 'bn' ? item.nameBn : item.nameEn}
+                        </p>
+                        <p className="text-xs text-[var(--dhr-muted)]">
+                          {showSize ? `${item.size} · ` : ''}
+                          {item.color} · ৳{item.unitPrice.toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex items-center border border-[var(--dhr-border)] rounded-lg">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.key, item.quantity - 1)}
+                            className="w-7 h-7 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-6 text-center text-xs font-semibold tabular-nums">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.key, item.quantity + 1)}
+                            className="w-7 h-7 flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => updateCartQty(item.key, item.quantity - 1)}
-                          className="w-7 h-7 flex items-center justify-center cursor-pointer"
+                          onClick={() => removeFromCart(item.key)}
+                          className="p-1.5 text-[var(--dhr-muted)] hover:text-red-600 cursor-pointer"
                         >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.key, item.quantity + 1)}
-                          className="w-7 h-7 flex items-center justify-center cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(item.key)}
-                        className="p-1.5 text-[var(--dhr-muted)] hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
+
+              {submitError && (
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{submitError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={handlePlaceFinalOrder}
+                    className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>{lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+                  </button>
+                </div>
+              )}
 
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <button
@@ -628,29 +719,33 @@ export const CartAndCheckoutPage: React.FC = () => {
             <h2 className="font-display text-lg font-bold">{t.cart.title}</h2>
           </div>
           <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-            {cart.map((item) => (
-              <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={item.image}
-                    alt={item.nameEn}
-                    referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="font-semibold truncate">
-                      {lang === 'bn' ? item.nameBn : item.nameEn}
-                    </p>
-                    <p className="text-xs text-[var(--dhr-muted)]">
-                      {item.size} · {item.color} × {item.quantity}
-                    </p>
+            {cart.map((item) => {
+              const showSize = item.size && item.size !== 'Standard';
+              return (
+                <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img
+                      src={item.image}
+                      alt={item.nameEn}
+                      referrerPolicy="no-referrer"
+                      className="w-12 h-12 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-semibold truncate">
+                        {lang === 'bn' ? item.nameBn : item.nameEn}
+                      </p>
+                      <p className="text-xs text-[var(--dhr-muted)]">
+                        {showSize ? `${item.size} · ` : ''}
+                        {item.color} × {item.quantity}
+                      </p>
+                    </div>
                   </div>
+                  <span className="font-semibold tabular-nums shrink-0">
+                    ৳{(item.unitPrice * item.quantity).toLocaleString()}
+                  </span>
                 </div>
-                <span className="font-semibold tabular-nums shrink-0">
-                  ৳{(item.unitPrice * item.quantity).toLocaleString()}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {!appliedCoupon ? (

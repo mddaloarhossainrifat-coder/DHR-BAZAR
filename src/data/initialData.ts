@@ -1,4 +1,316 @@
-import { AllSettings, Banner, Category, Coupon, Product, ThemeConfig } from '../types';
+import {
+  AllSettings,
+  AnnouncementSettings,
+  Banner,
+  BuilderConfig,
+  BuilderHistorySettings,
+  Category,
+  ContactSettings,
+  Coupon,
+  FlashSaleSettings,
+  HomeSectionConfig,
+  NavigationSettings,
+  PopupSettings,
+  Product,
+  PromotionSettings,
+  SeoSettings,
+  ThemeConfig,
+  TrackingStatusTemplate,
+} from '../types';
+
+export const DEFAULT_TRACKING_STATUSES: TrackingStatusTemplate[] = [
+  {
+    id: 'trk-received',
+    key: 'Order Received',
+    labelEn: 'Order Received',
+    labelBn: 'অর্ডার গৃহীত হয়েছে',
+    defaultNoteEn: 'Order placed via Cash on Delivery.',
+    defaultNoteBn: 'ক্যাশ অন ডেলিভারির মাধ্যমে অর্ডার সম্পন্ন হয়েছে।',
+    defaultDestinationEn: 'DHR Bazar Central Hub',
+    defaultDestinationBn: 'ডিএইচআর বাজার সেন্ট্রাল হাব',
+    iconKey: 'package_check',
+    order: 1,
+    isActive: true,
+  },
+  {
+    id: 'trk-confirmed',
+    key: 'Confirmed',
+    labelEn: 'Confirmed',
+    labelBn: 'কনফার্মড',
+    defaultNoteEn: 'Order verified and confirmed by store team.',
+    defaultNoteBn: 'স্টোর টিম দ্বারা অর্ডার যাচাই ও কনফার্ম হয়েছে।',
+    defaultDestinationEn: 'Dhaka Processing Desk',
+    defaultDestinationBn: 'ঢাকা প্রসেসিং ডেস্ক',
+    iconKey: 'check_circle',
+    order: 2,
+    isActive: true,
+  },
+  {
+    id: 'trk-packaging',
+    key: 'Packaging in Progress',
+    labelEn: 'Packaging in Progress',
+    labelBn: 'প্যাকেজিং চলছে',
+    defaultNoteEn: 'Items packed safely for courier dispatch.',
+    defaultNoteBn: 'কুরিয়ারে পাঠানোর জন্য পণ্য প্যাক করা হয়েছে।',
+    defaultDestinationEn: 'Savar Warehouse',
+    defaultDestinationBn: 'সাভার ওয়্যারহাউস',
+    iconKey: 'package',
+    order: 3,
+    isActive: true,
+  },
+  {
+    id: 'trk-shipped',
+    key: 'Shipped to Courier',
+    labelEn: 'Shipped to Courier',
+    labelBn: 'কুরিয়ারে পাঠানো হয়েছে',
+    defaultNoteEn: 'Handed over to delivery courier partner.',
+    defaultNoteBn: 'ডেলিভারি কুরিয়ার পার্টনারের কাছে হস্তান্তর করা হয়েছে।',
+    defaultDestinationEn: 'In Transit to Destination',
+    defaultDestinationBn: 'গন্তব্যের পথে পরিবহন চলছে',
+    iconKey: 'truck',
+    order: 4,
+    isActive: true,
+  },
+  {
+    id: 'trk-delivered',
+    key: 'Delivered',
+    labelEn: 'Delivered',
+    labelBn: 'ডেলিভারি সম্পন্ন',
+    defaultNoteEn: 'Parcel delivered successfully to customer.',
+    defaultNoteBn: 'পার্সেল সফলভাবে গ্রাহকের কাছে পৌঁছেছে।',
+    defaultDestinationEn: 'Customer Address',
+    defaultDestinationBn: 'গ্রাহকের ঠিকানা',
+    iconKey: 'home',
+    order: 5,
+    isActive: true,
+  },
+];
+
+export const DEFAULT_SECTIONS: HomeSectionConfig[] = [
+  { id: 'banners', titleEn: 'Hero Slider', titleBn: 'হিরো ব্যানার', enabled: true, order: 1 },
+  { id: 'categories', titleEn: 'Shop by Category', titleBn: 'ক্যাটাগরি অনুযায়ী কিনুন', enabled: true, order: 2 },
+  { id: 'quickDeal', titleEn: 'Quick Deal', titleBn: 'কুইক ডিল', enabled: true, order: 3 },
+  { id: 'featured', titleEn: 'Featured Collection', titleBn: 'ফিচার্ড কালেকশন', enabled: true, order: 4 },
+  { id: 'trustAndReviews', titleEn: 'Trusted Across Bangladesh', titleBn: 'সারা বাংলাদেশে বিশ্বস্ত সেবা', enabled: true, order: 5 },
+];
+
+export const DEFAULT_NAVIGATION: NavigationSettings = {
+  headerLinks: [
+    { id: 'nav-home', labelEn: 'Home', labelBn: 'হোম', path: '/', enabled: true, order: 1 },
+    { id: 'nav-shop', labelEn: 'Shop', labelBn: 'শপ', path: '/shop', enabled: true, order: 2 },
+    { id: 'nav-offers', labelEn: 'Offers', labelBn: 'অফার', path: '/shop?filter=offers', enabled: true, order: 3 },
+    { id: 'nav-track', labelEn: 'Track Order', labelBn: 'অর্ডার ট্র্যাক', path: '/track', enabled: true, order: 4 },
+    { id: 'nav-about', labelEn: 'About', labelBn: 'আমাদের সম্পর্কে', path: '/about', enabled: true, order: 5 },
+  ],
+  footerQuickLinks: [
+    { id: 'f-shop', labelEn: 'Shop Collection', labelBn: 'সব পণ্য', path: '/shop', enabled: true, order: 1 },
+    { id: 'f-track', labelEn: 'Track Order', labelBn: 'অর্ডার ট্র্যাক', path: '/track', enabled: true, order: 2 },
+    { id: 'f-account', labelEn: 'Customer Account', labelBn: 'গ্রাহক অ্যাকাউন্ট', path: '/account', enabled: true, order: 3 },
+    { id: 'f-about', labelEn: 'About Us', labelBn: 'আমাদের সম্পর্কে', path: '/about', enabled: true, order: 4 },
+  ],
+};
+
+export const DEFAULT_PROMOTIONS: PromotionSettings = {
+  enabled: true,
+  badgeEn: 'WINTER10',
+  badgeBn: 'WINTER10',
+  titleEn: 'Get 10% OFF on orders above ৳1,500',
+  titleBn: '৳১,৫০০+ অর্ডারে ১০% বিশেষ ছাড়',
+  subtitleEn: 'Cash on Delivery across all 64 districts of Bangladesh',
+  subtitleBn: 'বাংলাদেশের ৬৪ জেলায় ক্যাশ অন ডেলিভারি সুবিধা',
+  ctaTextEn: 'Shop Now',
+  ctaTextBn: 'এখনই কিনুন',
+  ctaLink: '/shop?filter=offers',
+};
+
+export const DEFAULT_CONTACT: ContactSettings = {
+  phone: '01983541753',
+  secondaryPhone: '',
+  whatsapp: '01983541753',
+  email: 'support@dhrbazar.com',
+  supportEmail: 'support@dhrbazar.com',
+  businessEmail: 'business@dhrbazar.com',
+  addressEn: 'Nabinagar, Savar, Dhaka, Bangladesh',
+  addressBn: 'নবীনগর, সাভার, ঢাকা, বাংলাদেশ',
+  facebookUrl: 'https://facebook.com',
+  instagramUrl: '',
+  youtubeUrl: '',
+  tiktokUrl: '',
+  otherSocialUrl: '',
+  portfolioUrl: '',
+  contactNoteEn: 'Available daily 9:00 AM – 10:00 PM BST for order support across all 64 districts.',
+  contactNoteBn: 'প্রতিদিন সকাল ৯টা থেকে রাত ১০টা পর্যন্ত সারাদেশের অর্ডার সহায়তায় আমরা সক্রিয়।',
+  showOnFooter: true,
+  showOnContactPage: true,
+};
+
+export const DEFAULT_ANNOUNCEMENT: AnnouncementSettings = {
+  enabled: true,
+  textEn: 'Nationwide Cash on Delivery across all 64 districts · Use code WINTER10 for 10% OFF ৳1,500+',
+  textBn: 'সারাদেশের ৬৪ জেলায় ক্যাশ অন ডেলিভারি · ৳১,৫০০+ অর্ডারে WINTER10 কোডে ১০% ছাড়',
+  link: '/shop?filter=offers',
+  icon: 'sparkles',
+  bgColor: '#1F1A16',
+  textColor: '#FFFDF8',
+  scrolling: false,
+  startAt: '',
+  endAt: '',
+};
+
+export const DEFAULT_FLASH_SALE: FlashSaleSettings = {
+  enabled: false,
+  campaignNameEn: 'Weekend Flash Deals',
+  campaignNameBn: 'উইকেন্ড ফ্ল্যাশ ডিল',
+  subtitleEn: 'Limited-time curated deals before the timer hits zero.',
+  subtitleBn: 'নির্ধারিত সময়ের মধ্যে আকর্ষণীয় মূল্যে বিশেষ পণ্য।',
+  discountBadgeEn: 'FLASH SALE',
+  discountBadgeBn: 'ফ্ল্যাশ সেল',
+  discountPercent: 15,
+  startAt: '',
+  endAt: '',
+  productIds: ['prod-savoy-parka', 'prod-heritage-hoodie', 'prod-nordic-sweater', 'prod-forest-crewneck'],
+  bannerColor: '#7A4E2D',
+  textColor: '#FFFDF8',
+};
+
+export const DEFAULT_POPUPS: PopupSettings = {
+  campaigns: [],
+};
+
+export const DEFAULT_SEO: SeoSettings = {
+  siteTitleEn: 'DHR Bazar — Modern Bangladeshi Online Store & Lifestyle Catalog',
+  siteTitleBn: 'ডিএইচআর বাজার — আধুনিক বাংলাদেশি অনলাইন শপ ও লাইফস্টাইল স্টোর',
+  metaDescriptionEn: 'Shop quality apparel, lifestyle essentials, electronics, gadgets, and curated products with fast Cash on Delivery across all 64 districts of Bangladesh.',
+  metaDescriptionBn: 'বাংলাদেশের ৬৪ জেলায় দ্রুত ক্যাশ অন ডেলিভারিতে পোশাক, গ্যাজেট, ইলেকট্রনিক্স ও লাইফস্টাইল পণ্য কিনুন।',
+  ogImageUrl: '',
+  googleVerificationCode: '',
+  sitemapEnabled: true,
+  includeProductsInSitemap: true,
+  includeCategoriesInSitemap: true,
+  robotsAllowIndexing: true,
+  canonicalBaseUrl: 'https://dhr-bazar.vercel.app',
+  pageOverrides: [
+    {
+      path: '/',
+      titleEn: 'DHR Bazar — Online Shopping in Bangladesh | Cash on Delivery',
+      titleBn: 'ডিএইচআর বাজার — বাংলাদেশের বিশ্বস্ত অনলাইন শপ',
+      descriptionEn: 'Discover curated apparel, gadgets, electronics, and everyday essentials delivered across Bangladesh with Cash on Delivery.',
+      descriptionBn: 'সারাদেশে ক্যাশ অন ডেলিভারিতে পোশাক, গ্যাজেট, ইলেকট্রনিক্স এবং প্রিমিয়াম পণ্য কিনুন।',
+    },
+    {
+      path: '/shop',
+      titleEn: 'Shop All Products — DHR Bazar Bangladesh',
+      titleBn: 'সব পণ্য দেখুন — ডিএইচআর বাজার',
+      descriptionEn: 'Browse all available categories, filter by price or tags, and order with Cash on Delivery anywhere in Bangladesh.',
+      descriptionBn: 'সকল ক্যাটাগরির পণ্য ব্রাউজ করুন এবং সহজেই অর্ডার করুন।',
+    },
+  ],
+};
+
+export const DEFAULT_BUILDER_CONFIG: BuilderConfig = {
+  sections: [
+    {
+      id: 'sec-promo-strip',
+      type: 'promoBanner',
+      titleEn: 'Promotional Offer Strip',
+      titleBn: 'প্রোমোশনাল অফার স্ট্রিপ',
+      enabled: true,
+      order: 1,
+    },
+    {
+      id: 'sec-hero',
+      type: 'hero',
+      titleEn: 'Hero Banner Slider',
+      titleBn: 'হিরো ব্যানার স্লাইডার',
+      enabled: true,
+      order: 2,
+      settings: {
+        heroDesktopHeightPx: 400,
+        heroMobileHeightPx: 215,
+        heroAlignment: 'left',
+        heroOverlayOpacity: 0.72,
+      },
+    },
+    {
+      id: 'sec-categories',
+      type: 'categories',
+      titleEn: 'Shop by Category',
+      titleBn: 'ক্যাটাগরি অনুযায়ী কিনুন',
+      enabled: true,
+      order: 3,
+    },
+    {
+      id: 'sec-flash-sale',
+      type: 'flashSale',
+      titleEn: 'Flash Sale Showcase',
+      titleBn: 'ফ্ল্যাশ সেল শোকেস',
+      enabled: true,
+      order: 4,
+    },
+    {
+      id: 'sec-quick-deal',
+      type: 'quickDeal',
+      titleEn: 'Quick Deal Showcase',
+      titleBn: 'কুইক ডিল কালেকশন',
+      enabled: true,
+      order: 5,
+      settings: {
+        itemLimit: 8,
+      },
+    },
+    {
+      id: 'sec-trust-reviews',
+      type: 'reviews',
+      titleEn: 'Trust Highlights & Reviews',
+      titleBn: 'গ্রাহকের মতামত ও বিশ্বাসযোগ্যতা',
+      enabled: true,
+      order: 6,
+    },
+    {
+      id: 'sec-newsletter',
+      type: 'newsletter',
+      titleEn: 'Newsletter & Exclusive Deals',
+      titleBn: 'নিউজলেটার ও বিশেষ অফার',
+      enabled: true,
+      order: 7,
+    },
+  ],
+  footerColumns: [
+    {
+      id: 'fcol-quick',
+      titleEn: 'Quick Links',
+      titleBn: 'দ্রুত লিংক',
+      links: [
+        { id: 'fl-home', labelEn: 'Home', labelBn: 'হোম', path: '/' },
+        { id: 'fl-shop', labelEn: 'Shop Collection', labelBn: 'সব পণ্য', path: '/shop' },
+        { id: 'fl-track', labelEn: 'Track Order', labelBn: 'অর্ডার ট্র্যাক', path: '/track' },
+        { id: 'fl-about', labelEn: 'About Us', labelBn: 'আমাদের সম্পর্কে', path: '/about' },
+      ],
+    },
+    {
+      id: 'fcol-policies',
+      titleEn: 'Policies',
+      titleBn: 'নীতিমালা',
+      links: [
+        { id: 'fl-privacy', labelEn: 'Privacy Policy', labelBn: 'গোপনীয়তা নীতি', path: '/privacy' },
+        { id: 'fl-refund', labelEn: 'Return & Refund Policy', labelBn: 'রিটার্ন ও রিফান্ড নীতি', path: '/refund' },
+        { id: 'fl-terms', labelEn: 'Terms & Conditions', labelBn: 'শর্তাবলী', path: '/terms' },
+        { id: 'fl-contact', labelEn: 'Contact Support', labelBn: 'যোগাযোগ করুন', path: '/contact' },
+      ],
+    },
+  ],
+  design: {
+    fontFamily: 'editorial',
+    borderRadius: 'rounded',
+    buttonStyle: 'solid',
+    sectionSpacing: 'balanced',
+    cardShadow: 'subtle',
+  },
+};
+
+export const DEFAULT_BUILDER_HISTORY: BuilderHistorySettings = {
+  versions: [],
+};
 
 export const THEME_PRESETS: ThemeConfig[] = [
   {
@@ -60,18 +372,10 @@ export const DEFAULT_SETTINGS: AllSettings = {
     estimatedInsideDhakaDays: '1-2 Days',
     estimatedOutsideDhakaDays: '3-5 Days',
   },
-  contact: {
-    phone: '01983541753',
-    whatsapp: '01983541753',
-    email: 'support@dhrbazar.com',
-    addressEn: 'Nabinagar, Savar, Dhaka, Bangladesh',
-    addressBn: 'নবীনগর, সাভার, ঢাকা, বাংলাদেশ',
-    facebookUrl: 'https://facebook.com',
-    portfolioUrl: '',
-  },
+  contact: DEFAULT_CONTACT,
   footer: {
-    bioEn: 'Crafted winter apparel and modern essentials delivered nationwide across all 64 districts of Bangladesh.',
-    bioBn: 'বাংলাদেশের ৬৪ জেলায় ক্যাশ অন ডেলিভারিতে পৌঁছে দেওয়া প্রিমিয়াম শীতকালীন পোশাক ও লাইফস্টাইল কালেকশন।',
+    bioEn: 'Quality apparel, modern electronics, gadgets, and everyday lifestyle essentials delivered nationwide across all 64 districts of Bangladesh.',
+    bioBn: 'বাংলাদেশের ৬৪ জেলায় ক্যাশ অন ডেলিভারিতে পৌঁছে দেওয়া প্রিমিয়াম পোশাক, গ্যাজেট, ইলেকট্রনিক্স ও লাইফস্টাইল কালেকশন।',
     creditText: 'DHR Bazar · Bangladesh',
     copyrightText: '© DHR Bazar 2026',
     showPortfolioLink: false,
@@ -94,9 +398,9 @@ export const DEFAULT_SETTINGS: AllSettings = {
   website: {
     storeNameEn: 'DHR Bazar',
     storeNameBn: 'ডিএইচআর বাজার',
-    announcementEn: 'Winter Collection 2026 · Cash on Delivery across Bangladesh',
-    announcementBn: 'শীতকালীন কালেকশন ২০২৬ · সারাদেশে ক্যাশ অন ডেলিভারি',
-    showAnnouncement: false,
+    announcementEn: 'Nationwide Cash on Delivery across all 64 districts of Bangladesh',
+    announcementBn: 'বাংলাদেশের ৬৪ জেলায় দ্রুত ক্যাশ অন ডেলিভারি',
+    showAnnouncement: true,
     lowStockThreshold: 5,
   },
   logo: {
@@ -109,6 +413,17 @@ export const DEFAULT_SETTINGS: AllSettings = {
     alignment: 'left',
     showBrandTextWithLogo: true,
   },
+  trackingStatuses: DEFAULT_TRACKING_STATUSES,
+  sections: DEFAULT_SECTIONS,
+  navigation: DEFAULT_NAVIGATION,
+  promotions: DEFAULT_PROMOTIONS,
+  announcement: DEFAULT_ANNOUNCEMENT,
+  flashSale: DEFAULT_FLASH_SALE,
+  popups: DEFAULT_POPUPS,
+  seo: DEFAULT_SEO,
+  builderDraft: DEFAULT_BUILDER_CONFIG,
+  builderPublished: DEFAULT_BUILDER_CONFIG,
+  builderHistory: DEFAULT_BUILDER_HISTORY,
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

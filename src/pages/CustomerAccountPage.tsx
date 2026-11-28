@@ -6,6 +6,7 @@ import { fetchCustomerOrders, saveCustomerAddress } from '../services/firestoreS
 import { isSuperAdminEmail } from '../firebase';
 import { Order } from '../types';
 import { ProductCard } from '../components/ProductCard';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
 
 export const CustomerAccountPage: React.FC = () => {
@@ -21,10 +22,15 @@ export const CustomerAccountPage: React.FC = () => {
     logout,
     products,
     wishlistIds,
+    queryParams,
     navigate,
     showToast,
   } = useStore();
   const t = useT(lang);
+
+  const rawRedirect = queryParams.get('redirect') || '';
+  const safeRedirect =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
 
   const [tab, setTab] = useState<'orders' | 'wishlist' | 'addresses' | 'benefits'>('orders');
   const [myOrders, setMyOrders] = useState<Order[]>([]);
@@ -58,6 +64,10 @@ export const CustomerAccountPage: React.FC = () => {
       if (signedUser && isSuperAdminEmail(signedUser.email) && !isCustomerPreview) {
         await refreshAdminSession(signedUser);
         navigate('/admin');
+        return;
+      }
+      if (signedUser && safeRedirect) {
+        navigate(safeRedirect);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in failed';
@@ -95,7 +105,8 @@ export const CustomerAccountPage: React.FC = () => {
 
   if (isCustomerPreview || !user) {
     return (
-      <main className="max-w-md mx-auto px-4 py-14">
+      <main className="max-w-md mx-auto px-4 py-14 space-y-5">
+        <Breadcrumbs items={[{ label: t.account.title }]} />
         <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-6 md:p-8 text-center space-y-5">
           <h1 className="font-display text-2xl font-bold">{t.account.signInTitle}</h1>
           <p className="text-sm text-[var(--dhr-muted)] leading-relaxed">{t.account.signInDesc}</p>
@@ -113,6 +124,7 @@ export const CustomerAccountPage: React.FC = () => {
 
   return (
     <main className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
+      <Breadcrumbs items={[{ label: t.account.title }]} />
       {/* Header Profile Card */}
       <div className="bg-[var(--dhr-surface)] border border-[var(--dhr-border)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

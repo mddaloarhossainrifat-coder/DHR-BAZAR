@@ -6,7 +6,34 @@ export type OrderStatus =
   | 'Packaging in Progress'
   | 'Shipped to Courier'
   | 'Delivered'
-  | 'Cancelled';
+  | 'Returned'
+  | 'Cancelled'
+  | (string & {});
+
+export type TrackingIconKey =
+  | 'package_check'
+  | 'package'
+  | 'truck'
+  | 'map_pin'
+  | 'home'
+  | 'check_circle'
+  | 'clock'
+  | 'rotate_ccw'
+  | 'sparkles';
+
+export interface TrackingStatusTemplate {
+  id: string;
+  key: string;
+  labelEn: string;
+  labelBn: string;
+  defaultNoteEn?: string;
+  defaultNoteBn?: string;
+  defaultDestinationEn?: string;
+  defaultDestinationBn?: string;
+  iconKey: TrackingIconKey;
+  order: number;
+  isActive: boolean;
+}
 
 export interface ProductColor {
   nameEn: string;
@@ -14,23 +41,44 @@ export interface ProductColor {
   hex: string;
 }
 
+export interface ProductAttribute {
+  nameEn: string;
+  nameBn: string;
+  valueEn: string;
+  valueBn: string;
+}
+
 export interface Product {
   id: string;
   sku: string;
+  slug?: string;
   nameEn: string;
   nameBn: string;
+  shortDescriptionEn?: string;
+  shortDescriptionBn?: string;
   descriptionEn: string;
   descriptionBn: string;
+  seoTitle?: string;
+  seoDescription?: string;
   categoryId: string;
   categoryEn: string;
   categoryBn: string;
+  subcategoryId?: string;
+  subcategoryEn?: string;
+  subcategoryBn?: string;
+  brand?: string;
+  material?: string;
+  tags?: string[];
   price: number;
   discountPrice?: number;
   images: string[];
   videoUrl?: string;
+  videos?: string[];
   sizes: string[];
   colors: ProductColor[];
+  attributes?: ProductAttribute[];
   variantStock: Record<string, number>; // key: `${size}_${colorNameEn}`
+  variantPrices?: Record<string, number>; // key: `${size}_${colorNameEn}` or size
   totalStock: number;
   rating: number;
   reviewCount: number;
@@ -50,6 +98,10 @@ export interface Category {
   nameBn: string;
   slug: string;
   image?: string;
+  parentId?: string;
+  descriptionEn?: string;
+  descriptionBn?: string;
+  isFeatured?: boolean;
   order: number;
   isActive: boolean;
 }
@@ -100,6 +152,9 @@ export interface OrderStatusStep {
   timestamp: string;
   noteEn?: string;
   noteBn?: string;
+  destinationEn?: string;
+  destinationBn?: string;
+  iconKey?: TrackingIconKey;
 }
 
 export interface Order {
@@ -117,6 +172,7 @@ export interface Order {
   area: string;
   detailedAddress: string;
   instructions?: string;
+  adminNotes?: string;
   items: OrderItem[];
   subtotal: number;
   discount: number;
@@ -125,6 +181,13 @@ export interface Order {
   total: number;
   paymentMethod: 'COD';
   status: OrderStatus;
+  customStatusLabelEn?: string;
+  customStatusLabelBn?: string;
+  destinationEn?: string;
+  destinationBn?: string;
+  iconKey?: TrackingIconKey;
+  carrierName?: string;
+  estimatedDelivery?: string;
   statusHistory: OrderStatusStep[];
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -135,9 +198,16 @@ export interface TrackingLookup {
   trackingId: string;
   orderId: string;
   division: string;
+  destinationEn?: string;
+  destinationBn?: string;
   itemCount: number;
   total: number;
   status: OrderStatus;
+  customStatusLabelEn?: string;
+  customStatusLabelBn?: string;
+  iconKey?: TrackingIconKey;
+  carrierName?: string;
+  estimatedDelivery?: string;
   statusHistory: OrderStatusStep[];
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -173,6 +243,7 @@ export interface Review {
   authorName: string;
   rating: number;
   comment: string;
+  images?: string[];
   isApproved: boolean;
   createdAt?: unknown;
 }
@@ -241,12 +312,23 @@ export interface DeliverySettings {
 
 export interface ContactSettings {
   phone: string;
+  secondaryPhone?: string;
   whatsapp: string;
   email: string;
+  supportEmail?: string;
+  businessEmail?: string;
   addressEn: string;
   addressBn: string;
   facebookUrl: string;
+  instagramUrl?: string;
+  youtubeUrl?: string;
+  tiktokUrl?: string;
+  otherSocialUrl?: string;
   portfolioUrl: string;
+  contactNoteEn?: string;
+  contactNoteBn?: string;
+  showOnFooter?: boolean;
+  showOnContactPage?: boolean;
 }
 
 export interface FooterSettings {
@@ -294,6 +376,227 @@ export interface LogoSettings {
   showBrandTextWithLogo: boolean;
 }
 
+export interface HomeSectionConfig {
+  id: 'banners' | 'categories' | 'quickDeal' | 'featured' | 'trustAndReviews';
+  titleEn: string;
+  titleBn: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface NavItemConfig {
+  id: string;
+  labelEn: string;
+  labelBn: string;
+  path: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface NavigationSettings {
+  headerLinks: NavItemConfig[];
+  footerQuickLinks: NavItemConfig[];
+}
+
+export interface PromotionSettings {
+  enabled: boolean;
+  badgeEn: string;
+  badgeBn: string;
+  titleEn: string;
+  titleBn: string;
+  subtitleEn: string;
+  subtitleBn: string;
+  ctaTextEn: string;
+  ctaTextBn: string;
+  ctaLink: string;
+}
+
+export interface AnnouncementSettings {
+  enabled: boolean;
+  textEn: string;
+  textBn: string;
+  link?: string;
+  icon?: string;
+  bgColor: string;
+  textColor: string;
+  scrolling: boolean;
+  startAt?: string;
+  endAt?: string;
+}
+
+export interface FlashSaleSettings {
+  enabled: boolean;
+  campaignNameEn: string;
+  campaignNameBn: string;
+  subtitleEn?: string;
+  subtitleBn?: string;
+  discountBadgeEn: string;
+  discountBadgeBn: string;
+  discountPercent: number;
+  startAt: string;
+  endAt: string;
+  productIds: string[];
+  bannerColor: string;
+  textColor: string;
+}
+
+export interface PopupSlide {
+  id: string;
+  type: 'image' | 'video';
+  url: string;
+  captionEn?: string;
+  captionBn?: string;
+  linkUrl?: string;
+}
+
+export type PopupFrequency = 'once_session' | 'once_day' | 'once_visitor' | 'always';
+export type PopupDeviceTarget = 'both' | 'desktop' | 'mobile';
+
+export interface PopupCampaign {
+  id: string;
+  name: string;
+  headlineEn: string;
+  headlineBn: string;
+  descriptionEn: string;
+  descriptionBn: string;
+  slides: PopupSlide[];
+  ctaTextEn: string;
+  ctaTextBn: string;
+  ctaLink: string;
+  secondaryCtaTextEn?: string;
+  secondaryCtaTextBn?: string;
+  secondaryCtaLink?: string;
+  maxWidthPx: number;
+  heightMode: 'auto' | 'compact' | 'tall';
+  glassOpacity: number;
+  backdropBlurPx: number;
+  borderOpacity: number;
+  textColor: string;
+  buttonBgColor: string;
+  buttonTextColor: string;
+  overlayOpacity: number;
+  delaySeconds: number;
+  startAt?: string;
+  endAt?: string;
+  frequency: PopupFrequency;
+  deviceTarget: PopupDeviceTarget;
+  targetPages: string[];
+  priority: number;
+  enabled: boolean;
+}
+
+export interface PopupSettings {
+  campaigns: PopupCampaign[];
+}
+
+export interface SeoPageOverride {
+  path: string;
+  titleEn: string;
+  titleBn: string;
+  descriptionEn: string;
+  descriptionBn: string;
+  noIndex?: boolean;
+}
+
+export interface SeoSettings {
+  siteTitleEn: string;
+  siteTitleBn: string;
+  metaDescriptionEn: string;
+  metaDescriptionBn: string;
+  ogImageUrl: string;
+  googleVerificationCode: string;
+  sitemapEnabled: boolean;
+  includeProductsInSitemap: boolean;
+  includeCategoriesInSitemap: boolean;
+  robotsAllowIndexing: boolean;
+  canonicalBaseUrl: string;
+  pageOverrides: SeoPageOverride[];
+}
+
+export type BuilderSectionType =
+  | 'hero'
+  | 'announcement'
+  | 'categories'
+  | 'flashSale'
+  | 'quickDeal'
+  | 'promoBanner'
+  | 'productCollection'
+  | 'reviews'
+  | 'newsletter'
+  | 'customBlock'
+  | 'footer';
+
+export interface BuilderSectionBlock {
+  id: string;
+  type: BuilderSectionType;
+  titleEn: string;
+  titleBn: string;
+  enabled: boolean;
+  order: number;
+  settings?: {
+    heroDesktopHeightPx?: number;
+    heroMobileHeightPx?: number;
+    heroAlignment?: 'left' | 'center';
+    heroOverlayOpacity?: number;
+    collectionSource?: 'featured' | 'newArrivals' | 'bestSellers' | 'specialOffers' | 'all' | 'category';
+    categoryId?: string;
+    itemLimit?: number;
+    customHeadingEn?: string;
+    customHeadingBn?: string;
+    customBodyEn?: string;
+    customBodyBn?: string;
+    customImageUrl?: string;
+    customCtaTextEn?: string;
+    customCtaTextBn?: string;
+    customCtaLink?: string;
+    bgColor?: string;
+    textColor?: string;
+    paddingY?: 'sm' | 'md' | 'lg';
+    cardLayout?: 'grid' | 'carousel';
+  };
+}
+
+export interface BuilderFooterColumn {
+  id: string;
+  titleEn: string;
+  titleBn: string;
+  links: { id: string; labelEn: string; labelBn: string; path: string }[];
+}
+
+export interface BuilderDesignTokens {
+  fontFamily: 'editorial' | 'modern' | 'classic';
+  borderRadius: 'sharp' | 'rounded' | 'pill';
+  buttonStyle: 'solid' | 'outline' | 'soft';
+  sectionSpacing: 'compact' | 'balanced' | 'airy';
+  cardShadow: 'none' | 'subtle' | 'elevated';
+}
+
+export interface BuilderConfig {
+  sections: BuilderSectionBlock[];
+  footerColumns: BuilderFooterColumn[];
+  design: BuilderDesignTokens;
+  updatedAtIso?: string;
+}
+
+export interface BuilderHistoryEntry {
+  id: string;
+  label: string;
+  savedAtIso: string;
+  savedBy: string;
+  config: BuilderConfig;
+}
+
+export interface BuilderHistorySettings {
+  versions: BuilderHistoryEntry[];
+}
+
+export interface NewsletterSubscriber {
+  id: string;
+  email: string;
+  lang: Language;
+  createdAt?: unknown;
+}
+
 export interface AllSettings {
   theme: ThemeConfig;
   delivery: DeliverySettings;
@@ -303,21 +606,41 @@ export interface AllSettings {
   animations: AnimationSettings;
   website: WebsiteSettings;
   logo: LogoSettings;
+  trackingStatuses?: TrackingStatusTemplate[];
+  sections?: HomeSectionConfig[];
+  navigation?: NavigationSettings;
+  promotions?: PromotionSettings;
+  announcement?: AnnouncementSettings;
+  flashSale?: FlashSaleSettings;
+  popups?: PopupSettings;
+  seo?: SeoSettings;
+  builderDraft?: BuilderConfig;
+  builderPublished?: BuilderConfig;
+  builderHistory?: BuilderHistorySettings;
 }
 
 export type AdminRole = 'super_admin' | 'admin' | 'manager' | 'staff';
 
 export type AdminModuleKey =
   | 'overview'
+  | 'reports'
   | 'preview'
+  | 'builder'
+  | 'popups'
+  | 'flashSale'
+  | 'seo'
+  | 'backup'
+  | 'ai'
   | 'products'
   | 'categories'
   | 'orders'
+  | 'tracking'
   | 'customers'
   | 'reviews'
   | 'coupons'
   | 'inventory'
   | 'banners'
+  | 'sections'
   | 'logo'
   | 'locations'
   | 'delivery'

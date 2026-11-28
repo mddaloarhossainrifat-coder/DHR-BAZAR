@@ -361,7 +361,8 @@ export const AdminThemePanel: React.FC = () => {
 
 export const AdminSettingsFormsPanel: React.FC<{
   section: 'delivery' | 'language' | 'footer' | 'contact' | 'animations' | 'website';
-}> = ({ section }) => {
+  onDirtyChange?: (dirty: boolean) => void;
+}> = ({ section, onDirtyChange }) => {
   const { settings, adminAccount, showToast } = useStore();
   const [delivery, setDelivery] = useState(settings.delivery);
   const [language, setLanguage] = useState(settings.language);
@@ -371,8 +372,21 @@ export const AdminSettingsFormsPanel: React.FC<{
   const [website, setWebsite] = useState(settings.website);
   const [seeding, setSeeding] = useState(false);
 
+  useEffect(() => {
+    setDelivery(settings.delivery);
+    setLanguage(settings.language);
+    setFooter(settings.footer);
+    setContact(settings.contact);
+    setAnimations(settings.animations);
+    setWebsite(settings.website);
+    onDirtyChange?.(false);
+  }, [section, settings, onDirtyChange]);
+
+  const markDirty = () => onDirtyChange?.(true);
+
   const save = async (key: typeof section, payload: unknown) => {
     await saveSettingsSectionAdmin(key, payload as never);
+    onDirtyChange?.(false);
     if (adminAccount) {
       await recordAdminAuditLog(
         adminAccount,
@@ -395,7 +409,10 @@ export const AdminSettingsFormsPanel: React.FC<{
             <input
               type="number"
               value={delivery.insideDhakaCharge}
-              onChange={(e) => setDelivery({ ...delivery, insideDhakaCharge: Number(e.target.value) })}
+              onChange={(e) => {
+                setDelivery({ ...delivery, insideDhakaCharge: Number(e.target.value) });
+                markDirty();
+              }}
               className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm tabular-nums"
             />
           </div>
@@ -404,7 +421,10 @@ export const AdminSettingsFormsPanel: React.FC<{
             <input
               type="number"
               value={delivery.outsideDhakaCharge}
-              onChange={(e) => setDelivery({ ...delivery, outsideDhakaCharge: Number(e.target.value) })}
+              onChange={(e) => {
+                setDelivery({ ...delivery, outsideDhakaCharge: Number(e.target.value) });
+                markDirty();
+              }}
               className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm tabular-nums"
             />
           </div>
@@ -422,67 +442,234 @@ export const AdminSettingsFormsPanel: React.FC<{
 
   if (section === 'contact') {
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 max-w-2xl">
-        <h2 className="font-display text-xl font-bold">Contact &amp; WhatsApp Settings</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-5 max-w-3xl">
+        <div>
+          <h2 className="font-display text-xl font-bold">Expanded Contact &amp; Social Information Manager</h2>
+          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
+            Synced automatically across Storefront Footer, Contact Page, Refund Policy, and Floating WhatsApp Care.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-xs font-semibold mb-1">Phone</label>
+            <label className="block text-xs font-semibold mb-1">Primary Phone</label>
             <input
               value={contact.phone}
-              onChange={(e) => setContact({ ...contact, phone: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              onChange={(e) => {
+                setContact({ ...contact, phone: e.target.value });
+                markDirty();
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Secondary Phone (Optional)</label>
+            <input
+              value={contact.secondaryPhone || ''}
+              onChange={(e) => {
+                setContact({ ...contact, secondaryPhone: e.target.value });
+                markDirty();
+              }}
+              placeholder="Optional backup line"
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1">WhatsApp Number</label>
             <input
               value={contact.whatsapp}
-              onChange={(e) => setContact({ ...contact, whatsapp: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              onChange={(e) => {
+                setContact({ ...contact, whatsapp: e.target.value });
+                markDirty();
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Email</label>
+            <label className="block text-xs font-semibold mb-1">Primary Email</label>
             <input
+              type="email"
               value={contact.email}
-              onChange={(e) => setContact({ ...contact, email: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              onChange={(e) => {
+                setContact({ ...contact, email: e.target.value });
+                markDirty();
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Customer Support Email</label>
+            <input
+              type="email"
+              value={contact.supportEmail || ''}
+              onChange={(e) => {
+                setContact({ ...contact, supportEmail: e.target.value });
+                markDirty();
+              }}
+              placeholder="support@..."
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Business / Partner Email</label>
+            <input
+              type="email"
+              value={contact.businessEmail || ''}
+              onChange={(e) => {
+                setContact({ ...contact, businessEmail: e.target.value });
+                markDirty();
+              }}
+              placeholder="business@..."
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">Location / Address (EN)</label>
+            <input
+              value={contact.addressEn}
+              onChange={(e) => {
+                setContact({ ...contact, addressEn: e.target.value });
+                markDirty();
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">ঠিকানা / লোকেশন (BN)</label>
+            <input
+              value={contact.addressBn}
+              onChange={(e) => {
+                setContact({ ...contact, addressBn: e.target.value });
+                markDirty();
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+
           <div>
             <label className="block text-xs font-semibold mb-1">Facebook Page URL</label>
             <input
               value={contact.facebookUrl}
-              onChange={(e) => setContact({ ...contact, facebookUrl: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              onChange={(e) => {
+                setContact({ ...contact, facebookUrl: e.target.value });
+                markDirty();
+              }}
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Location (EN)</label>
+            <label className="block text-xs font-semibold mb-1">Instagram URL</label>
             <input
-              value={contact.addressEn}
-              onChange={(e) => setContact({ ...contact, addressEn: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              value={contact.instagramUrl || ''}
+              onChange={(e) => {
+                setContact({ ...contact, instagramUrl: e.target.value });
+                markDirty();
+              }}
+              placeholder="https://instagram.com/..."
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Location (BN)</label>
+            <label className="block text-xs font-semibold mb-1">YouTube Channel URL</label>
             <input
-              value={contact.addressBn}
-              onChange={(e) => setContact({ ...contact, addressBn: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              value={contact.youtubeUrl || ''}
+              onChange={(e) => {
+                setContact({ ...contact, youtubeUrl: e.target.value });
+                markDirty();
+              }}
+              placeholder="https://youtube.com/..."
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
-          <div className="sm:col-span-2">
+          <div>
+            <label className="block text-xs font-semibold mb-1">TikTok URL</label>
+            <input
+              value={contact.tiktokUrl || ''}
+              onChange={(e) => {
+                setContact({ ...contact, tiktokUrl: e.target.value });
+                markDirty();
+              }}
+              placeholder="https://tiktok.com/@..."
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Other Social / Community URL</label>
+            <input
+              value={contact.otherSocialUrl || ''}
+              onChange={(e) => {
+                setContact({ ...contact, otherSocialUrl: e.target.value });
+                markDirty();
+              }}
+              placeholder="https://..."
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+          <div>
             <label className="block text-xs font-semibold mb-1">Optional Portfolio URL</label>
             <input
               value={contact.portfolioUrl}
-              onChange={(e) => setContact({ ...contact, portfolioUrl: e.target.value })}
+              onChange={(e) => {
+                setContact({ ...contact, portfolioUrl: e.target.value });
+                markDirty();
+              }}
               placeholder="https://..."
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">Support Hours / Contact Note (EN)</label>
+            <input
+              value={contact.contactNoteEn || ''}
+              onChange={(e) => {
+                setContact({ ...contact, contactNoteEn: e.target.value });
+                markDirty();
+              }}
+              placeholder="e.g. Support open 9 AM – 10 PM daily"
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">সাপোর্ট সময় / নোট (BN)</label>
+            <input
+              value={contact.contactNoteBn || ''}
+              onChange={(e) => {
+                setContact({ ...contact, contactNoteBn: e.target.value });
+                markDirty();
+              }}
+              placeholder="যেমন: প্রতিদিন সকাল ৯টা – রাত ১০টা"
+              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
             />
           </div>
         </div>
+
+        <div className="flex flex-wrap gap-5 pt-1 text-xs font-medium">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={contact.showOnFooter !== false}
+              onChange={(e) => {
+                setContact({ ...contact, showOnFooter: e.target.checked });
+                markDirty();
+              }}
+            />
+            <span>Show contact details &amp; social links in Footer</span>
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={contact.showOnContactPage !== false}
+              onChange={(e) => {
+                setContact({ ...contact, showOnContactPage: e.target.checked });
+                markDirty();
+              }}
+            />
+            <span>Show extended channels &amp; notes on Contact Page</span>
+          </label>
+        </div>
+
         <button
           type="button"
           onClick={() => save('contact', contact)}
@@ -750,8 +937,7 @@ export const AdminSettingsFormsPanel: React.FC<{
         </div>
         <p className="text-[var(--dhr-muted)]">
           Firestore Database ID: <strong className="font-mono-tabular">{firebaseConfig.firestoreDatabaseId}</strong>.
-          This application runs on Firebase Spark (Free Tier) compatible Cloud Firestore &amp; Google Authentication.
-          If you want staff mobile+password login or Firebase Storage media uploads, ensure <strong>Email/Password</strong> sign-in and <strong>Firebase Storage</strong> are enabled in your Firebase Console for project <strong>{firebaseConfig.projectId}</strong>.
+          This application runs on Cloud Firestore &amp; Firebase Authentication, with <strong>Cloudinary</strong> signed media uploads and server-side <strong>Gemini AI</strong> copywriting. Ensure <code className="px-1 bg-black/5 rounded">CLOUDINARY_CLOUD_NAME</code>, <code className="px-1 bg-black/5 rounded">CLOUDINARY_API_KEY</code>, <code className="px-1 bg-black/5 rounded">CLOUDINARY_API_SECRET</code>, and <code className="px-1 bg-black/5 rounded">GEMINI_API_KEY</code> are configured in your server / Vercel environment variables.
         </p>
       </div>
     </div>
@@ -808,9 +994,15 @@ export const AdminLogoPanel: React.FC = () => {
       let url = '';
       try {
         url = await uploadProductMedia(file, 'logos', (pct) => setUploadPct(pct));
-      } catch {
-        // Fallback to compressed data URL if Firebase Storage bucket is not provisioned yet
+      } catch (cloudErr) {
+        // Fallback to compressed PNG data URL if Cloudinary credentials are not set yet
         url = await compressLogoFallback(file);
+        showToast(
+          cloudErr instanceof Error
+            ? `Cloudinary unavailable (${cloudErr.message}) — saved compressed preview locally`
+            : 'Saved compressed logo preview',
+          'info'
+        );
       }
 
       setDraft((prev) => ({
@@ -1091,8 +1283,16 @@ export const AdminLogoPanel: React.FC = () => {
 
 const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
   { key: 'overview', label: 'Overview' },
+  { key: 'reports', label: 'Sales & Reports' },
   { key: 'preview', label: 'Website Preview' },
+  { key: 'builder', label: 'Website Builder' },
+  { key: 'popups', label: 'Promo Popups' },
+  { key: 'flashSale', label: 'Announcement & Flash Sale' },
+  { key: 'seo', label: 'Google SEO & Sitemap' },
+  { key: 'backup', label: 'Database Backup' },
+  { key: 'ai', label: 'DHR AI Assistant' },
   { key: 'orders', label: 'Orders' },
+  { key: 'tracking', label: 'Tracking Studio' },
   { key: 'memos', label: 'Order Memos' },
   { key: 'products', label: 'Products' },
   { key: 'categories', label: 'Categories' },
@@ -1101,6 +1301,7 @@ const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
   { key: 'reviews', label: 'Reviews' },
   { key: 'coupons', label: 'Coupons' },
   { key: 'banners', label: 'Hero Banners' },
+  { key: 'sections', label: 'Homepage & Nav' },
   { key: 'logo', label: 'Logo Management' },
   { key: 'locations', label: 'Locations' },
   { key: 'delivery', label: 'Delivery' },
@@ -1117,7 +1318,25 @@ function defaultPermissionsForRole(role: 'admin' | 'manager' | 'staff'): AdminMo
     return ALL_MODULES.map((m) => m.key);
   }
   if (role === 'manager') {
-    return ['overview', 'orders', 'memos', 'products', 'categories', 'inventory', 'customers', 'reviews', 'coupons', 'banners', 'logo'];
+    return [
+      'overview',
+      'reports',
+      'popups',
+      'flashSale',
+      'ai',
+      'orders',
+      'tracking',
+      'memos',
+      'products',
+      'categories',
+      'inventory',
+      'customers',
+      'reviews',
+      'coupons',
+      'banners',
+      'sections',
+      'logo',
+    ];
   }
   return ['overview', 'orders', 'memos', 'products', 'inventory'];
 }

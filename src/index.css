@@ -103,15 +103,147 @@ body {
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
+@keyframes marquee-scroll {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee-scroll 22s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-truck-drive,
   .animate-bag-bounce,
   .animate-pop-in,
   .animate-page-enter,
   .animate-float-gentle,
-  .skeleton-shimmer {
+  .skeleton-shimmer,
+  .animate-marquee,
+  .dhr-overlay-fade,
+  .dhr-overlay-card,
+  .dhr-pickup-van,
+  .dhr-parcel-box,
+  .dhr-loaded-parcel,
+  .dhr-wheel-spin,
+  .dhr-final-check,
+  .dhr-final-check-path {
     animation: none !important;
   }
+  .dhr-pickup-van,
+  .dhr-parcel-box,
+  .dhr-loaded-parcel {
+    opacity: 0 !important;
+  }
+  .dhr-final-check {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .dhr-final-check-path {
+    stroke-dashoffset: 0 !important;
+  }
+}
+
+/* Order Success Cartoon Sequence (finite GPU-composited transform + opacity) */
+@keyframes dhr-overlay-fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes dhr-overlay-card-in {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes dhr-parcel-sequence {
+  0% { opacity: 0; transform: translate(0px, -10px) scale(0.75); }
+  12% { opacity: 1; transform: translate(0px, 0px) scale(1); }
+  34% { opacity: 1; transform: translate(0px, 0px) scale(1); }
+  48% { opacity: 1; transform: translate(-44px, -36px) scale(0.94); }
+  57% { opacity: 1; transform: translate(-84px, -12px) scale(0.88); }
+  59%, 100% { opacity: 0; transform: translate(-84px, -12px) scale(0.88); }
+}
+
+@keyframes dhr-van-sequence {
+  0% { opacity: 0; transform: translateX(-250px); }
+  8% { opacity: 1; }
+  31% { opacity: 1; transform: translateX(0px); }
+  56% { opacity: 1; transform: translateX(0px) translateY(0px); }
+  59% { opacity: 1; transform: translateX(0px) translateY(2px); }
+  63% { opacity: 1; transform: translateX(0px) translateY(0px); }
+  85% { opacity: 1; transform: translateX(270px); }
+  92%, 100% { opacity: 0; transform: translateX(285px); }
+}
+
+@keyframes dhr-loaded-parcel-show {
+  0%, 57% { opacity: 0; }
+  58%, 100% { opacity: 1; }
+}
+
+@keyframes dhr-wheel-spin-finite {
+  0% { transform: rotate(0deg); }
+  31% { transform: rotate(540deg); }
+  63% { transform: rotate(540deg); }
+  92%, 100% { transform: rotate(1260deg); }
+}
+
+@keyframes dhr-final-check-pop {
+  0%, 76% { opacity: 0; transform: scale(0.65); }
+  88% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes dhr-final-check-stroke {
+  0%, 82% { stroke-dashoffset: 42; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.dhr-overlay-fade {
+  animation: dhr-overlay-fade-in 0.22s ease-out forwards;
+}
+
+.dhr-overlay-card {
+  animation: dhr-overlay-card-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.dhr-parcel-box {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dhr-parcel-sequence 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dhr-pickup-van {
+  animation: dhr-van-sequence 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dhr-loaded-parcel {
+  opacity: 0;
+  animation: dhr-loaded-parcel-show 3.4s linear forwards;
+}
+
+.dhr-wheel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dhr-wheel-spin-finite 3.4s linear forwards;
+}
+
+.dhr-final-check {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dhr-final-check-pop 3.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.dhr-final-check-path {
+  stroke-dasharray: 42;
+  stroke-dashoffset: 42;
+  animation: dhr-final-check-stroke 3.4s ease-out forwards;
 }
 
 /* 58mm Thermal Printer Receipt Styling */

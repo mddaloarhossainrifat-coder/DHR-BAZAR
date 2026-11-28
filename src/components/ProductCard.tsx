@@ -29,11 +29,16 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
     setQuickAddKey((k) => k + 1);
-    const defaultSize = product.sizes[0] || 'M';
-    const defaultColor = product.colors[0]?.nameEn || 'Default';
-    const defaultColorHex = product.colors[0]?.hex || '#1F1A16';
+    const defaultSize = product.sizes?.[0] || 'Standard';
+    const defaultColor = product.colors?.[0]?.nameEn || 'Default';
+    const defaultColorHex = product.colors?.[0]?.hex || '#1F1A16';
     const stockKey = `${defaultSize}_${defaultColor}`;
-    const variantAvail = product.variantStock?.[stockKey] ?? product.totalStock ?? 1;
+    const variantAvail =
+      product.variantStock?.[stockKey] ??
+      product.variantStock?.[`Default_${defaultColor}`] ??
+      product.variantStock?.[defaultColor] ??
+      product.totalStock ??
+      1;
 
     addToCart({
       key: `${product.id}_${defaultSize}_${defaultColor}`,
@@ -54,7 +59,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
 
   return (
     <article
-      onClick={() => navigate(`/product/${product.id}`)}
+      onClick={() => navigate(`/product/${product.slug || product.id}`)}
       className="group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
     >
       {/* 4:3 Image Container */}

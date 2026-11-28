@@ -3,15 +3,17 @@ import {
   Globe,
   Heart,
   Home,
-  LayoutGrid,
   Menu,
+  Search as SearchIcon,
   User as UserIcon,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
+import { AnnouncementBar } from './AnnouncementBar';
 import { CartLottieAnim, SearchLottieAnim, SearchStateIcon, ShoppingBagAnim } from './Animations';
+import { isExternalHref, sanitizeHref } from '../utils/urlSafety';
 
 export const Header: React.FC = () => {
   const {
@@ -22,6 +24,8 @@ export const Header: React.FC = () => {
     products,
     cart,
     setIsCartOpen,
+    isSearchOpen,
+    setIsSearchOpen,
     wishlistIds,
     user,
     isCustomerPreview,
@@ -70,7 +74,10 @@ export const Header: React.FC = () => {
           p.nameBn.toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q) ||
           p.categoryEn.toLowerCase().includes(q) ||
-          p.categoryBn.toLowerCase().includes(q)
+          p.categoryBn.toLowerCase().includes(q) ||
+          (p.subcategoryEn || '').toLowerCase().includes(q) ||
+          (p.brand || '').toLowerCase().includes(q) ||
+          (p.tags || []).some((tg) => tg.toLowerCase().includes(q))
       );
   }, [products, searchQuery]);
 
@@ -116,7 +123,9 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      {/* Main Sticky Header Bar (Directly at top, zero hotline gap) */}
+      <AnnouncementBar />
+
+      {/* Main Sticky Header Bar */}
       <header className="sticky top-0 z-40 bg-[var(--dhr-canvas)]/92 backdrop-blur-md border-b border-[var(--dhr-border)]">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2.5 md:gap-8 relative">
           {/* Zone 1: Mobile Menu + Brand Logo */}
@@ -168,19 +177,35 @@ export const Header: React.FC = () => {
 
           {/* Zone 2: Desktop Single-Line Navigation */}
           <nav className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-[var(--dhr-muted)]">
-            {[
-              { path: '/', label: t.nav.home },
-              { path: '/shop', label: t.nav.shop },
-              { path: '/categories', label: t.nav.categories },
-              { path: '/track', label: t.nav.track },
-              { path: '/about', label: t.nav.about },
-            ].map((item) => {
-              const active = currentPath === item.path;
+            {(settings.navigation?.headerLinks?.length
+              ? settings.navigation.headerLinks
+                  .filter((l) => l.enabled)
+                  .sort((a, b) => a.order - b.order)
+                  .map((l) => ({
+                    path: l.path,
+                    label: lang === 'bn' ? l.labelBn : l.labelEn,
+                  }))
+              : [
+                  { path: '/', label: t.nav.home },
+                  { path: '/shop', label: t.nav.shop },
+                  { path: '/categories', label: t.nav.categories },
+                  { path: '/track', label: t.nav.track },
+                  { path: '/about', label: t.nav.about },
+                ]
+            ).map((item) => {
+              const safePath = sanitizeHref(item.path, '/');
+              const active = currentPath === safePath;
               return (
                 <button
-                  key={item.path}
+                  key={`${safePath}-${item.label}`}
                   type="button"
-                  onClick={() => navigate(item.path)}
+                  onClick={() => {
+                    if (isExternalHref(safePath)) {
+                      window.open(safePath, '_blank', 'noopener,noreferrer');
+                    } else {
+                      navigate(safePath);
+                    }
+                  }}
                   className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                     active
                       ? 'text-[var(--dhr-ink)] border-[var(--dhr-accent)]'
@@ -317,7 +342,7 @@ export const Header: React.FC = () => {
                           type="button"
                           onClick={() => {
                             setSearchFocused(false);
-                            navigate(`/product/${p.id}`);
+                            navigate(`/product/${p.slug || p.id}`);
                           }}
                           className="w-full flex items-center gap-3 p-3 text-left hover:bg-[var(--dhr-surface)]/50 transition-colors cursor-pointer"
                         >
@@ -437,20 +462,22 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* Premium Floating Glassmorphism Mobile Bottom Navigation */}
+      {/* Premium Floating Glassmorphism Mobile Bottom Navigation: strictly 5 tabs */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-2.5 left-3 right-3 z-40 h-[60px] rounded-2xl bg-[var(--dhr-canvas)]/78 backdrop-blur-xl border border-white/55 ring-1 ring-black/8 shadow-[0_10px_30px_rgba(31,26,22,0.12)] grid grid-cols-5 items-center px-1"
+        className="md:hidden fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 h-[60px] rounded-2xl bg-[var(--dhr-canvas)]/82 backdrop-blur-xl border border-white/55 ring-1 ring-black/8 shadow-[0_10px_30px_rgba(31,26,22,0.12)] grid grid-cols-5 items-center px-1"
       >
         {[
           { path: '/', label: t.nav.home, icon: Home },
-          { path: '/categories', label: t.nav.categories, icon: LayoutGrid },
-          { path: '__cart__', label: t.nav.cart, icon: Home, badge: cartCount },
+          { path: '__search__', label: lang === 'bn' ? 'খুঁজুন' : 'Search', icon: SearchIcon },
           { path: '/wishlist', label: t.nav.wishlist, icon: Heart, badge: wishlistIds.length },
+          { path: '__cart__', label: t.nav.cart, icon: Home, badge: cartCount },
           { path: '/account', label: t.nav.account, icon: UserIcon },
         ].map((tab) => {
           const Icon = tab.icon;
-          const active = tab.path !== '__cart__' && currentPath === tab.path;
+          const active =
+            (tab.path === '__search__' && isSearchOpen) ||
+            (tab.path !== '__cart__' && tab.path !== '__search__' && currentPath === tab.path);
           return (
             <button
               key={tab.path}
@@ -459,6 +486,8 @@ export const Header: React.FC = () => {
                 if (tab.path === '__cart__') {
                   setCartTapKey((k) => k + 1);
                   setIsCartOpen(true);
+                } else if (tab.path === '__search__') {
+                  setIsSearchOpen(true);
                 } else {
                   navigate(tab.path);
                 }

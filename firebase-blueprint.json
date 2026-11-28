@@ -2,25 +2,39 @@
   "entities": {
     "Product": {
       "title": "Product",
-      "description": "Winter apparel product with bilingual copy, variant pricing, and size-color stock matrix",
+      "description": "Apparel and lifestyle product with bilingual copy, variant pricing, attributes, and Cloudinary media gallery",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "sku": { "type": "string", "maxLength": 64 },
+        "slug": { "type": "string", "maxLength": 180 },
         "nameEn": { "type": "string", "maxLength": 180 },
         "nameBn": { "type": "string", "maxLength": 180 },
-        "descriptionEn": { "type": "string", "maxLength": 4000 },
-        "descriptionBn": { "type": "string", "maxLength": 4000 },
+        "shortDescriptionEn": { "type": "string", "maxLength": 1000 },
+        "shortDescriptionBn": { "type": "string", "maxLength": 1000 },
+        "descriptionEn": { "type": "string", "maxLength": 10000 },
+        "descriptionBn": { "type": "string", "maxLength": 10000 },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 400 },
         "categoryId": { "type": "string", "maxLength": 128 },
         "categoryEn": { "type": "string", "maxLength": 100 },
         "categoryBn": { "type": "string", "maxLength": 100 },
+        "subcategoryId": { "type": "string", "maxLength": 128 },
+        "subcategoryEn": { "type": "string", "maxLength": 100 },
+        "subcategoryBn": { "type": "string", "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 120 },
+        "material": { "type": "string", "maxLength": 160 },
+        "tags": { "type": "array" },
         "price": { "type": "number" },
         "discountPrice": { "type": "number" },
         "images": { "type": "array" },
-        "videoUrl": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 1000 },
+        "videos": { "type": "array" },
         "sizes": { "type": "array" },
         "colors": { "type": "array" },
+        "attributes": { "type": "array" },
         "variantStock": { "type": "object" },
+        "variantPrices": { "type": "object" },
         "totalStock": { "type": "number" },
         "rating": { "type": "number" },
         "reviewCount": { "type": "number" },
@@ -37,14 +51,18 @@
     },
     "Category": {
       "title": "Category",
-      "description": "Bilingual product category",
+      "description": "Bilingual product category and subcategory",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "nameEn": { "type": "string", "maxLength": 100 },
         "nameBn": { "type": "string", "maxLength": 100 },
         "slug": { "type": "string", "maxLength": 100 },
-        "image": { "type": "string", "maxLength": 500 },
+        "image": { "type": "string", "maxLength": 1000 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "descriptionEn": { "type": "string", "maxLength": 500 },
+        "descriptionBn": { "type": "string", "maxLength": 500 },
+        "isFeatured": { "type": "boolean" },
         "order": { "type": "number" },
         "isActive": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -65,7 +83,7 @@
         "ctaTextEn": { "type": "string", "maxLength": 60 },
         "ctaTextBn": { "type": "string", "maxLength": 60 },
         "ctaLink": { "type": "string", "maxLength": 200 },
-        "image": { "type": "string", "maxLength": 500 },
+        "image": { "type": "string", "maxLength": 1000 },
         "order": { "type": "number" },
         "isActive": { "type": "boolean" }
       },
@@ -89,7 +107,8 @@
         "upazila": { "type": "string", "maxLength": 80 },
         "area": { "type": "string", "maxLength": 120 },
         "detailedAddress": { "type": "string", "maxLength": 400 },
-        "instructions": { "type": "string", "maxLength": 300 },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "adminNotes": { "type": "string", "maxLength": 500 },
         "items": { "type": "array" },
         "subtotal": { "type": "number" },
         "discount": { "type": "number" },
@@ -97,10 +116,14 @@
         "deliveryCharge": { "type": "number" },
         "total": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["COD"] },
-        "status": {
-          "type": "string",
-          "enum": ["Order Received", "Confirmed", "Packaging in Progress", "Shipped to Courier", "Delivered", "Cancelled"]
-        },
+        "status": { "type": "string", "maxLength": 80 },
+        "customStatusLabelEn": { "type": "string", "maxLength": 120 },
+        "customStatusLabelBn": { "type": "string", "maxLength": 120 },
+        "destinationEn": { "type": "string", "maxLength": 160 },
+        "destinationBn": { "type": "string", "maxLength": 160 },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "carrierName": { "type": "string", "maxLength": 100 },
+        "estimatedDelivery": { "type": "string", "maxLength": 100 },
         "statusHistory": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -109,19 +132,23 @@
     },
     "TrackingLookup": {
       "title": "TrackingLookup",
-      "description": "Zero-PII public order tracking projection keyed by trackingId_phoneLast4",
+      "description": "Zero-PII public order tracking projection keyed by trackingId",
       "type": "object",
       "properties": {
         "lookupKey": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "trackingId": { "type": "string", "maxLength": 64 },
         "orderId": { "type": "string", "maxLength": 128 },
         "division": { "type": "string", "maxLength": 80 },
+        "destinationEn": { "type": "string", "maxLength": 160 },
+        "destinationBn": { "type": "string", "maxLength": 160 },
         "itemCount": { "type": "number" },
         "total": { "type": "number" },
-        "status": {
-          "type": "string",
-          "enum": ["Order Received", "Confirmed", "Packaging in Progress", "Shipped to Courier", "Delivered", "Cancelled"]
-        },
+        "status": { "type": "string", "maxLength": 80 },
+        "customStatusLabelEn": { "type": "string", "maxLength": 120 },
+        "customStatusLabelBn": { "type": "string", "maxLength": 120 },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "carrierName": { "type": "string", "maxLength": 100 },
+        "estimatedDelivery": { "type": "string", "maxLength": 100 },
         "statusHistory": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -146,7 +173,7 @@
     },
     "Review": {
       "title": "Review",
-      "description": "Product review with rating and moderation flag",
+      "description": "Product review with rating, optional photos, and moderation flag",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -155,6 +182,7 @@
         "authorName": { "type": "string", "maxLength": 100 },
         "rating": { "type": "number" },
         "comment": { "type": "string", "maxLength": 1000 },
+        "images": { "type": "array" },
         "isApproved": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -190,7 +218,7 @@
     },
     "SiteSettings": {
       "title": "SiteSettings",
-      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language)",
+      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions)",
       "type": "object",
       "properties": {
         "key": { "type": "string", "maxLength": 64 },
@@ -265,16 +293,28 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "actorUid", "actorName", "actorRole", "action", "targetType", "details", "createdAt"]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Email newsletter subscription created by visitors, readable and removable only by admins",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "lang": { "type": "string", "enum": ["en", "bn"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "lang", "createdAt"]
     }
   },
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Storefront winter catalog products"
+      "description": "Storefront catalog products"
     },
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/Category" },
-      "description": "Bilingual product categories"
+      "description": "Bilingual product categories and subcategories"
     },
     "/banners/{bannerId}": {
       "schema": { "$ref": "#/entities/Banner" },
@@ -286,7 +326,7 @@
     },
     "/trackingLookups/{lookupId}": {
       "schema": { "$ref": "#/entities/TrackingLookup" },
-      "description": "Zero-PII tracking projections keyed by trackingId_phoneLast4"
+      "description": "Zero-PII tracking projections keyed by trackingId"
     },
     "/customers/{userId}": {
       "schema": { "$ref": "#/entities/CustomerProfile" },
@@ -306,7 +346,7 @@
     },
     "/settings/{settingKey}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Delivery charges, theme, logo, contact, footer, language, and animation settings"
+      "description": "Global storefront configuration settings"
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
@@ -323,6 +363,10 @@
     "/adminAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AdminAuditLog" },
       "description": "Immutable administrative activity audit trail"
+    },
+    "/newsletterSubscribers/{subId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Private customer email newsletter signups"
     }
   }
 }

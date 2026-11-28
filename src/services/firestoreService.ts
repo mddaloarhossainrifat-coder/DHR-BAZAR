@@ -15,8 +15,8 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
-import { auth, db, handleFirestoreError, isSuperAdminEmail, OperationType, storage, SUPER_ADMIN_EMAIL } from '../firebase';
+import { auth, db, handleFirestoreError, isSuperAdminEmail, OperationType, SUPER_ADMIN_EMAIL } from '../firebase';
+import { uploadMediaToCloudinary, CloudinaryFolder, CloudinaryResourceType } from './cloudinaryService';
 import {
   AdminAuditLog,
   AdminInvite,
@@ -25,14 +25,19 @@ import {
   AdminUser,
   AllSettings,
   Banner,
+  BuilderConfig,
+  BuilderHistorySettings,
   Category,
   Coupon,
   CustomerProfile,
+  Language,
   LocationDivision,
+  NewsletterSubscriber,
   Order,
   OrderStatus,
   Product,
   Review,
+  TrackingIconKey,
   TrackingLookup,
 } from '../types';
 import {
@@ -305,7 +310,7 @@ export async function placeOrderAtomic(
   orderInput: Omit<Order, 'createdAt' | 'updatedAt' | 'status' | 'statusHistory'>
 ): Promise<Order> {
   const orderPath = `orders/${orderInput.id}`;
-  const lookupKey = `${orderInput.trackingId}_${orderInput.phoneLast4}`;
+  const cleanTrack = orderInput.trackingId.trim().toUpperCase();
   const notifId = `notif-${orderInput.id}`;
 
   const nowIso = new Date().toISOString();
@@ -314,11 +319,18 @@ export async function placeOrderAtomic(
     timestamp: nowIso,
     noteEn: 'Order placed via Cash on Delivery.',
     noteBn: 'ক্যাশ অন ডেলিভারির মাধ্যমে অর্ডার সম্পন্ন হয়েছে।',
+    destinationEn: 'DHR Bazar Central Hub',
+    destinationBn: 'ডিএইচআর বাজার সেন্ট্রাল হাব',
+    iconKey: 'package_check' as TrackingIconKey,
   };
 
   const orderDoc: Record<string, unknown> = {
     ...orderInput,
+    trackingId: cleanTrack,
     status: 'Order Received',
+    destinationEn: orderInput.division,
+    destinationBn: orderInput.division,
+    iconKey: 'package_check',
     statusHistory: [initialStep],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -335,10 +347,13 @@ export async function placeOrderAtomic(
   }
 
   const trackingDoc: TrackingLookup = {
-    lookupKey,
-    trackingId: orderInput.trackingId,
+    lookupKey: cleanTrack,
+    trackingId: cleanTrack,
     orderId: orderInput.id,
     division: orderInput.division,
+    destinationEn: 'DHR Bazar Central Hub',
+    destinationBn: 'ডিএইচআর বাজার সেন্ট্রাল হাব',
+    iconKey: 'package_check',
     itemCount: orderInput.items.reduce((sum, item) => sum + item.quantity, 0),
     total: orderInput.total,
     status: 'Order Received',
@@ -362,7 +377,7 @@ export async function placeOrderAtomic(
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'orders', orderInput.id), orderDoc);
-    batch.set(doc(db, 'trackingLookups', lookupKey), trackingDoc);
+    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingDoc);
     batch.set(doc(db, 'adminNotifications', notifId), notifDoc);
     await batch.commit();
     return {
@@ -377,18 +392,27 @@ export async function placeOrderAtomic(
 
 export async function lookupOrderTracking(
   trackingId: string,
-  phoneLast4: string
+  phoneLast4?: string
 ): Promise<TrackingLookup | null> {
   const cleanTrack = trackingId.trim().toUpperCase();
-  const cleanLast4 = phoneLast4.trim();
-  const lookupKey = `${cleanTrack}_${cleanLast4}`;
-  const path = `trackingLookups/${lookupKey}`;
+  if (!cleanTrack) return null;
+
   try {
-    const snap = await getDocResilient(doc(db, 'trackingLookups', lookupKey));
-    if (!snap.exists()) return null;
-    return snap.data() as TrackingLookup;
+    const primarySnap = await getDocResilient(doc(db, 'trackingLookups', cleanTrack));
+    if (primarySnap.exists()) {
+      return primarySnap.data() as TrackingLookup;
+    }
+
+    if (phoneLast4 && phoneLast4.trim().length === 4) {
+      const legacyKey = `${cleanTrack}_${phoneLast4.trim()}`;
+      const legacySnap = await getDocResilient(doc(db, 'trackingLookups', legacyKey));
+      if (legacySnap.exists()) {
+        return legacySnap.data() as TrackingLookup;
+      }
+    }
+    return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
+    handleFirestoreError(error, OperationType.GET, `trackingLookups/${cleanTrack}`);
   }
 }
 
@@ -412,15 +436,24 @@ export async function submitProductReview(review: Omit<Review, 'createdAt'>) {
 // ---------------------------------------------------------------------------
 export const ALL_SUPER_ADMIN_PERMISSIONS: AdminModuleKey[] = [
   'overview',
+  'reports',
   'preview',
+  'builder',
+  'popups',
+  'flashSale',
+  'seo',
+  'backup',
+  'ai',
   'products',
   'categories',
   'orders',
+  'tracking',
   'customers',
   'reviews',
   'coupons',
   'inventory',
   'banners',
+  'sections',
   'logo',
   'locations',
   'delivery',
@@ -673,48 +706,215 @@ export function subscribeAdminInvites(onData: (invites: AdminInvite[]) => void) 
   );
 }
 
-export async function updateOrderStatusAdmin(order: Order, nextStatus: OrderStatus) {
+export interface UpdateOrderTrackingOptions {
+  customStatusLabelEn?: string;
+  customStatusLabelBn?: string;
+  destinationEn?: string;
+  destinationBn?: string;
+  iconKey?: TrackingIconKey;
+  noteEn?: string;
+  noteBn?: string;
+  carrierName?: string;
+  estimatedDelivery?: string;
+}
+
+function buildTrackingLookupPayload(
+  order: Order,
+  overrides: Partial<TrackingLookup> = {}
+): Record<string, unknown> {
+  const cleanTrack = order.trackingId.trim().toUpperCase();
+  const payload: Record<string, unknown> = {
+    lookupKey: cleanTrack,
+    trackingId: cleanTrack,
+    orderId: order.id,
+    division: order.division,
+    itemCount: (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0) || 1,
+    total: order.total,
+    status: overrides.status || order.status,
+    statusHistory: overrides.statusHistory || order.statusHistory || [],
+    createdAt: order.createdAt || serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const destEn = overrides.destinationEn ?? order.destinationEn;
+  const destBn = overrides.destinationBn ?? order.destinationBn;
+  const labelEn = overrides.customStatusLabelEn ?? order.customStatusLabelEn;
+  const labelBn = overrides.customStatusLabelBn ?? order.customStatusLabelBn;
+  const iconKey = overrides.iconKey ?? order.iconKey;
+  const carrierName = overrides.carrierName ?? order.carrierName;
+  const est = overrides.estimatedDelivery ?? order.estimatedDelivery;
+
+  if (destEn) payload.destinationEn = destEn;
+  if (destBn) payload.destinationBn = destBn;
+  if (labelEn) payload.customStatusLabelEn = labelEn;
+  if (labelBn) payload.customStatusLabelBn = labelBn;
+  if (iconKey) payload.iconKey = iconKey;
+  if (carrierName) payload.carrierName = carrierName;
+  if (est) payload.estimatedDelivery = est;
+
+  return payload;
+}
+
+export async function updateOrderStatusAdmin(
+  order: Order,
+  nextStatus: OrderStatus,
+  options: UpdateOrderTrackingOptions = {}
+) {
   const orderPath = `orders/${order.id}`;
-  const lookupKey = `${order.trackingId}_${order.phoneLast4}`;
+  const cleanTrack = order.trackingId.trim().toUpperCase();
   const nowIso = new Date().toISOString();
-  const nextStep = {
+
+  const nextStep: Record<string, unknown> = {
     status: nextStatus,
     timestamp: nowIso,
-    noteEn: `Updated to ${nextStatus} by store admin.`,
-    noteBn: `স্টোর অ্যাডমিন দ্বারা ${nextStatus} অবস্থায় আপডেট হয়েছে।`,
+    noteEn: (options.noteEn || `Updated to ${options.customStatusLabelEn || nextStatus} by store admin.`).trim(),
+    noteBn: (options.noteBn || `স্টোর অ্যাডমিন দ্বারা ${options.customStatusLabelBn || nextStatus} অবস্থায় আপডেট হয়েছে।`).trim(),
   };
-  const updatedHistory = [...(order.statusHistory || []), nextStep].slice(-20);
+  if (options.destinationEn) nextStep.destinationEn = options.destinationEn.trim();
+  if (options.destinationBn) nextStep.destinationBn = options.destinationBn.trim();
+  if (options.iconKey) nextStep.iconKey = options.iconKey;
+
+  const updatedHistory = ([...(order.statusHistory || []), nextStep].slice(-40)) as Order['statusHistory'];
+
+  const orderUpdate: Record<string, unknown> = {
+    status: nextStatus,
+    statusHistory: updatedHistory,
+    updatedAt: serverTimestamp(),
+  };
+  if (options.customStatusLabelEn !== undefined) orderUpdate.customStatusLabelEn = options.customStatusLabelEn.trim();
+  if (options.customStatusLabelBn !== undefined) orderUpdate.customStatusLabelBn = options.customStatusLabelBn.trim();
+  if (options.destinationEn !== undefined) orderUpdate.destinationEn = options.destinationEn.trim();
+  if (options.destinationBn !== undefined) orderUpdate.destinationBn = options.destinationBn.trim();
+  if (options.iconKey !== undefined) orderUpdate.iconKey = options.iconKey;
+  if (options.carrierName !== undefined) orderUpdate.carrierName = options.carrierName.trim();
+  if (options.estimatedDelivery !== undefined) orderUpdate.estimatedDelivery = options.estimatedDelivery.trim();
+
+  const trackingPayload = buildTrackingLookupPayload(order, {
+    status: nextStatus,
+    statusHistory: updatedHistory,
+    customStatusLabelEn: options.customStatusLabelEn?.trim(),
+    customStatusLabelBn: options.customStatusLabelBn?.trim(),
+    destinationEn: options.destinationEn?.trim(),
+    destinationBn: options.destinationBn?.trim(),
+    iconKey: options.iconKey,
+    carrierName: options.carrierName?.trim(),
+    estimatedDelivery: options.estimatedDelivery?.trim(),
+  });
 
   try {
     const batch = writeBatch(db);
-    batch.update(doc(db, 'orders', order.id), {
-      status: nextStatus,
-      statusHistory: updatedHistory,
-      updatedAt: serverTimestamp(),
-    });
-    batch.update(doc(db, 'trackingLookups', lookupKey), {
-      status: nextStatus,
-      statusHistory: updatedHistory,
-      updatedAt: serverTimestamp(),
-    });
+    batch.update(doc(db, 'orders', order.id), orderUpdate);
+    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingPayload);
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, orderPath);
   }
 }
 
+export async function updateOrderDetailsAdmin(
+  order: Order,
+  updates: Partial<
+    Pick<
+      Order,
+      | 'customerName'
+      | 'phone'
+      | 'division'
+      | 'district'
+      | 'upazila'
+      | 'area'
+      | 'detailedAddress'
+      | 'instructions'
+      | 'adminNotes'
+      | 'deliveryCharge'
+      | 'discount'
+      | 'total'
+      | 'destinationEn'
+      | 'destinationBn'
+      | 'carrierName'
+      | 'estimatedDelivery'
+    >
+  >
+) {
+  const orderPath = `orders/${order.id}`;
+  const cleanTrack = order.trackingId.trim().toUpperCase();
+  const cleanPhone = (updates.phone ?? order.phone).trim();
+  const phoneLast4 = cleanPhone.replace(/\D/g, '').slice(-4) || order.phoneLast4;
+
+  const orderUpdate: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+    phoneLast4,
+  };
+  Object.entries(updates).forEach(([k, v]) => {
+    if (v !== undefined) {
+      orderUpdate[k] = typeof v === 'string' ? v.trim() : v;
+    }
+  });
+
+  const mergedOrder: Order = { ...order, ...updates, phoneLast4 };
+  const trackingPayload = buildTrackingLookupPayload(mergedOrder);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', order.id), orderUpdate);
+    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingPayload);
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, orderPath);
+  }
+}
+
+export async function syncTrackingLookupsForOrders(ordersList: Order[]): Promise<number> {
+  if (!auth.currentUser || ordersList.length === 0) return 0;
+  let synced = 0;
+  try {
+    const existingSnap = await getDocs(collection(db, 'trackingLookups'));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    const missing = ordersList.filter((o) => o.trackingId && !existingIds.has(o.trackingId.trim().toUpperCase()));
+    if (missing.length === 0) return 0;
+
+    for (let i = 0; i < missing.length; i += 400) {
+      const batch = writeBatch(db);
+      missing.slice(i, i + 400).forEach((ord) => {
+        const cleanTrack = ord.trackingId.trim().toUpperCase();
+        batch.set(doc(db, 'trackingLookups', cleanTrack), buildTrackingLookupPayload(ord));
+        synced++;
+      });
+      await batch.commit();
+    }
+    return synced;
+  } catch {
+    return 0;
+  }
+}
+
+export function slugifyText(input: string): string {
+  return (input || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 140);
+}
+
 export async function saveProductAdmin(product: Product, isNew: boolean) {
   const path = `products/${product.id}`;
   try {
-    const payload: Record<string, unknown> = {
-      ...product,
-      createdAt: isNew ? serverTimestamp() : product.createdAt || serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (typeof payload.discountPrice === 'number' && payload.discountPrice > (payload.price as number)) {
-      payload.discountPrice = payload.price;
+    const cleanPayload: Record<string, unknown> = {};
+    Object.entries(product).forEach(([k, v]) => {
+      if (v !== undefined) {
+        cleanPayload[k] = v;
+      }
+    });
+    const rawSlug = typeof cleanPayload.slug === 'string' ? cleanPayload.slug.trim() : '';
+    cleanPayload.slug =
+      slugifyText(rawSlug || `${product.nameEn}-${product.sku || product.id}`) || product.id;
+    cleanPayload.createdAt = isNew ? serverTimestamp() : product.createdAt || serverTimestamp();
+    cleanPayload.updatedAt = serverTimestamp();
+
+    if (typeof cleanPayload.discountPrice === 'number' && cleanPayload.discountPrice > (cleanPayload.price as number)) {
+      cleanPayload.discountPrice = cleanPayload.price;
     }
-    await setDoc(doc(db, 'products', product.id), payload);
+    await setDoc(doc(db, 'products', product.id), cleanPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -746,10 +946,12 @@ export async function deleteProductsBulkAdmin(productIds: string[]) {
 
 export async function deleteOrderAdmin(order: Order) {
   const path = `orders/${order.id}`;
-  const lookupKey = `${order.trackingId}_${order.phoneLast4}`;
+  const cleanTrack = order.trackingId.trim().toUpperCase();
+  const lookupKey = `${cleanTrack}_${order.phoneLast4}`;
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'orders', order.id));
+    batch.delete(doc(db, 'trackingLookups', cleanTrack));
     batch.delete(doc(db, 'trackingLookups', lookupKey));
     batch.delete(doc(db, 'adminNotifications', `notif-${order.id}`));
     await batch.commit();
@@ -761,12 +963,14 @@ export async function deleteOrderAdmin(order: Order) {
 export async function deleteOrdersBulkAdmin(ordersList: Order[]) {
   if (ordersList.length === 0) return;
   try {
-    // 3 deletes per order -> chunk by 150 orders (450 ops < 500 batch limit)
-    for (let i = 0; i < ordersList.length; i += 150) {
+    // 4 deletes per order -> chunk by 110 orders (440 ops < 500 batch limit)
+    for (let i = 0; i < ordersList.length; i += 110) {
       const batch = writeBatch(db);
-      ordersList.slice(i, i + 150).forEach((ord) => {
-        const lookupKey = `${ord.trackingId}_${ord.phoneLast4}`;
+      ordersList.slice(i, i + 110).forEach((ord) => {
+        const cleanTrack = ord.trackingId.trim().toUpperCase();
+        const lookupKey = `${cleanTrack}_${ord.phoneLast4}`;
         batch.delete(doc(db, 'orders', ord.id));
+        batch.delete(doc(db, 'trackingLookups', cleanTrack));
         batch.delete(doc(db, 'trackingLookups', lookupKey));
         batch.delete(doc(db, 'adminNotifications', `notif-${ord.id}`));
       });
@@ -804,7 +1008,13 @@ export async function deleteCustomersBulkAdmin(uids: string[]) {
 export async function saveCategoryAdmin(cat: Category) {
   const path = `categories/${cat.id}`;
   try {
-    await setDoc(doc(db, 'categories', cat.id), cat);
+    const cleanPayload: Record<string, unknown> = {};
+    Object.entries(cat).forEach(([k, v]) => {
+      if (v !== undefined) {
+        cleanPayload[k] = v;
+      }
+    });
+    await setDoc(doc(db, 'categories', cat.id), cleanPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -878,6 +1088,119 @@ export async function saveSettingsSectionAdmin<K extends keyof AllSettings>(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+export async function subscribeNewsletter(email: string, lang: Language): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase().slice(0, 160);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+  const id = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const payload: NewsletterSubscriber = {
+    id,
+    email: cleanEmail,
+    lang,
+    createdAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'newsletterSubscribers', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `newsletterSubscribers/${id}`);
+  }
+}
+
+export async function saveBuilderPublishWithHistory(
+  publishedConfig: BuilderConfig,
+  prevHistory: BuilderHistorySettings | undefined,
+  actorName: string,
+  label = 'Published update'
+): Promise<BuilderHistorySettings> {
+  const nextPublished: BuilderConfig = {
+    ...publishedConfig,
+    updatedAtIso: new Date().toISOString(),
+  };
+  const entry = {
+    id: `ver-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    label: label.slice(0, 80),
+    savedAtIso: new Date().toISOString(),
+    savedBy: (actorName || 'Admin').slice(0, 80),
+    config: nextPublished,
+  };
+  const nextHistory: BuilderHistorySettings = {
+    versions: [entry, ...(prevHistory?.versions || [])].slice(0, 10),
+  };
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'settings', 'builderDraft'), {
+      key: 'builderDraft',
+      data: nextPublished,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'settings', 'builderPublished'), {
+      key: 'builderPublished',
+      data: nextPublished,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'settings', 'builderHistory'), {
+      key: 'builderHistory',
+      data: nextHistory,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return nextHistory;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'settings/builderPublished');
+  }
+}
+
+export async function fetchFullDatabaseBackupAdmin() {
+  const safeGet = async (colName: string) => {
+    try {
+      const snap = await getDocs(collection(db, colName));
+      return snap.docs.map((d) => ({ _docId: d.id, ...d.data() }));
+    } catch {
+      return [];
+    }
+  };
+  const [
+    products,
+    categories,
+    banners,
+    orders,
+    customers,
+    reviews,
+    coupons,
+    locations,
+    settings,
+    newsletterSubscribers,
+  ] = await Promise.all([
+    safeGet('products'),
+    safeGet('categories'),
+    safeGet('banners'),
+    safeGet('orders'),
+    safeGet('customers'),
+    safeGet('reviews'),
+    safeGet('coupons'),
+    safeGet('locations'),
+    safeGet('settings'),
+    safeGet('newsletterSubscribers'),
+  ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    project: 'DHR Bazar',
+    collections: {
+      products,
+      categories,
+      banners,
+      orders,
+      customers,
+      reviews,
+      coupons,
+      locations,
+      settings,
+      newsletterSubscribers,
+    },
+  };
 }
 
 export async function moderateReviewAdmin(review: Review) {
@@ -1067,119 +1390,30 @@ export async function clearAuditLogsAdmin(logIds: string[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Firebase Storage Upload
+// Cloudinary Signed Media Upload (Replaces legacy Firebase Storage)
 // ---------------------------------------------------------------------------
-function formatStorageUploadError(err: unknown): string {
-  const code = (err as { code?: string } | null)?.code || '';
-  const msg = err instanceof Error ? err.message : String(err);
-  if (code === 'storage/unauthorized') {
-    return 'Permission denied (storage/unauthorized). Deploy storage.rules or verify your admin email.';
-  }
-  if (code === 'storage/bucket-not-found' || code === 'storage/project-not-found') {
-    return 'Firebase Storage bucket not found. Enable Firebase Storage in Firebase Console.';
-  }
-  if (code === 'storage/retry-limit-exceeded') {
-    return 'Upload timed out contacting Firebase Storage. Verify Storage is enabled and CORS allows this domain.';
-  }
-  if (code === 'storage/canceled') {
-    return 'Upload timed out or was cancelled. Check Firebase Storage bucket activation & CORS settings.';
-  }
-  if (code === 'storage/quota-exceeded') {
-    return 'Firebase Storage quota exceeded for this project.';
-  }
-  return msg || 'Firebase Storage upload failed.';
-}
-
 export async function uploadProductMedia(
   file: File,
-  folder: 'products' | 'banners' | 'logos',
-  onProgress?: (pct: number) => void
+  folder: 'products' | 'banners' | 'logos' | 'categories' | 'videos' | 'reviews',
+  onProgress?: (pct: number) => void,
+  resourceType: CloudinaryResourceType = 'image',
+  signal?: AbortSignal
 ): Promise<string> {
-  if (!auth.currentUser) {
-    throw new Error('You must be signed in to upload images.');
-  }
-  if (!file.type || !file.type.startsWith('image/')) {
-    throw new Error('Please choose a valid image file (PNG, JPG, WebP, or GIF).');
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error('Image size must be under 10 MB.');
-  }
-  if (!storage.app.options.storageBucket) {
-    throw new Error('Firebase Storage bucket is not configured.');
-  }
-
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const storageRef = ref(storage, `${folder}/${Date.now()}_${safeName}`);
-  const task = uploadBytesResumable(storageRef, file, {
-    contentType: file.type || 'image/jpeg',
-    cacheControl: 'public,max-age=31536000',
-  });
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let lastBytes = -1;
-    let stallTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const cleanupTimer = () => {
-      if (stallTimer) {
-        clearTimeout(stallTimer);
-        stallTimer = null;
-      }
-    };
-
-    const resetStallTimer = () => {
-      cleanupTimer();
-      stallTimer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        try {
-          task.cancel();
-        } catch {
-          // ignore cancel errors
-        }
-        reject(
-          new Error(
-            'Upload timed out (no response from Firebase Storage). Please ensure Firebase Storage is enabled in Firebase Console and CORS allows this site.'
-          )
-        );
-      }, 15000);
-    };
-
-    resetStallTimer();
-    onProgress?.(5);
-
-    task.on(
-      'state_changed',
-      (snap) => {
-        if (snap.bytesTransferred > lastBytes) {
-          lastBytes = snap.bytesTransferred;
-          resetStallTimer();
-        }
-        if (onProgress && snap.totalBytes > 0) {
-          onProgress(Math.max(5, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
-        }
-      },
-      (err) => {
-        if (settled) return;
-        settled = true;
-        cleanupTimer();
-        reject(new Error(formatStorageUploadError(err)));
-      },
-      async () => {
-        if (settled) return;
-        cleanupTimer();
-        try {
-          const url = await getDownloadURL(task.snapshot.ref);
-          settled = true;
-          onProgress?.(100);
-          resolve(url);
-        } catch (err) {
-          settled = true;
-          reject(new Error(formatStorageUploadError(err)));
-        }
-      }
-    );
-  });
+  const folderMap: Record<typeof folder, CloudinaryFolder> = {
+    products: 'dhr-bazar/products',
+    banners: 'dhr-bazar/banners',
+    logos: 'dhr-bazar/logos',
+    categories: 'dhr-bazar/categories',
+    videos: 'dhr-bazar/videos',
+    reviews: 'dhr-bazar/reviews',
+  };
+  return uploadMediaToCloudinary(
+    file,
+    folderMap[folder],
+    resourceType,
+    onProgress,
+    signal
+  );
 }
 
 // ---------------------------------------------------------------------------

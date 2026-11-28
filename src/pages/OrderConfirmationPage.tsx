@@ -1,18 +1,48 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { BagArrowAnim, BoxOpenAnim, CheckboxAnim, DeliveryTruckAnim, SearchLottieAnim } from '../components/Animations';
+import { Breadcrumbs } from '../components/Breadcrumbs';
+import { OrderSuccessOverlay } from '../components/OrderSuccessOverlay';
+
+const ORDER_SUCCESS_ANIM_KEY = 'dhr_order_success_anim_id';
 
 export const OrderConfirmationPage: React.FC = () => {
   const { lang, lastConfirmedOrder, navigate } = useStore();
   const t = useT(lang);
   const [copied, setCopied] = useState(false);
+  const [showSuccessOverlay, setShowSuccessOverlay] = useState<boolean>(() => {
+    try {
+      return Boolean(
+        lastConfirmedOrder &&
+          sessionStorage.getItem(ORDER_SUCCESS_ANIM_KEY) === lastConfirmedOrder.id
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (!lastConfirmedOrder) return;
+    try {
+      const pendingId = sessionStorage.getItem(ORDER_SUCCESS_ANIM_KEY);
+      if (pendingId === lastConfirmedOrder.id) {
+        setShowSuccessOverlay(true);
+        sessionStorage.removeItem(ORDER_SUCCESS_ANIM_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [lastConfirmedOrder]);
 
   if (!lastConfirmedOrder) {
     return (
       <main className="max-w-2xl mx-auto px-4 py-16 text-center space-y-4">
+        <div className="flex justify-center">
+          <Breadcrumbs items={[{ label: t.confirmation.title }]} />
+        </div>
         <BoxOpenAnim className="w-16 h-16 mx-auto" label="Order parcel box" />
         <h1 className="font-display text-2xl font-bold">{t.confirmation.title}</h1>
         <p className="text-sm text-[var(--dhr-muted)]">
@@ -54,7 +84,19 @@ export const OrderConfirmationPage: React.FC = () => {
   };
 
   return (
-    <main className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-12">
+    <main className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-12 space-y-4">
+      {showSuccessOverlay && (
+        <OrderSuccessOverlay
+          order={order}
+          lang={lang}
+          onClose={() => setShowSuccessOverlay(false)}
+          onTrack={() => {
+            setShowSuccessOverlay(false);
+            navigate(`/track?id=${encodeURIComponent(order.trackingId)}`);
+          }}
+        />
+      )}
+      <Breadcrumbs items={[{ label: t.confirmation.title }]} />
       <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-6 md:p-8 space-y-6 text-center shadow-sm">
         <div className="flex flex-col items-center gap-3">
           <DeliveryTruckAnim />

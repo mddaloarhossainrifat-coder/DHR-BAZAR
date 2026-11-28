@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import lottie, { AnimationItem } from 'lottie-web';
-import { Check, CheckCircle2, MessageCircle, Package, PackageX, Search, ShoppingBag, ShoppingCart, X } from 'lucide-react';
-import { Language, OrderStatus } from '../types';
+import { Check, CheckCircle2, MessageCircle, Package, PackageX, RotateCcw, Search, ShoppingBag, ShoppingCart, Truck, X } from 'lucide-react';
+import { Language, OrderStatus, TrackingIconKey } from '../types';
 import { STATUS_LABELS } from '../i18n/translations';
+import { DEFAULT_TRACKING_STATUSES } from '../data/initialData';
+import { TrackingStepIcon } from './TrackingIcon';
 import { useStore } from '../context/StoreContext';
 import boxOpenData from '../assets/animations/box-open.json';
 import boxDelData from '../assets/animations/box-del.json';
@@ -531,18 +533,13 @@ export const OrderDeliveredAnim: React.FC<{ label: string }> = ({ label }) => {
   );
 };
 
-const PROGRESS_STEPS: OrderStatus[] = [
-  'Order Received',
-  'Confirmed',
-  'Packaging in Progress',
-  'Shipped to Courier',
-  'Delivered',
-];
-
 export const OrderProgressTrack: React.FC<{
   status: OrderStatus;
   lang: Language;
-}> = ({ status, lang }) => {
+  customLabelEn?: string;
+  customLabelBn?: string;
+  iconKey?: TrackingIconKey;
+}> = ({ status, lang, customLabelEn, customLabelBn, iconKey }) => {
   const { settings } = useStore();
   if (status === 'Cancelled') {
     return (
@@ -562,47 +559,122 @@ export const OrderProgressTrack: React.FC<{
     );
   }
 
-  const activeIdx = Math.max(0, PROGRESS_STEPS.indexOf(status));
-  const pct = (activeIdx / (PROGRESS_STEPS.length - 1)) * 100;
+  if (status === 'Returned') {
+    return (
+      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-3.5 text-sm font-medium text-amber-900">
+        <div className="w-12 h-12 rounded-xl bg-white border border-amber-200 flex items-center justify-center shrink-0">
+          <RotateCcw className="w-6 h-6 text-amber-700" />
+        </div>
+        <div className="space-y-0.5">
+          <div className="font-semibold">{STATUS_LABELS.Returned[lang]}</div>
+          <p className="text-xs text-amber-800">
+            {lang === 'bn'
+              ? 'এই পার্সেলটি রিটার্ন হিসেবে প্রসেস করা হয়েছে।'
+              : 'This parcel has been marked as returned.'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const baseSteps = (
+    settings.trackingStatuses?.length
+      ? settings.trackingStatuses
+      : DEFAULT_TRACKING_STATUSES
+  )
+    .filter((s) => s.isActive && s.key !== 'Cancelled' && s.key !== 'Returned')
+    .sort((a, b) => a.order - b.order);
+
+  const steps = baseSteps.some((s) => s.key === status)
+    ? baseSteps
+    : [
+        ...baseSteps,
+        {
+          id: 'custom-active',
+          key: status,
+          labelEn: customLabelEn || status,
+          labelBn: customLabelBn || STATUS_LABELS[status]?.bn || status,
+          iconKey: iconKey || ('truck' as TrackingIconKey),
+          order: baseSteps.length + 1,
+          isActive: true,
+        },
+      ];
+
+  const foundIdx = steps.findIndex((s) => s.key === status);
+  const activeIdx = foundIdx >= 0 ? foundIdx : 0;
+  const pct =
+    steps.length > 1 ? Math.round((activeIdx / (steps.length - 1)) * 100) : 100;
 
   return (
     <div className="space-y-4">
-      <div className="relative h-2 rounded-full bg-[var(--dhr-surface)] overflow-hidden">
+      {/* Animated Delivery Vehicle Progress Bar */}
+      <div className="relative pt-7 pb-1">
         <div
-          className={`h-full rounded-full bg-[var(--dhr-accent)] ${
-            settings.animations.orderProgressEnabled ? 'transition-all duration-500 ease-out' : ''
+          className={`absolute top-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] shadow-md ring-2 ring-[var(--dhr-canvas)] ${
+            settings.animations.orderProgressEnabled ? 'transition-all duration-700 ease-out' : ''
           }`}
-          style={{ width: `${pct}%` }}
-        />
+          style={{
+            left: `clamp(0px, calc(${pct}% - 16px), calc(100% - 32px))`,
+          }}
+          aria-hidden="true"
+        >
+          <Truck className="w-4 h-4 animate-pulse" />
+        </div>
+        <div className="relative h-2.5 rounded-full bg-[var(--dhr-surface)] overflow-hidden border border-[var(--dhr-border)]">
+          <div
+            className={`h-full rounded-full bg-[var(--dhr-accent)] ${
+              settings.animations.orderProgressEnabled ? 'transition-all duration-700 ease-out' : ''
+            }`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {PROGRESS_STEPS.map((step, idx) => {
+
+      <div
+        className="grid gap-2"
+        style={{
+          gridTemplateColumns: `repeat(auto-fit, minmax(120px, 1fr))`,
+        }}
+      >
+        {steps.map((step, idx) => {
           const done = idx <= activeIdx;
           const isCurrent = idx === activeIdx;
+          const stepIcon = isCurrent && iconKey ? iconKey : step.iconKey;
           return (
             <div
-              key={step}
+              key={step.id || step.key}
               className={`p-2.5 rounded-xl border text-left transition-colors ${
                 isCurrent
-                  ? 'border-[var(--dhr-accent)] bg-[var(--dhr-surface)]'
+                  ? 'border-[var(--dhr-accent)] bg-[var(--dhr-surface)] shadow-xs'
                   : done
                   ? 'border-black/10 bg-[var(--dhr-card)]'
                   : 'border-black/5 bg-transparent opacity-60'
               }`}
             >
-              <div className="flex items-center gap-1.5 mb-1">
+              <div className="flex items-center justify-between gap-1.5 mb-1">
                 <span
-                  className={`w-5 h-5 rounded-full text-[11px] font-semibold flex items-center justify-center tabular-nums ${
+                  className={`w-6 h-6 rounded-full text-[11px] font-semibold flex items-center justify-center tabular-nums ${
                     done
                       ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)]'
                       : 'bg-black/10 text-[var(--dhr-muted)]'
                   }`}
                 >
-                  {done ? '✓' : idx + 1}
+                  <TrackingStepIcon iconKey={stepIcon} className="w-3.5 h-3.5" />
                 </span>
+                {done && (
+                  <span className="text-[10px] font-bold text-[var(--dhr-accent)]">
+                    {isCurrent ? (lang === 'bn' ? 'বর্তমান' : 'Active') : '✓'}
+                  </span>
+                )}
               </div>
               <p className="text-xs font-medium leading-snug text-[var(--dhr-ink)]">
-                {STATUS_LABELS[step][lang]}
+                {isCurrent && (customLabelEn || customLabelBn)
+                  ? lang === 'bn'
+                    ? customLabelBn || step.labelBn
+                    : customLabelEn || step.labelEn
+                  : lang === 'bn'
+                  ? step.labelBn
+                  : step.labelEn}
               </p>
             </div>
           );
