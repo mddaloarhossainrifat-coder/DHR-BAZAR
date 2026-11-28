@@ -12,6 +12,7 @@ import {
   Shield,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { DEFAULT_SETTINGS, THEME_PRESETS } from '../../data/initialData';
@@ -19,8 +20,10 @@ import { createStaffAuthAccount, firebaseConfig } from '../../firebase';
 import { BagArrowAnim, BoxDelAnim, BoxOpenAnim, CartLottieAnim, CheckboxAnim, SearchLottieAnim, WhatsAppLottieAnim } from '../../components/Animations';
 import { BrandLogo } from '../../components/BrandLogo';
 import {
+  clearAuditLogsAdmin,
   deleteAdminInviteDoc,
   deleteAdminUserDoc,
+  deleteAuditLogAdmin,
   recordAdminAuditLog,
   saveAdminInviteDoc,
   saveAdminUserDoc,
@@ -92,6 +95,30 @@ export const AdminLocationsPanel: React.FC = () => {
     setNewAreaEn('');
     setNewAreaBn('');
     showToast('Locality added to Bangladesh locations', 'success');
+  };
+
+  const handleRemoveArea = async (areaId: string) => {
+    if (!div || !dist || !upz) return;
+    const updatedDiv: LocationDivision = {
+      ...div,
+      districts: div.districts.map((d) =>
+        d.id !== dist.id
+          ? d
+          : {
+              ...d,
+              upazilas: d.upazilas.map((u) =>
+                u.id !== upz.id
+                  ? u
+                  : {
+                      ...u,
+                      areas: u.areas.filter((a) => a.id !== areaId),
+                    }
+              ),
+            }
+      ),
+    };
+    await saveLocationDivisionAdmin(updatedDiv);
+    showToast('Locality removed from Bangladesh locations', 'info');
   };
 
   return (
@@ -189,9 +216,19 @@ export const AdminLocationsPanel: React.FC = () => {
             {upz.areas.map((a) => (
               <span
                 key={a.id}
-                className="px-3 py-1.5 rounded-lg bg-[var(--dhr-surface)] text-xs font-medium"
+                className="pl-3 pr-1.5 py-1.5 rounded-lg bg-[var(--dhr-surface)] text-xs font-medium inline-flex items-center gap-1.5"
               >
-                {a.nameEn} · {a.nameBn}
+                <span>
+                  {a.nameEn} · {a.nameBn}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${a.nameEn}`}
+                  onClick={() => handleRemoveArea(a.id)}
+                  className="p-0.5 rounded hover:bg-red-100 text-[var(--dhr-muted)] hover:text-red-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </span>
             ))}
           </div>
@@ -1562,29 +1599,59 @@ export const AdminUsersPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Immutable Admin Audit Log */}
+      {/* Admin Audit Log (Owner can delete individual or clear all logs) */}
       <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold flex items-center gap-2">
             <History className="w-4 h-4 text-[var(--dhr-accent)]" />
             <span>Admin Activity Audit Log</span>
           </h3>
-          <span className="text-[11px] text-[var(--dhr-muted)]">Immutable server-recorded events</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-[var(--dhr-muted)]">
+              {auditLogs.length} log(s)
+            </span>
+            {auditLogs.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearAuditLogsAdmin(auditLogs.map((l) => l.id));
+                  showToast('Cleared audit logs', 'info');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-red-100 cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Clear All Logs</span>
+              </button>
+            )}
+          </div>
         </div>
         {auditLogs.length === 0 ? (
-          <p className="text-xs text-[var(--dhr-muted)]">No administrative actions logged yet.</p>
+          <p className="text-xs text-[var(--dhr-muted)]">No administrative actions logged.</p>
         ) : (
           <div className="divide-y divide-[var(--dhr-border)] max-h-72 overflow-y-auto">
             {auditLogs.map((log) => (
               <div key={log.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
+                <div className="min-w-0 flex-1">
                   <span className="font-semibold">{log.actorName}</span>{' '}
                   <span className="text-[var(--dhr-muted)]">({log.actorRole})</span>:{' '}
                   <span>{log.details}</span>
                 </div>
-                <span className="font-mono-tabular text-[11px] text-[var(--dhr-muted)]">
-                  {log.action}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono-tabular text-[11px] text-[var(--dhr-muted)]">
+                    {log.action}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Delete audit log"
+                    onClick={async () => {
+                      await deleteAuditLogAdmin(log.id);
+                      showToast('Log entry deleted', 'info');
+                    }}
+                    className="p-1 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

@@ -729,6 +729,78 @@ export async function deleteProductAdmin(productId: string) {
   }
 }
 
+export async function deleteProductsBulkAdmin(productIds: string[]) {
+  if (productIds.length === 0) return;
+  try {
+    for (let i = 0; i < productIds.length; i += 400) {
+      const batch = writeBatch(db);
+      productIds.slice(i, i + 400).forEach((id) => {
+        batch.delete(doc(db, 'products', id));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'products');
+  }
+}
+
+export async function deleteOrderAdmin(order: Order) {
+  const path = `orders/${order.id}`;
+  const lookupKey = `${order.trackingId}_${order.phoneLast4}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'orders', order.id));
+    batch.delete(doc(db, 'trackingLookups', lookupKey));
+    batch.delete(doc(db, 'adminNotifications', `notif-${order.id}`));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteOrdersBulkAdmin(ordersList: Order[]) {
+  if (ordersList.length === 0) return;
+  try {
+    // 3 deletes per order -> chunk by 150 orders (450 ops < 500 batch limit)
+    for (let i = 0; i < ordersList.length; i += 150) {
+      const batch = writeBatch(db);
+      ordersList.slice(i, i + 150).forEach((ord) => {
+        const lookupKey = `${ord.trackingId}_${ord.phoneLast4}`;
+        batch.delete(doc(db, 'orders', ord.id));
+        batch.delete(doc(db, 'trackingLookups', lookupKey));
+        batch.delete(doc(db, 'adminNotifications', `notif-${ord.id}`));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'orders');
+  }
+}
+
+export async function deleteCustomerAdmin(uid: string) {
+  const path = `customers/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'customers', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteCustomersBulkAdmin(uids: string[]) {
+  if (uids.length === 0) return;
+  try {
+    for (let i = 0; i < uids.length; i += 400) {
+      const batch = writeBatch(db);
+      uids.slice(i, i + 400).forEach((uid) => {
+        batch.delete(doc(db, 'customers', uid));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'customers');
+  }
+}
+
 export async function saveCategoryAdmin(cat: Category) {
   const path = `categories/${cat.id}`;
   try {
@@ -826,12 +898,51 @@ export async function deleteReviewAdmin(reviewId: string) {
   }
 }
 
+export async function deleteReviewsBulkAdmin(reviewIds: string[]) {
+  if (reviewIds.length === 0) return;
+  try {
+    for (let i = 0; i < reviewIds.length; i += 400) {
+      const batch = writeBatch(db);
+      reviewIds.slice(i, i + 400).forEach((id) => {
+        batch.delete(doc(db, 'reviews', id));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'reviews');
+  }
+}
+
 export async function markNotificationReadAdmin(notifId: string) {
   const path = `adminNotifications/${notifId}`;
   try {
     await updateDoc(doc(db, 'adminNotifications', notifId), { read: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteNotificationAdmin(notifId: string) {
+  const path = `adminNotifications/${notifId}`;
+  try {
+    await deleteDoc(doc(db, 'adminNotifications', notifId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearNotificationsAdmin(notifIds: string[]) {
+  if (notifIds.length === 0) return;
+  try {
+    for (let i = 0; i < notifIds.length; i += 400) {
+      const batch = writeBatch(db);
+      notifIds.slice(i, i + 400).forEach((id) => {
+        batch.delete(doc(db, 'adminNotifications', id));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'adminNotifications');
   }
 }
 
@@ -931,30 +1042,141 @@ export function subscribeAdminAuditLogs(onData: (logs: AdminAuditLog[]) => void)
   );
 }
 
+export async function deleteAuditLogAdmin(logId: string) {
+  const path = `adminAuditLogs/${logId}`;
+  try {
+    await deleteDoc(doc(db, 'adminAuditLogs', logId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearAuditLogsAdmin(logIds: string[]) {
+  if (logIds.length === 0) return;
+  try {
+    for (let i = 0; i < logIds.length; i += 400) {
+      const batch = writeBatch(db);
+      logIds.slice(i, i + 400).forEach((id) => {
+        batch.delete(doc(db, 'adminAuditLogs', id));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'adminAuditLogs');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Firebase Storage Upload
 // ---------------------------------------------------------------------------
+function formatStorageUploadError(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code || '';
+  const msg = err instanceof Error ? err.message : String(err);
+  if (code === 'storage/unauthorized') {
+    return 'Permission denied (storage/unauthorized). Deploy storage.rules or verify your admin email.';
+  }
+  if (code === 'storage/bucket-not-found' || code === 'storage/project-not-found') {
+    return 'Firebase Storage bucket not found. Enable Firebase Storage in Firebase Console.';
+  }
+  if (code === 'storage/retry-limit-exceeded') {
+    return 'Upload timed out contacting Firebase Storage. Verify Storage is enabled and CORS allows this domain.';
+  }
+  if (code === 'storage/canceled') {
+    return 'Upload timed out or was cancelled. Check Firebase Storage bucket activation & CORS settings.';
+  }
+  if (code === 'storage/quota-exceeded') {
+    return 'Firebase Storage quota exceeded for this project.';
+  }
+  return msg || 'Firebase Storage upload failed.';
+}
+
 export async function uploadProductMedia(
   file: File,
   folder: 'products' | 'banners' | 'logos',
   onProgress?: (pct: number) => void
 ): Promise<string> {
+  if (!auth.currentUser) {
+    throw new Error('You must be signed in to upload images.');
+  }
+  if (!file.type || !file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (PNG, JPG, WebP, or GIF).');
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Image size must be under 10 MB.');
+  }
+  if (!storage.app.options.storageBucket) {
+    throw new Error('Firebase Storage bucket is not configured.');
+  }
+
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const storageRef = ref(storage, `${folder}/${Date.now()}_${safeName}`);
-  const task = uploadBytesResumable(storageRef, file);
+  const task = uploadBytesResumable(storageRef, file, {
+    contentType: file.type || 'image/jpeg',
+    cacheControl: 'public,max-age=31536000',
+  });
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let lastBytes = -1;
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanupTimer = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+
+    const resetStallTimer = () => {
+      cleanupTimer();
+      stallTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          task.cancel();
+        } catch {
+          // ignore cancel errors
+        }
+        reject(
+          new Error(
+            'Upload timed out (no response from Firebase Storage). Please ensure Firebase Storage is enabled in Firebase Console and CORS allows this site.'
+          )
+        );
+      }, 15000);
+    };
+
+    resetStallTimer();
+    onProgress?.(5);
+
     task.on(
       'state_changed',
       (snap) => {
+        if (snap.bytesTransferred > lastBytes) {
+          lastBytes = snap.bytesTransferred;
+          resetStallTimer();
+        }
         if (onProgress && snap.totalBytes > 0) {
-          onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+          onProgress(Math.max(5, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
         }
       },
-      (err) => reject(err),
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanupTimer();
+        reject(new Error(formatStorageUploadError(err)));
+      },
       async () => {
-        const url = await getDownloadURL(task.snapshot.ref);
-        resolve(url);
+        if (settled) return;
+        cleanupTimer();
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          settled = true;
+          onProgress?.(100);
+          resolve(url);
+        } catch (err) {
+          settled = true;
+          reject(new Error(formatStorageUploadError(err)));
+        }
       }
     );
   });

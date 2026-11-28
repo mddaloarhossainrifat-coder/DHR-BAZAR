@@ -23,6 +23,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Trash2,
   Truck,
   Users,
   X,
@@ -30,6 +31,12 @@ import {
 import { useStore } from '../context/StoreContext';
 import { STATUS_LABELS, useT } from '../i18n/translations';
 import {
+  clearNotificationsAdmin,
+  deleteCustomerAdmin,
+  deleteCustomersBulkAdmin,
+  deleteNotificationAdmin,
+  deleteOrderAdmin,
+  deleteOrdersBulkAdmin,
   markNotificationReadAdmin,
   recordAdminAuditLog,
   subscribeAdminNotifications,
@@ -103,6 +110,12 @@ export const AdminDashboardPage: React.FC = () => {
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
   const [memoOrder, setMemoOrder] = useState<Order | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    | null
+    | { kind: 'orders'; items: Order[]; title: string }
+    | { kind: 'customers'; items: CustomerProfile[]; title: string }
+  >(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   useEffect(() => {
     if (authReady && !adminAccount) {
@@ -214,6 +227,13 @@ export const AdminDashboardPage: React.FC = () => {
       ? orders
       : orders.filter((o) => o.status === orderStatusFilter);
 
+  const canDeleteOrders =
+    adminAccount.role === 'super_admin' || adminAccount.permissions.includes('orders');
+  const isOwnerSuperAdmin = adminAccount.role === 'super_admin';
+
+  const cancelledOrders = orders.filter((o) => o.status === 'Cancelled');
+  const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
+
   const handleStatusChange = async (order: Order, nextStatus: OrderStatus) => {
     await updateOrderStatusAdmin(order, nextStatus);
     await recordAdminAuditLog(
@@ -224,6 +244,55 @@ export const AdminDashboardPage: React.FC = () => {
       order.id
     );
     showToast(`Order ${order.id} updated to ${nextStatus}`, 'success');
+  };
+
+  const executeConfirmedDelete = async () => {
+    if (!deleteConfirm) return;
+    setDeletingBusy(true);
+    try {
+      if (deleteConfirm.kind === 'orders') {
+        if (deleteConfirm.items.length === 1) {
+          await deleteOrderAdmin(deleteConfirm.items[0]);
+        } else {
+          await deleteOrdersBulkAdmin(deleteConfirm.items);
+        }
+        await recordAdminAuditLog(
+          adminAccount,
+          'orders_deleted',
+          'orders',
+          `Deleted ${deleteConfirm.items.length} order(s): ${deleteConfirm.title}`,
+          deleteConfirm.items[0]?.id
+        );
+        showToast(
+          lang === 'bn'
+            ? `${deleteConfirm.items.length}টি অর্ডার স্থায়ীভাবে ডিলিট করা হয়েছে`
+            : `Deleted ${deleteConfirm.items.length} order(s)`,
+          'info'
+        );
+      } else if (deleteConfirm.kind === 'customers') {
+        if (deleteConfirm.items.length === 1) {
+          await deleteCustomerAdmin(deleteConfirm.items[0].uid);
+        } else {
+          await deleteCustomersBulkAdmin(deleteConfirm.items.map((c) => c.uid));
+        }
+        await recordAdminAuditLog(
+          adminAccount,
+          'customers_deleted',
+          'customers',
+          `Removed ${deleteConfirm.items.length} customer record(s)`,
+          deleteConfirm.items[0]?.uid
+        );
+        showToast(
+          lang === 'bn'
+            ? `${deleteConfirm.items.length}টি কাস্টমার রেকর্ড ডিলিট করা হয়েছে`
+            : `Removed ${deleteConfirm.items.length} customer record(s)`,
+          'info'
+        );
+      }
+      setDeleteConfirm(null);
+    } finally {
+      setDeletingBusy(false);
+    }
   };
 
   return (
@@ -384,8 +453,45 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl shadow-xl p-3 space-y-2 z-50">
-                  <div className="text-xs font-bold px-1">Admin Alerts</div>
+                <div className="absolute right-0 mt-2 w-84 max-w-[92vw] bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl shadow-xl p-3 space-y-2 z-50">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-bold">
+                      {lang === 'bn' ? 'অ্যাডমিন অ্যালার্ট' : 'Admin Alerts'}
+                    </span>
+                    {notifications.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        {notifications.some((n) => n.read) && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const readIds = notifications.filter((n) => n.read).map((n) => n.id);
+                              await clearNotificationsAdmin(readIds);
+                              showToast(
+                                lang === 'bn' ? 'পঠিত নোটিফিকেশন মুছে ফেলা হয়েছে' : 'Cleared read alerts',
+                                'info'
+                              );
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-[var(--dhr-surface)] text-[10px] font-semibold hover:opacity-80 cursor-pointer"
+                          >
+                            {lang === 'bn' ? 'পঠিত মুছুন' : 'Clear Read'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await clearNotificationsAdmin(notifications.map((n) => n.id));
+                            showToast(
+                              lang === 'bn' ? 'সব নোটিফিকেশন ডিলিট হয়েছে' : 'Cleared all alerts',
+                              'info'
+                            );
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-red-50 text-red-700 text-[10px] font-semibold hover:bg-red-100 cursor-pointer"
+                        >
+                          {lang === 'bn' ? 'সব মুছুন' : 'Clear All'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <div className="max-h-72 overflow-y-auto space-y-1.5">
                     {lowStockProducts.map((p) => (
                       <div
@@ -400,24 +506,46 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
                     ))}
                     {notifications.length === 0 && lowStockProducts.length === 0 ? (
-                      <p className="text-xs text-[var(--dhr-muted)] p-2">No active alerts.</p>
+                      <p className="text-xs text-[var(--dhr-muted)] p-2">
+                        {lang === 'bn' ? 'কোনো অ্যালার্ট জমে নেই।' : 'No active alerts.'}
+                      </p>
                     ) : (
                       notifications.map((n) => (
-                        <button
+                        <div
                           key={n.id}
-                          type="button"
-                          onClick={() => markNotificationReadAdmin(n.id)}
-                          className={`w-full text-left p-2.5 rounded-xl border text-xs cursor-pointer ${
+                          className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 ${
                             n.read
-                              ? 'bg-[var(--dhr-canvas)] border-[var(--dhr-border)] opacity-65'
+                              ? 'bg-[var(--dhr-canvas)] border-[var(--dhr-border)] opacity-70'
                               : 'bg-[var(--dhr-surface)] border-[var(--dhr-accent)]/30'
                           }`}
                         >
-                          <div className="font-semibold">{lang === 'bn' ? n.titleBn : n.titleEn}</div>
-                          <div className="text-[var(--dhr-muted)] mt-0.5">
-                            {lang === 'bn' ? n.messageBn : n.messageEn}
-                          </div>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => markNotificationReadAdmin(n.id)}
+                            className="flex-1 text-left cursor-pointer min-w-0"
+                          >
+                            <div className="font-semibold truncate">
+                              {lang === 'bn' ? n.titleBn : n.titleEn}
+                            </div>
+                            <div className="text-[var(--dhr-muted)] mt-0.5">
+                              {lang === 'bn' ? n.messageBn : n.messageEn}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Delete notification"
+                            onClick={async () => {
+                              await deleteNotificationAdmin(n.id);
+                              showToast(
+                                lang === 'bn' ? 'নোটিফিকেশন ডিলিট হয়েছে' : 'Alert deleted',
+                                'info'
+                              );
+                            }}
+                            className="p-1 rounded-lg text-red-600 hover:bg-red-50 shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       ))
                     )}
                   </div>
@@ -572,18 +700,89 @@ export const AdminDashboardPage: React.FC = () => {
                 <h2 className="font-display text-xl font-bold">
                   {effectiveModule === 'memos' ? 'Order Memos (58mm Thermal)' : 'Order Management'}
                 </h2>
-                <select
-                  value={orderStatusFilter}
-                  onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderStatus)}
-                  className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs font-semibold"
-                >
-                  <option value="all">All Statuses</option>
-                  {ORDER_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canDeleteOrders && cancelledOrders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteConfirm({
+                          kind: 'orders',
+                          items: cancelledOrders,
+                          title:
+                            lang === 'bn'
+                              ? `বাতিল হওয়া ${cancelledOrders.length}টি অর্ডার`
+                              : `${cancelledOrders.length} Cancelled Order(s)`,
+                        })
+                      }
+                      className="h-9 px-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'bn'
+                          ? `বাতিল মুছুন (${cancelledOrders.length})`
+                          : `Clear Cancelled (${cancelledOrders.length})`}
+                      </span>
+                    </button>
+                  )}
+                  {canDeleteOrders && deliveredOrders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteConfirm({
+                          kind: 'orders',
+                          items: deliveredOrders,
+                          title:
+                            lang === 'bn'
+                              ? `ডেলিভারি হওয়া ${deliveredOrders.length}টি অর্ডার`
+                              : `${deliveredOrders.length} Delivered Order(s)`,
+                        })
+                      }
+                      className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-surface)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'bn'
+                          ? `ডেলিভার্ড মুছুন (${deliveredOrders.length})`
+                          : `Clear Delivered (${deliveredOrders.length})`}
+                      </span>
+                    </button>
+                  )}
+                  {canDeleteOrders && filteredOrders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteConfirm({
+                          kind: 'orders',
+                          items: filteredOrders,
+                          title:
+                            lang === 'bn'
+                              ? `তালিকার সব ${filteredOrders.length}টি অর্ডার`
+                              : `All ${filteredOrders.length} Filtered Order(s)`,
+                        })
+                      }
+                      className="h-9 px-3 rounded-xl bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'bn'
+                          ? `সব মুছুন (${filteredOrders.length})`
+                          : `Clear List (${filteredOrders.length})`}
+                      </span>
+                    </button>
+                  )}
+                  <select
+                    value={orderStatusFilter}
+                    onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderStatus)}
+                    className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs font-semibold"
+                  >
+                    <option value="all">All Statuses</option>
+                    {ORDER_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {filteredOrders.length === 0 ? (
@@ -650,6 +849,25 @@ export const AdminDashboardPage: React.FC = () => {
                           <Printer className="w-3.5 h-3.5" />
                           <span>58mm Memo</span>
                         </button>
+                        {canDeleteOrders && (
+                          <button
+                            type="button"
+                            aria-label={`Delete order ${ord.id}`}
+                            onClick={() =>
+                              setDeleteConfirm({
+                                kind: 'orders',
+                                items: [ord],
+                                title: `${ord.id} (${ord.customerName})`,
+                              })
+                            }
+                            className="h-9 px-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">
+                              {lang === 'bn' ? 'ডিলিট' : 'Delete'}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -660,7 +878,32 @@ export const AdminDashboardPage: React.FC = () => {
 
           {effectiveModule === 'customers' && (
             <div className="space-y-4">
-              <h2 className="font-display text-xl font-bold">Registered Customers</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-bold">Registered Customers</h2>
+                {isOwnerSuperAdmin && customers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeleteConfirm({
+                        kind: 'customers',
+                        items: customers,
+                        title:
+                          lang === 'bn'
+                            ? `সব ${customers.length}টি কাস্টমার প্রোফাইল`
+                            : `All ${customers.length} Customer Profile(s)`,
+                      })
+                    }
+                    className="h-9 px-3 rounded-xl bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-red-700 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {lang === 'bn'
+                        ? `সব কাস্টমার মুছুন (${customers.length})`
+                        : `Clear All (${customers.length})`}
+                    </span>
+                  </button>
+                )}
+              </div>
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[var(--dhr-surface)] text-[var(--dhr-muted)]">
@@ -669,17 +912,47 @@ export const AdminDashboardPage: React.FC = () => {
                       <th className="p-3">Email</th>
                       <th className="p-3">Wishlist Items</th>
                       <th className="p-3">Saved Addresses</th>
+                      {isOwnerSuperAdmin && <th className="p-3 text-right">{t.common.actions}</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--dhr-border)]">
-                    {customers.map((c) => (
-                      <tr key={c.uid}>
-                        <td className="p-3 font-semibold">{c.name}</td>
-                        <td className="p-3">{c.email || '—'}</td>
-                        <td className="p-3 tabular-nums">{(c.wishlistIds || []).length}</td>
-                        <td className="p-3 tabular-nums">{(c.savedAddresses || []).length}</td>
+                    {customers.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={isOwnerSuperAdmin ? 5 : 4}
+                          className="p-6 text-center text-[var(--dhr-muted)]"
+                        >
+                          {lang === 'bn' ? 'কোনো কাস্টমার জমে নেই।' : 'No customer records found.'}
+                        </td>
                       </tr>
-                    ))}
+                    ) : (
+                      customers.map((c) => (
+                        <tr key={c.uid}>
+                          <td className="p-3 font-semibold">{c.name}</td>
+                          <td className="p-3">{c.email || '—'}</td>
+                          <td className="p-3 tabular-nums">{(c.wishlistIds || []).length}</td>
+                          <td className="p-3 tabular-nums">{(c.savedAddresses || []).length}</td>
+                          {isOwnerSuperAdmin && (
+                            <td className="p-3 text-right">
+                              <button
+                                type="button"
+                                aria-label={`Delete customer ${c.name}`}
+                                onClick={() =>
+                                  setDeleteConfirm({
+                                    kind: 'customers',
+                                    items: [c],
+                                    title: c.name || c.email || c.uid,
+                                  })
+                                }
+                                className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -710,6 +983,51 @@ export const AdminDashboardPage: React.FC = () => {
 
       {memoOrder && (
         <ThermalMemoModal order={memoOrder} onClose={() => setMemoOrder(null)} />
+      )}
+
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <div className="bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] rounded-2xl max-w-sm w-full p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                <BoxDelAnim className="w-10 h-10" triggerKey={1} forcePlay label="Confirm delete" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-bold text-base">
+                  {lang === 'bn' ? 'স্থায়ীভাবে ডিলিট করবেন?' : 'Delete Permanently?'}
+                </h3>
+                <p className="text-xs text-[var(--dhr-muted)]">
+                  {deleteConfirm.title} —{' '}
+                  {lang === 'bn'
+                    ? 'ডিলিট করলে ডাটাবেজ থেকে সম্পূর্ণ মুছে যাবে এবং আর জমে থাকবে না।'
+                    : 'This will permanently remove the selected record(s) from Firestore.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => setDeleteConfirm(null)}
+                className="px-4 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold cursor-pointer"
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={executeConfirmedDelete}
+                className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {deletingBusy
+                  ? lang === 'bn'
+                    ? 'মুছে ফেলা হচ্ছে...'
+                    : 'Deleting...'
+                  : t.common.delete}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
