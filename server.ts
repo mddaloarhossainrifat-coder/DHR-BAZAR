@@ -5,8 +5,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getCloudinaryEnvStatus, handleCloudinarySign } from './server/cloudinarySign';
 import { handleAiGenerate } from './server/geminiAssistant';
+import { handleCustomerLogin, handleCustomerRegister } from './server/customerAuth';
 import { ApiHttpError } from './server/firebaseAuthVerify';
 import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed';
+
+function extractClientIp(req: express.Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,6 +41,40 @@ async function startServer() {
         geminiConfigured: hasGemini,
       },
     });
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const result = await handleCustomerRegister(req.body || {}, extractClientIp(req));
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      console.error('Customer register error:', error);
+      res.status(500).json({
+        error: 'অ্যাকাউন্ট তৈরি করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।',
+        code: 'INTERNAL_ERROR',
+      });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const result = await handleCustomerLogin(req.body || {}, extractClientIp(req));
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      console.error('Customer login error:', error);
+      res.status(500).json({
+        error: 'সাইন ইন করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।',
+        code: 'INTERNAL_ERROR',
+      });
+    }
   });
 
   app.post('/api/cloudinary/sign', async (req, res) => {

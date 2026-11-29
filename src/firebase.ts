@@ -134,6 +134,15 @@ export function phoneToStaffAuthEmail(phone: string): string {
   return `${cleaned}@staff.dhrbazar.app`;
 }
 
+export function customerPhoneToAuthEmail(phone: string): string {
+  const cleaned = phone.replace(/[^0-9]/g, '');
+  return `${cleaned}@customer.dhrbazar.app`;
+}
+
+export async function signInCustomerWithEmailPassword(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email, password);
+}
+
 export async function signInStaffWithMobilePassword(phone: string, password: string) {
   const syntheticEmail = phoneToStaffAuthEmail(phone);
   return signInWithEmailAndPassword(auth, syntheticEmail, password);

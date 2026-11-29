@@ -207,7 +207,8 @@ export async function ensureCustomerProfile(
   uid: string,
   name: string,
   email?: string,
-  guestWishlist: string[] = []
+  guestWishlist: string[] = [],
+  photoURL?: string
 ): Promise<CustomerProfile> {
   const path = `customers/${uid}`;
   if (!auth.currentUser || auth.currentUser.uid !== uid) {
@@ -218,7 +219,11 @@ export async function ensureCustomerProfile(
     new Set(guestWishlist.filter((id) => typeof id === 'string' && id.trim().length > 0))
   ).slice(0, 100);
   const safeName = (name || 'DHR Customer').trim().slice(0, 120) || 'DHR Customer';
-  const safeEmail = (email || '').trim().slice(0, 160);
+  const rawEmail = (email || '').trim().slice(0, 160);
+  const isSyntheticMobileEmail = rawEmail.toLowerCase().endsWith('@customer.dhrbazar.app');
+  const safeEmail = isSyntheticMobileEmail ? '' : rawEmail;
+  const derivedPhone = isSyntheticMobileEmail ? rawEmail.split('@')[0].replace(/[^0-9]/g, '').slice(0, 20) : '';
+  const safePhoto = (photoURL || '').trim().slice(0, 900);
 
   let snap;
   try {
@@ -236,24 +241,35 @@ export async function ensureCustomerProfile(
     const mergedWishlist = Array.from(
       new Set([...(existing.wishlistIds || []), ...safeWishlist])
     ).slice(0, 100);
+    const updates: Record<string, unknown> = {};
     if (mergedWishlist.length !== (existing.wishlistIds || []).length) {
+      updates.wishlistIds = mergedWishlist;
+    }
+    if (safePhoto && existing.photoURL !== safePhoto) {
+      updates.photoURL = safePhoto;
+    }
+    if (Object.keys(updates).length > 0) {
+      updates.updatedAt = serverTimestamp();
       try {
-        await updateDoc(doc(db, 'customers', uid), {
-          wishlistIds: mergedWishlist,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(doc(db, 'customers', uid), updates);
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
     }
-    return { ...existing, wishlistIds: mergedWishlist };
+    return {
+      ...existing,
+      photoURL: safePhoto || existing.photoURL,
+      wishlistIds: mergedWishlist,
+    };
   }
 
   const profile: CustomerProfile = {
     uid,
     name: safeName,
-    email: safeEmail,
-    phone: '',
+    ...(safeEmail ? { email: safeEmail } : {}),
+    phone: derivedPhone,
+    ...(safePhoto ? { photoURL: safePhoto } : {}),
+    authType: isSyntheticMobileEmail ? 'mobile_password' : 'google',
     savedAddresses: [],
     wishlistIds: safeWishlist,
     createdAt: serverTimestamp(),
@@ -464,6 +480,7 @@ export const ALL_SUPER_ADMIN_PERMISSIONS: AdminModuleKey[] = [
   'animations',
   'memos',
   'website',
+  'authSettings',
   'admins',
 ];
 

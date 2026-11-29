@@ -3,14 +3,17 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Headset,
   LayoutGrid,
   Mail,
   Megaphone,
   MessageCircle,
   ShieldCheck,
+  ShoppingCart,
   Sparkles,
   Star,
   Truck,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -360,106 +363,251 @@ export const HomePage: React.FC = () => {
       }
 
       case 'hero': {
-        const mobileH = Math.min(540, Math.max(160, Number(cfg.heroMobileHeightPx) || 215));
-        const desktopH = Math.min(680, Math.max(240, Number(cfg.heroDesktopHeightPx) || 400));
-        const alignCenter = cfg.heroAlignment === 'center';
-        const overlayOpacity =
-          typeof cfg.heroOverlayOpacity === 'number'
-            ? Math.min(0.95, Math.max(0.1, cfg.heroOverlayOpacity))
-            : 0.72;
+        const HERO_WINTER_IMG = '/src/assets/images/hero_winter_icy_hoodies_1795938218451.jpg';
+        const trustStripItems = [
+          {
+            icon: ShieldCheck,
+            title: '100% Trusted Store',
+            subtitle: 'Shop with Confidence',
+          },
+          {
+            icon: Truck,
+            title: 'Fast Delivery',
+            subtitle: 'Across Bangladesh',
+          },
+          {
+            icon: Wallet,
+            title: 'Cash on Delivery',
+            subtitle: 'Pay at Your Doorstep',
+          },
+          {
+            icon: Headset,
+            title: '24/7 Support',
+            subtitle: 'Always Here for You',
+          },
+        ];
 
         return (
-          <section aria-label="Promotional Banners" className="space-y-2.5">
-            <style>{`
-              .dhr-hero-slide-${sec.id} { height: ${mobileH}px; }
-              @media (min-width: 768px) {
-                .dhr-hero-slide-${sec.id} { height: ${desktopH}px; }
-              }
-            `}</style>
+          <section aria-label="DHR Bazar Hero Showcase" className="space-y-2.5">
             <div
               onMouseEnter={() => setIsBannerPaused(true)}
               onMouseLeave={() => setIsBannerPaused(false)}
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
-              className={`relative ${cardRadiusClass} overflow-hidden bg-[var(--dhr-surface)] border border-[var(--dhr-border)] shadow-xs group`}
+              className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#EEF5FC] via-[#DCEAF8] to-[#CBE0F5] border border-[#D4E5F7] shadow-[0_14px_38px_rgba(22,119,255,0.09)] group"
             >
               {bannerCount > 0 ? (
                 <div
                   className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
                   style={{ transform: `translateX(-${safeSlideIdx * 100}%)` }}
                 >
-                  {activeBanners.map((banner) => (
-                    <div
-                      key={banner.id}
-                      onClick={() => openHref(banner.ctaLink || '/shop')}
-                      className={`w-full shrink-0 relative dhr-hero-slide-${sec.id} flex flex-col justify-between cursor-pointer`}
-                    >
-                      <FadeImage
-                        src={banner.image}
-                        alt={lang === 'bn' ? banner.titleBn : banner.titleEn}
-                        referrerPolicy="no-referrer"
-                        className="absolute inset-0 w-full h-full object-cover object-center"
-                      />
-                      <div
-                        className="absolute inset-0"
-                        style={{
-                          background: alignCenter
-                            ? `linear-gradient(to top, rgba(23,17,13,${overlayOpacity}), rgba(23,17,13,${
-                                overlayOpacity * 0.65
-                              }), rgba(23,17,13,${overlayOpacity * 0.35}))`
-                            : `linear-gradient(to right, rgba(23,17,13,${overlayOpacity + 0.12}), rgba(23,17,13,${
-                                overlayOpacity * 0.65
-                              }), rgba(23,17,13,0.12))`,
-                        }}
-                      />
+                  {activeBanners.map((banner, idx) => {
+                    const isPrimaryWinterHero =
+                      idx === 0 &&
+                      (!banner.image ||
+                        banner.image.includes('hero_winter_icy_hoodies') ||
+                        banner.image.includes('hero_winter_editorial'));
+                    const slideImg = isPrimaryWinterHero ? HERO_WINTER_IMG : banner.image;
 
+                    const rawTitle =
+                      lang === 'bn'
+                        ? banner.titleBn || 'শীতের প্রস্তুতি\nশুরু হোক স্টাইলে'
+                        : banner.titleEn || 'Winter Prep\nStarts With Style';
+                    const titleParts = rawTitle.includes('\n')
+                      ? rawTitle.split('\n')
+                      : isPrimaryWinterHero
+                      ? lang === 'bn'
+                        ? ['শীতের প্রস্তুতি', 'শুরু হোক স্টাইলে']
+                        : ['Winter Prep', 'Starts With Style']
+                      : [rawTitle, ''];
+
+                    const subtitleText = isPrimaryWinterHero
+                      ? lang === 'bn'
+                        ? 'প্রিমিয়াম কোয়ালিটির শীতের পোশাক এখন আপনার হাতের নাগালে!'
+                        : 'Premium quality winter apparel now within your reach!'
+                      : lang === 'bn'
+                      ? banner.subtitleBn
+                      : banner.subtitleEn;
+
+                    const ctaLabel = isPrimaryWinterHero
+                      ? lang === 'bn'
+                        ? 'এখনই কিনুন'
+                        : 'Shop Now'
+                      : lang === 'bn'
+                      ? banner.ctaTextBn
+                      : banner.ctaTextEn;
+
+                    return (
                       <div
-                        className={`relative z-10 px-4 py-3 sm:p-7 md:p-10 max-w-2xl my-auto space-y-2 sm:space-y-3 text-white ${
-                          alignCenter ? 'mx-auto text-center items-center flex flex-col' : ''
-                        }`}
+                        key={banner.id}
+                        onClick={() => openHref(banner.ctaLink || '/shop')}
+                        className="w-full shrink-0 relative min-h-[340px] sm:min-h-[420px] lg:min-h-[470px] flex flex-col justify-between cursor-pointer"
                       >
-                        <h1 className="font-display text-lg sm:text-3xl lg:text-4xl font-bold leading-snug line-clamp-2 text-balance drop-shadow-xs">
-                          {lang === 'bn' ? banner.titleBn : banner.titleEn}
-                        </h1>
-                        <p className="hidden sm:block text-xs sm:text-sm text-white/88 leading-relaxed line-clamp-2 max-w-lg">
-                          {lang === 'bn' ? banner.subtitleBn : banner.subtitleEn}
-                        </p>
-                        <div className="pt-0.5 sm:pt-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openHref(banner.ctaLink || '/shop');
-                            }}
-                            className="px-4 py-1.5 sm:px-5 sm:py-2.5 rounded-full bg-[#FFFDF8] text-[#1F1A16] text-[11px] sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 active:scale-95 transition-all shadow-sm cursor-pointer"
-                          >
-                            <span>{lang === 'bn' ? banner.ctaTextBn : banner.ctaTextEn}</span>
-                            <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                          </button>
+                        {/* Background Editorial Artwork */}
+                        {isPrimaryWinterHero ? (
+                          <>
+                            <FadeImage
+                              src={slideImg}
+                              alt={titleParts.join(' ')}
+                              referrerPolicy="no-referrer"
+                              className="absolute inset-0 w-full h-full object-cover object-[76%_18%] sm:object-right-top"
+                            />
+                            {/* Soft White Circular Halo Accent Behind Models */}
+                            <div
+                              aria-hidden="true"
+                              className="hidden md:block absolute right-[12%] top-1/2 -translate-y-1/2 w-[340px] h-[340px] rounded-full bg-white/35 blur-2xl pointer-events-none"
+                            />
+                            {/* Left Icy Gradient Overlay for High-Contrast Typography */}
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-r from-[#EEF5FC]/96 via-[#E5F0FA]/86 sm:via-[#E2EEF9]/72 to-transparent pointer-events-none"
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <FadeImage
+                              src={slideImg}
+                              alt={rawTitle}
+                              referrerPolicy="no-referrer"
+                              className="absolute inset-0 w-full h-full object-cover object-center"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-r from-[#0F1E33]/82 via-[#0F1E33]/52 to-transparent pointer-events-none"
+                            />
+                          </>
+                        )}
+
+                        {/* Hero Main Content Row */}
+                        <div className="relative z-10 px-5 sm:px-9 lg:px-12 pt-7 sm:pt-11 pb-4 flex items-end justify-between gap-4 my-auto">
+                          <div className="max-w-xl space-y-2.5 sm:space-y-3.5">
+                            <div
+                              className={`text-[10px] sm:text-xs font-bold uppercase tracking-[0.38em] ${
+                                isPrimaryWinterHero ? 'text-[#1E3A5F]' : 'text-white/85'
+                              }`}
+                            >
+                              D H R &nbsp; B A Z A R
+                            </div>
+
+                            {isPrimaryWinterHero ? (
+                              <h1 className="font-display text-[28px] sm:text-4xl lg:text-[46px] font-extrabold leading-[1.14] tracking-tight text-balance">
+                                <span className="block text-[#0F1E33]">{titleParts[0]}</span>
+                                {titleParts[1] && (
+                                  <span className="relative inline-block text-[#1677FF] mt-0.5 pb-2">
+                                    <span>{titleParts[1]}</span>
+                                    <svg
+                                      viewBox="0 0 280 16"
+                                      fill="none"
+                                      aria-hidden="true"
+                                      className="absolute left-0 -bottom-0.5 w-full h-3 sm:h-3.5 text-[#1677FF]"
+                                      preserveAspectRatio="none"
+                                    >
+                                      <path
+                                        d="M3 12C68 3 196 2 277 10"
+                                        stroke="currentColor"
+                                        strokeWidth="3.5"
+                                        strokeLinecap="round"
+                                      />
+                                    </svg>
+                                  </span>
+                                )}
+                              </h1>
+                            ) : (
+                              <h1 className="font-display text-2xl sm:text-4xl font-bold leading-snug text-white text-balance drop-shadow-xs">
+                                {rawTitle}
+                              </h1>
+                            )}
+
+                            {subtitleText && (
+                              <p
+                                className={`text-xs sm:text-sm lg:text-[15px] leading-relaxed max-w-md ${
+                                  isPrimaryWinterHero ? 'text-[#334155]' : 'text-white/90'
+                                }`}
+                              >
+                                {subtitleText}
+                              </p>
+                            )}
+
+                            <div className="pt-1 sm:pt-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openHref(banner.ctaLink || '/shop');
+                                }}
+                                className={`h-10 sm:h-11 px-5 sm:px-6 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
+                                  isPrimaryWinterHero
+                                    ? 'bg-[#0E223D] hover:bg-[#16345C] text-white shadow-[0_8px_20px_rgba(14,34,61,0.22)]'
+                                    : 'bg-white hover:bg-slate-50 text-[#0E223D] shadow-md'
+                                }`}
+                              >
+                                <ShoppingCart className="w-4 h-4" />
+                                <span>{ctaLabel}</span>
+                                <ArrowRight className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Subtle Editorial Cursive Accent on Right */}
+                          {isPrimaryWinterHero && (
+                            <div className="hidden md:flex flex-col items-end text-right pr-2 pb-2 select-none pointer-events-none">
+                              <span
+                                style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                                className="italic font-semibold text-lg lg:text-xl text-[#0F1E33]/90 leading-tight"
+                              >
+                                Stay Warm
+                                <br />
+                                Stay Stylish
+                              </span>
+                              <svg
+                                viewBox="0 0 120 12"
+                                fill="none"
+                                aria-hidden="true"
+                                className="w-24 h-2.5 mt-1 text-[#1677FF]"
+                              >
+                                <path
+                                  d="M3 9C36 3 84 2 117 6"
+                                  stroke="currentColor"
+                                  strokeWidth="2.8"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Integrated Frosted Glass 4-Column Trust & Service Information Strip */}
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="relative z-10 mx-3 sm:mx-6 lg:mx-9 mb-3 sm:mb-5 rounded-2xl bg-white/85 backdrop-blur-md border border-white/95 shadow-[0_8px_26px_rgba(14,34,61,0.08)] px-3 sm:px-5 py-2.5 sm:py-3.5"
+                        >
+                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-0 lg:divide-x lg:divide-slate-200/90">
+                            {trustStripItems.map((item, tIdx) => {
+                              const Icon = item.icon;
+                              return (
+                                <div
+                                  key={tIdx}
+                                  className="flex items-center gap-2.5 sm:gap-3 lg:px-4 first:lg:pl-1 last:lg:pr-1"
+                                >
+                                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#EEF5FC] text-[#0E223D] flex items-center justify-center shrink-0">
+                                    <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] sm:text-xs font-bold text-[#0F1E33] leading-tight truncate">
+                                      {item.title}
+                                    </div>
+                                    <div className="text-[10px] sm:text-[11px] text-[#5A6B82] leading-tight truncate mt-0.5">
+                                      {item.subtitle}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
-
-                      <div className="relative z-10 bg-black/48 backdrop-blur-xs px-4 sm:px-8 py-1.5 flex items-center justify-between gap-2 text-[10px] sm:text-xs text-white/92 font-medium">
-                        <span className="truncate">
-                          {lang === 'bn' ? 'ক্যাশ অন ডেলিভারি' : 'Cash on Delivery'}
-                        </span>
-                        <span aria-hidden="true" className="text-white/40">
-                          ·
-                        </span>
-                        <span className="truncate">
-                          {lang === 'bn' ? '৬৪ জেলায় দ্রুত ডেলিভারি' : '64-District Shipping'}
-                        </span>
-                        <span aria-hidden="true" className="text-white/40">
-                          ·
-                        </span>
-                        <span className="truncate">
-                          {lang === 'bn'
-                            ? `ঢাকা ৳${settings.delivery.insideDhakaCharge}`
-                            : `Dhaka ৳${settings.delivery.insideDhakaCharge}`}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <HeroSkeleton />
@@ -471,7 +619,7 @@ export const HomePage: React.FC = () => {
                     type="button"
                     aria-label="Previous banner"
                     onClick={() => setSlideIdx((i) => (i - 1 + bannerCount) % bannerCount)}
-                    className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-black/65 transition-opacity cursor-pointer"
+                    className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 text-[#0F1E33] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white transition-opacity cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -479,7 +627,7 @@ export const HomePage: React.FC = () => {
                     type="button"
                     aria-label="Next banner"
                     onClick={() => setSlideIdx((i) => (i + 1) % bannerCount)}
-                    className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-black/65 transition-opacity cursor-pointer"
+                    className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 text-[#0F1E33] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white transition-opacity cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -499,8 +647,8 @@ export const HomePage: React.FC = () => {
                       onClick={() => setSlideIdx(idx)}
                       className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                         active
-                          ? 'w-6 bg-[var(--dhr-accent)]'
-                          : 'w-1.5 bg-[var(--dhr-ink)]/20 hover:bg-[var(--dhr-ink)]/40'
+                          ? 'w-6 bg-[#1677FF]'
+                          : 'w-1.5 bg-[#0F1E33]/20 hover:bg-[#0F1E33]/40'
                       }`}
                     />
                   );
@@ -710,7 +858,7 @@ export const HomePage: React.FC = () => {
       case 'reviews':
         return (
           <RevealSection delayMs={70}>
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <section id="reviews" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               <div className="lg:col-span-5 grid grid-cols-2 gap-3">
                 {[
                   { icon: ShieldCheck, title: t.home.trust.codTitle, desc: t.home.trust.codDesc },

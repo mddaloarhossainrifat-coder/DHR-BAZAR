@@ -228,12 +228,24 @@ export interface SavedAddress {
 export interface CustomerProfile {
   uid: string;
   name: string;
+  username?: string;
   email?: string;
   phone?: string;
+  photoURL?: string;
+  authType?: 'google' | 'mobile_password';
   savedAddresses: SavedAddress[];
   wishlistIds: string[];
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface CustomerAuthSettings {
+  mobileLoginEnabled: boolean;
+  registrationEnabled: boolean;
+  googleLoginEnabled: boolean;
+  facebookDisplayEnabled: boolean;
+  githubDisplayEnabled: boolean;
+  recoveryWhatsappNumber: string;
 }
 
 export interface Review {
@@ -614,6 +626,7 @@ export interface AllSettings {
   flashSale?: FlashSaleSettings;
   popups?: PopupSettings;
   seo?: SeoSettings;
+  customerAuth?: CustomerAuthSettings;
   builderDraft?: BuilderConfig;
   builderPublished?: BuilderConfig;
   builderHistory?: BuilderHistorySettings;
@@ -651,6 +664,7 @@ export type AdminModuleKey =
   | 'animations'
   | 'memos'
   | 'website'
+  | 'authSettings'
   | 'admins';
 
 export interface AdminUser {

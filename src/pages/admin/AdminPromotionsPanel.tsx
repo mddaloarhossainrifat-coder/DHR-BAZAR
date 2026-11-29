@@ -160,6 +160,7 @@ export const AdminPromotionsPanel: React.FC<AdminPromotionsPanelProps> = ({
               }}
               className="w-full h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)]"
             >
+              <option value="snowflake">Snowflake (Winter)</option>
               <option value="sparkles">Sparkles</option>
               <option value="megaphone">Megaphone</option>
               <option value="zap">Flash Zap</option>

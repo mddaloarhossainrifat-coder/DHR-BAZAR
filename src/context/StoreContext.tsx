@@ -79,6 +79,7 @@ interface StoreContextValue {
   customerProfile: CustomerProfile | null;
   adminAccount: AdminUser | null;
   signInCustomerGoogle: () => Promise<User | null>;
+  refreshCustomerProfile: (u?: User | null) => Promise<CustomerProfile | null>;
   logout: () => Promise<void>;
   refreshAdminSession: (u: User | null) => Promise<AdminUser | null>;
 
@@ -295,6 +296,46 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
+  const syncCustomerSession = useCallback(async (u: User | null, resolvedAdmin: AdminUser | null): Promise<CustomerProfile | null> => {
+    if (!u || auth.currentUser?.uid !== u.uid) {
+      setCustomerProfile(null);
+      return null;
+    }
+    const onAdminRoute = window.location.pathname.startsWith('/admin');
+    const ownerEmail = isSuperAdminEmail(u.email);
+    const isStaffEmail = Boolean(u.email?.toLowerCase().endsWith('@staff.dhrbazar.app'));
+    if (u.email && !ownerEmail && !isStaffEmail && (resolvedAdmin || !onAdminRoute)) {
+      try {
+        const guestRaw = localStorage.getItem(WISHLIST_STORAGE_KEY);
+        const guestList = guestRaw ? (JSON.parse(guestRaw) as string[]) : [];
+        const profile = await ensureCustomerProfile(
+          u.uid,
+          u.displayName || 'DHR Customer',
+          u.email || undefined,
+          guestList,
+          u.photoURL || undefined
+        );
+        if (auth.currentUser?.uid !== u.uid) {
+          return null;
+        }
+        setCustomerProfile(profile);
+        setWishlistIds(profile.wishlistIds || []);
+        localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(profile.wishlistIds || []));
+        return profile;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }, []);
+
+  const refreshCustomerProfile = useCallback(
+    async (u: User | null = auth.currentUser): Promise<CustomerProfile | null> => {
+      return syncCustomerSession(u, adminAccount);
+    },
+    [syncCustomerSession, adminAccount]
+  );
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -304,35 +345,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (auth.currentUser?.uid !== u.uid) {
           return;
         }
-        const onAdminRoute = window.location.pathname.startsWith('/admin');
-        const ownerEmail = isSuperAdminEmail(u.email);
-        if (u.email && !ownerEmail && (resolvedAdmin || !onAdminRoute)) {
-          try {
-            const guestRaw = localStorage.getItem(WISHLIST_STORAGE_KEY);
-            const guestList = guestRaw ? (JSON.parse(guestRaw) as string[]) : [];
-            const profile = await ensureCustomerProfile(
-              u.uid,
-              u.displayName || 'DHR Customer',
-              u.email || undefined,
-              guestList
-            );
-            if (auth.currentUser?.uid !== u.uid) {
-              return;
-            }
-            setCustomerProfile(profile);
-            setWishlistIds(profile.wishlistIds || []);
-            localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(profile.wishlistIds || []));
-          } catch {
-            // Staff accounts or interrupted sign-ins gracefully skip
-          }
-        }
+        await syncCustomerSession(u, resolvedAdmin);
       } else {
         setCustomerProfile(null);
         setAdminAccount(null);
       }
     });
     return () => unsub();
-  }, [refreshAdminSession]);
+  }, [refreshAdminSession, syncCustomerSession]);
 
   // Storefront Firestore Subscriptions
   const [fsProducts, setFsProducts] = useState<Product[]>([]);
@@ -436,6 +456,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         : DEFAULT_BUILDER_CONFIG,
       builderHistory: fsSettings.builderHistory || DEFAULT_SETTINGS.builderHistory,
+      customerAuth: fsSettings.customerAuth
+        ? { ...DEFAULT_SETTINGS.customerAuth!, ...fsSettings.customerAuth }
+        : DEFAULT_SETTINGS.customerAuth,
     }),
     [fsSettings]
   );
@@ -609,6 +632,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     customerProfile,
     adminAccount,
     signInCustomerGoogle,
+    refreshCustomerProfile,
     logout,
     refreshAdminSession,
     activeBuilderConfig,

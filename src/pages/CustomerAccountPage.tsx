@@ -1,13 +1,77 @@
 import React, { useEffect, useState } from 'react';
-import { Gift, Heart, LogOut, MapPin, Package } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  AtSign,
+  Eye,
+  EyeOff,
+  Gift,
+  Heart,
+  Lock,
+  LogOut,
+  MapPin,
+  MessageCircle,
+  Package,
+  Phone,
+  ShieldCheck,
+  User as UserIcon,
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { DEFAULT_CUSTOMER_AUTH } from '../data/initialData';
 import { STATUS_LABELS, useT } from '../i18n/translations';
 import { fetchCustomerOrders, saveCustomerAddress } from '../services/firestoreService';
+import {
+  buildWhatsappRecoveryUrl,
+  isValidBdPhoneClient,
+  isValidUsernameClient,
+  loginCustomerWithMobile,
+  normalizeBdPhoneClient,
+  registerCustomerAccount,
+  sanitizeAuthErrorMessage,
+} from '../services/authService';
 import { isSuperAdminEmail } from '../firebase';
 import { Order } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
+
+type AuthViewMode = 'login' | 'signup' | 'forgot';
+
+const GoogleLogoSvg: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.77H1.39v3.09A12 12 0 0 0 12 24Z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.39 14.32A7.2 7.2 0 0 1 5.01 12c0-.8.14-1.59.38-2.32V6.59H1.39A12 12 0 0 0 0 12c0 1.94.46 3.77 1.39 5.41l4-3.09Z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.39 6.59l4 3.09A7.17 7.17 0 0 1 12 4.75Z"
+    />
+  </svg>
+);
+
+const FacebookLogoSvg: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+    <path
+      fill="#1877F2"
+      d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07c0 6.02 4.39 11.01 10.13 11.92v-8.43H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.54-4.69 1.31 0 2.69.24 2.69.24v2.97h-1.52c-1.49 0-1.96.93-1.96 1.88v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.08 24 18.09 24 12.07Z"
+    />
+  </svg>
+);
+
+const GitHubLogoSvg: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0 fill-[#181717]" aria-hidden="true">
+    <path d="M12 0.3C5.37 0.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.21.08 1.85 1.24 1.85 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22 0 1.61-.01 2.9-.01 3.3 0 .32.22.7.83.58A12.01 12.01 0 0 0 24 12.3C24 5.67 18.63 0.3 12 0.3Z" />
+  </svg>
+);
 
 export const CustomerAccountPage: React.FC = () => {
   const {
@@ -18,6 +82,7 @@ export const CustomerAccountPage: React.FC = () => {
     customerProfile,
     adminAccount,
     signInCustomerGoogle,
+    refreshCustomerProfile,
     refreshAdminSession,
     logout,
     products,
@@ -25,13 +90,38 @@ export const CustomerAccountPage: React.FC = () => {
     queryParams,
     navigate,
     showToast,
+    settings,
   } = useStore();
   const t = useT(lang);
+  const authCfg = settings.customerAuth || DEFAULT_CUSTOMER_AUTH;
 
   const rawRedirect = queryParams.get('redirect') || '';
   const safeRedirect =
     rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
 
+  const [authView, setAuthView] = useState<AuthViewMode>('login');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  // Login Form State
+  const [loginPhone, setLoginPhone] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPass, setShowLoginPass] = useState(false);
+
+  // Sign Up Form State
+  const [signupName, setSignupName] = useState('');
+  const [signupPhone, setSignupPhone] = useState('');
+  const [signupUsername, setSignupUsername] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
+  const [showSignupPass, setShowSignupPass] = useState(false);
+  const [showSignupConfirmPass, setShowSignupConfirmPass] = useState(false);
+
+  // Forgot Password Form State
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [recoveryReady, setRecoveryReady] = useState(false);
+
+  // Signed-in Dashboard State
   const [tab, setTab] = useState<'orders' | 'wishlist' | 'addresses' | 'benefits'>('orders');
   const [myOrders, setMyOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -58,7 +148,16 @@ export const CustomerAccountPage: React.FC = () => {
 
   const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
 
+  const switchView = (next: AuthViewMode) => {
+    setAuthView(next);
+    setAuthError('');
+    setRecoveryReady(false);
+  };
+
   const handleGoogleSignIn = async () => {
+    if (!authCfg.googleLoginEnabled || authBusy) return;
+    setAuthError('');
+    setAuthBusy(true);
     try {
       const signedUser = await signInCustomerGoogle();
       if (signedUser && isSuperAdminEmail(signedUser.email) && !isCustomerPreview) {
@@ -66,15 +165,121 @@ export const CustomerAccountPage: React.FC = () => {
         navigate('/admin');
         return;
       }
-      if (signedUser && safeRedirect) {
+      if (signedUser) {
+        await refreshCustomerProfile(signedUser);
+        showToast('সফলভাবে সাইন ইন সম্পন্ন হয়েছে।', 'success');
+        if (safeRedirect) {
+          navigate(safeRedirect);
+        }
+      }
+    } catch (err) {
+      const cleanMsg = sanitizeAuthErrorMessage(
+        err,
+        'Google দিয়ে সাইন ইন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+      );
+      if (cleanMsg) {
+        setAuthError(cleanMsg);
+        showToast(cleanMsg, 'error');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleMobileLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCfg.mobileLoginEnabled || authBusy) return;
+    setAuthError('');
+
+    const normalizedPhone = normalizeBdPhoneClient(loginPhone);
+    if (!isValidBdPhoneClient(normalizedPhone)) {
+      setAuthError('সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।');
+      return;
+    }
+    if (!loginPassword) {
+      setAuthError('অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন।');
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      await loginCustomerWithMobile(normalizedPhone, loginPassword);
+      await refreshCustomerProfile();
+      showToast('স্বাগতম! আপনার অ্যাকাউন্টে প্রবেশ সম্পন্ন হয়েছে।', 'success');
+      if (safeRedirect) {
         navigate(safeRedirect);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in failed';
-      if (!msg.includes('popup-closed-by-user')) {
-        showToast(msg, 'error');
-      }
+      const cleanMsg = sanitizeAuthErrorMessage(err, 'মোবাইল নম্বর অথবা পাসওয়ার্ড সঠিক নয়।');
+      setAuthError(cleanMsg);
+    } finally {
+      setAuthBusy(false);
     }
+  };
+
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCfg.registrationEnabled || authBusy) return;
+    setAuthError('');
+
+    const fullName = signupName.trim();
+    const normalizedPhone = normalizeBdPhoneClient(signupPhone);
+    const cleanUsername = signupUsername.trim().toLowerCase();
+
+    if (fullName.length < 2) {
+      setAuthError('অনুগ্রহ করে আপনার সম্পূর্ণ নাম লিখুন।');
+      return;
+    }
+    if (!isValidBdPhoneClient(normalizedPhone)) {
+      setAuthError('সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।');
+      return;
+    }
+    if (!isValidUsernameClient(cleanUsername)) {
+      setAuthError('ইউজারনেমে ৩–৩০ অক্ষরের ইংরেজি বর্ণ, সংখ্যা, ডট বা আন্ডারস্কোর দিন।');
+      return;
+    }
+    if (signupPassword.length < 6) {
+      setAuthError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      return;
+    }
+    if (signupPassword !== signupConfirmPassword) {
+      setAuthError('পাসওয়ার্ড এবং নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।');
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      await registerCustomerAccount({
+        fullName,
+        phone: normalizedPhone,
+        username: cleanUsername,
+        password: signupPassword,
+        confirmPassword: signupConfirmPassword,
+      });
+      await refreshCustomerProfile();
+      showToast('অভিনন্দন! আপনার নতুন DHR Bazar অ্যাকাউন্ট তৈরি হয়েছে।', 'success');
+      if (safeRedirect) {
+        navigate(safeRedirect);
+      }
+    } catch (err) {
+      const cleanMsg = sanitizeAuthErrorMessage(
+        err,
+        'অ্যাকাউন্ট তৈরি করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করে আবার চেষ্টা করুন।'
+      );
+      setAuthError(cleanMsg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRecoverySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (recoveryInput.trim().length < 3) {
+      setAuthError('অনুগ্রহ করে আপনার ইউজারনেম অথবা মোবাইল নম্বর লিখুন।');
+      return;
+    }
+    setRecoveryReady(true);
   };
 
   const handleSaveAddress = async (e: React.FormEvent) => {
@@ -103,24 +308,508 @@ export const CustomerAccountPage: React.FC = () => {
     showToast(lang === 'bn' ? 'ঠিকানা সংরক্ষিত হয়েছে' : 'Address saved', 'success');
   };
 
+  // Logged-Out Authentication Views (Login, Sign Up, Forgot Password)
   if (isCustomerPreview || !user) {
+    const hasAnySocial =
+      authCfg.googleLoginEnabled ||
+      authCfg.facebookDisplayEnabled ||
+      authCfg.githubDisplayEnabled;
+    const recoveryWhatsapp =
+      authCfg.recoveryWhatsappNumber || settings.contact.whatsapp || '01983541753';
+
     return (
-      <main className="max-w-md mx-auto px-4 py-14 space-y-5">
-        <Breadcrumbs items={[{ label: t.account.title }]} />
-        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-6 md:p-8 text-center space-y-5">
-          <h1 className="font-display text-2xl font-bold">{t.account.signInTitle}</h1>
-          <p className="text-sm text-[var(--dhr-muted)] leading-relaxed">{t.account.signInDesc}</p>
-          <button
-            type="button"
-            onClick={isCustomerPreview ? undefined : handleGoogleSignIn}
-            className="w-full h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
-          >
-            {t.account.googleBtn}
-          </button>
+      <main className="min-h-[72vh] bg-gradient-to-b from-[#F0F6FD] via-[#F9FCFF] to-white px-4 py-8 sm:py-12">
+        <div className="max-w-4xl mx-auto space-y-5">
+          <Breadcrumbs items={[{ label: t.account.title }]} />
+
+          {authView === 'login' && (
+            <section className="rounded-3xl bg-white border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] overflow-hidden">
+              <div className="grid grid-cols-1 lg:grid-cols-12">
+                {/* Left Column: Mobile Number + Password */}
+                <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 space-y-6">
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#1677FF]">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>DHR Bazar</span>
+                    </span>
+                    <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[#0F1E33] leading-snug">
+                      আপনার অ্যাকাউন্টে প্রবেশ করুন
+                    </h1>
+                    <p className="text-xs sm:text-sm text-[#5A6B82]">
+                      অর্ডার ট্র্যাকিং, সেভড ঠিকানা ও উইশলিস্ট সিঙ্ক করতে সাইন ইন করুন।
+                    </p>
+                  </div>
+
+                  {authError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{authError}</span>
+                    </div>
+                  )}
+
+                  {authCfg.mobileLoginEnabled ? (
+                    <form onSubmit={handleMobileLoginSubmit} className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="login-mobile"
+                          className="block text-xs sm:text-sm font-semibold text-[#0F1E33]"
+                        >
+                          মোবাইল নম্বর
+                        </label>
+                        <div className="relative">
+                          <Phone className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="login-mobile"
+                            type="tel"
+                            autoComplete="tel"
+                            required
+                            value={loginPhone}
+                            onChange={(e) => setLoginPhone(e.target.value)}
+                            placeholder="01XXXXXXXXX"
+                            className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="login-password"
+                          className="block text-xs sm:text-sm font-semibold text-[#0F1E33]"
+                        >
+                          পাসওয়ার্ড
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="login-password"
+                            type={showLoginPass ? 'text' : 'password'}
+                            autoComplete="current-password"
+                            required
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            placeholder="আপনার পাসওয়ার্ড লিখুন"
+                            className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowLoginPass((v) => !v)}
+                            aria-label={showLoginPass ? 'Hide password' : 'Show password'}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F1E33] cursor-pointer"
+                          >
+                            {showLoginPass ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="flex justify-end pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => switchView('forgot')}
+                            className="text-xs font-semibold text-[#1677FF] hover:underline cursor-pointer"
+                          >
+                            পাসওয়ার্ড ভুলে গেছেন?
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 pt-1">
+                        <button
+                          type="submit"
+                          disabled={authBusy || isCustomerPreview}
+                          className="w-full h-11 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {authBusy ? 'প্রবেশ করা হচ্ছে...' : 'সাইন ইন'}
+                        </button>
+
+                        {authCfg.registrationEnabled && (
+                          <button
+                            type="button"
+                            onClick={() => switchView('signup')}
+                            className="w-full h-11 rounded-xl border border-[#CBDDF0] bg-[#F4F9FF] hover:bg-[#E7F2FE] text-[#0E223D] text-sm font-semibold transition-colors cursor-pointer"
+                          >
+                            নতুন অ্যাকাউন্ট তৈরি করুন
+                          </button>
+                        )}
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-[#F4F8FD] border border-[#D4E2F0] text-xs sm:text-sm text-[#475569] space-y-2">
+                      <p className="font-semibold text-[#0F1E33]">
+                        মোবাইল নম্বর ও পাসওয়ার্ড সাইন ইন বর্তমানে বন্ধ রয়েছে।
+                      </p>
+                      <p>অনুগ্রহ করে পাশের সোশ্যাল মিডিয়া অপশন দিয়ে প্রবেশ করুন।</p>
+                      {authCfg.registrationEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => switchView('signup')}
+                          className="mt-2 px-4 py-2 rounded-xl border border-[#CBDDF0] bg-white text-[#0E223D] text-xs font-semibold cursor-pointer"
+                        >
+                          নতুন অ্যাকাউন্ট তৈরি করুন
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Column: Social Login Options */}
+                {hasAnySocial && (
+                  <div className="lg:col-span-5 bg-gradient-to-br from-[#EDF5FE] to-[#E1EEFC] border-t lg:border-t-0 lg:border-l border-[#DCE8F5] p-6 sm:p-8 lg:p-10 flex flex-col justify-center space-y-5">
+                    <div className="space-y-1">
+                      <h2 className="text-base sm:text-lg font-bold text-[#0F1E33]">
+                        অথবা সোশ্যাল মিডিয়া দিয়ে প্রবেশ করুন
+                      </h2>
+                      <p className="text-xs text-[#52657D]">
+                        এক ক্লিকে নিরাপদ ও দ্রুত সাইন ইন সুবিধা।
+                      </p>
+                    </div>
+
+                    <div className="space-y-3">
+                      {authCfg.googleLoginEnabled && (
+                        <button
+                          type="button"
+                          disabled={authBusy || isCustomerPreview}
+                          onClick={handleGoogleSignIn}
+                          className="w-full h-12 px-4 rounded-xl bg-white border border-[#D0DFEE] hover:border-[#1677FF] shadow-xs flex items-center justify-center gap-3 text-sm font-semibold text-[#0F1E33] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          <GoogleLogoSvg />
+                          <span>Google দিয়ে চালিয়ে যান</span>
+                        </button>
+                      )}
+
+                      {authCfg.facebookDisplayEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => showToast('Facebook Login শীঘ্রই চালু হবে।', 'info')}
+                          className="w-full h-12 px-4 rounded-xl bg-white/90 border border-[#D4E2F0] hover:bg-white flex items-center justify-between gap-2 text-sm font-semibold text-[#1E293B] transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-3 min-w-0">
+                            <FacebookLogoSvg />
+                            <span className="truncate">Facebook দিয়ে চালিয়ে যান</span>
+                          </span>
+                          <span className="text-[10px] font-semibold text-[#1677FF] bg-[#EBF4FF] px-2 py-0.5 rounded-md whitespace-nowrap shrink-0">
+                            শীঘ্রই আসছে
+                          </span>
+                        </button>
+                      )}
+
+                      {authCfg.githubDisplayEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => showToast('GitHub Login শীঘ্রই চালু হবে।', 'info')}
+                          className="w-full h-12 px-4 rounded-xl bg-white/90 border border-[#D4E2F0] hover:bg-white flex items-center justify-between gap-2 text-sm font-semibold text-[#1E293B] transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-3 min-w-0">
+                            <GitHubLogoSvg />
+                            <span className="truncate">GitHub দিয়ে চালিয়ে যান</span>
+                          </span>
+                          <span className="text-[10px] font-semibold text-[#475569] bg-slate-100 px-2 py-0.5 rounded-md whitespace-nowrap shrink-0">
+                            শীঘ্রই আসছে
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {authView === 'signup' && (
+            <section className="max-w-lg mx-auto rounded-3xl bg-white border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] p-6 sm:p-8 space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => switchView('login')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1677FF] hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>সাইন ইন-এ ফিরে যান</span>
+                </button>
+                <span className="text-[11px] font-semibold text-[#64748B]">DHR Bazar</span>
+              </div>
+
+              <div className="space-y-1">
+                <h1 className="font-display text-2xl font-bold text-[#0F1E33]">
+                  নতুন অ্যাকাউন্ট তৈরি করুন
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5A6B82]">
+                  দ্রুত চেকআউট ও অর্ডার আপডেট পেতে আপনার তথ্য দিয়ে অ্যাকাউন্ট খুলুন।
+                </p>
+              </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              {authCfg.registrationEnabled ? (
+                <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="signup-name"
+                      className="block text-xs font-semibold text-[#0F1E33]"
+                    >
+                      সম্পূর্ণ নাম *
+                    </label>
+                    <div className="relative">
+                      <UserIcon className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="signup-name"
+                        type="text"
+                        required
+                        value={signupName}
+                        onChange={(e) => setSignupName(e.target.value)}
+                        placeholder="আপনার সম্পূর্ণ নাম লিখুন"
+                        className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="signup-phone"
+                      className="block text-xs font-semibold text-[#0F1E33]"
+                    >
+                      মোবাইল নম্বর *
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="signup-phone"
+                        type="tel"
+                        required
+                        value={signupPhone}
+                        onChange={(e) => setSignupPhone(e.target.value)}
+                        placeholder="01XXXXXXXXX"
+                        className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] tabular-nums focus:bg-white focus:outline-none focus:border-[#1677FF]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="signup-username"
+                      className="block text-xs font-semibold text-[#0F1E33]"
+                    >
+                      ইউজারনেম *
+                    </label>
+                    <div className="relative">
+                      <AtSign className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="signup-username"
+                        type="text"
+                        required
+                        value={signupUsername}
+                        onChange={(e) => setSignupUsername(e.target.value)}
+                        placeholder="যেমন: rifat.bd"
+                        className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="signup-password"
+                      className="block text-xs font-semibold text-[#0F1E33]"
+                    >
+                      পাসওয়ার্ড *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="signup-password"
+                        type={showSignupPass ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={signupPassword}
+                        onChange={(e) => setSignupPassword(e.target.value)}
+                        placeholder="কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড"
+                        className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupPass((v) => !v)}
+                        aria-label={showSignupPass ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F1E33] cursor-pointer"
+                      >
+                        {showSignupPass ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="signup-confirm-password"
+                      className="block text-xs font-semibold text-[#0F1E33]"
+                    >
+                      পাসওয়ার্ড নিশ্চিত করুন *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="signup-confirm-password"
+                        type={showSignupConfirmPass ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={signupConfirmPassword}
+                        onChange={(e) => setSignupConfirmPassword(e.target.value)}
+                        placeholder="পুনরায় পাসওয়ার্ডটি লিখুন"
+                        className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupConfirmPass((v) => !v)}
+                        aria-label={showSignupConfirmPass ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F1E33] cursor-pointer"
+                      >
+                        {showSignupConfirmPass ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authBusy || isCustomerPreview}
+                    className="w-full h-11 mt-2 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {authBusy ? 'অ্যাকাউন্ট তৈরি হচ্ছে...' : 'অ্যাকাউন্ট তৈরি করুন'}
+                  </button>
+                </form>
+              ) : (
+                <div className="p-4 rounded-2xl bg-[#F4F8FD] border border-[#D4E2F0] text-xs sm:text-sm text-[#475569]">
+                  নতুন অ্যাকাউন্ট রেজিস্ট্রেশন বর্তমানে বন্ধ রয়েছে।
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-[#E6EFF8] text-center text-xs text-[#5A6B82]">
+                ইতোমধ্যে অ্যাকাউন্ট আছে?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchView('login')}
+                  className="font-semibold text-[#1677FF] hover:underline cursor-pointer"
+                >
+                  সাইন ইন করুন
+                </button>
+              </div>
+            </section>
+          )}
+
+          {authView === 'forgot' && (
+            <section className="max-w-lg mx-auto rounded-3xl bg-white border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] p-6 sm:p-8 space-y-5">
+              <button
+                type="button"
+                onClick={() => switchView('login')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1677FF] hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>সাইন ইন-এ ফিরে যান</span>
+              </button>
+
+              <div className="space-y-1">
+                <h1 className="font-display text-2xl font-bold text-[#0F1E33]">
+                  অ্যাকাউন্ট পুনরুদ্ধার
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5A6B82]">
+                  আপনার নিবন্ধিত ইউজারনেম অথবা মোবাইল নম্বর লিখুন।
+                </p>
+              </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleRecoverySubmit} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="recovery-identifier"
+                    className="block text-xs font-semibold text-[#0F1E33]"
+                  >
+                    ইউজারনেম অথবা মোবাইল নম্বর
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="recovery-identifier"
+                      type="text"
+                      required
+                      value={recoveryInput}
+                      onChange={(e) => {
+                        setRecoveryInput(e.target.value);
+                        if (recoveryReady) setRecoveryReady(false);
+                      }}
+                      placeholder="আপনার ইউজারনেম বা 01XXXXXXXXX"
+                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full h-11 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  এগিয়ে যান
+                </button>
+              </form>
+
+              {recoveryReady && (
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#EBF5FF] border border-[#C6E0FA] space-y-3">
+                  <p className="text-sm font-semibold text-[#0F1E33] leading-relaxed">
+                    আপনার অ্যাকাউন্ট পুনরুদ্ধারের জন্য আমাদের সাথে যোগাযোগ করুন।
+                  </p>
+                  <a
+                    href={buildWhatsappRecoveryUrl(recoveryWhatsapp, recoveryInput)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>যোগাযোগ করুন</span>
+                  </a>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </main>
     );
   }
+
+  const displayEmail =
+    user.email && !user.email.toLowerCase().endsWith('@customer.dhrbazar.app')
+      ? user.email
+      : '';
+  const displaySubtitle = [
+    customerProfile?.username ? `@${customerProfile.username}` : '',
+    customerProfile?.phone || '',
+    displayEmail,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <main className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
@@ -129,9 +818,9 @@ export const CustomerAccountPage: React.FC = () => {
       <div className="bg-[var(--dhr-surface)] border border-[var(--dhr-border)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-xl md:text-2xl font-bold">
-            {user.displayName || customerProfile?.name || t.account.title}
+            {customerProfile?.name || user.displayName || t.account.title}
           </h1>
-          <p className="text-xs text-[var(--dhr-muted)]">{user.email}</p>
+          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">{displaySubtitle}</p>
         </div>
 
         <div className="flex items-center gap-2">

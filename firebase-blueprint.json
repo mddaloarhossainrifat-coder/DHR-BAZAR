@@ -162,14 +162,27 @@
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 40 },
         "email": { "type": "string", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 20 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "authType": { "type": "string", "enum": ["google", "mobile_password"] },
         "savedAddresses": { "type": "array" },
         "wishlistIds": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "name", "createdAt", "updatedAt"]
+    },
+    "CustomerHandleReservation": {
+      "title": "CustomerHandleReservation",
+      "description": "Zero-PII SHA-256 hashed handle reservation enforcing unique mobile numbers and usernames",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
     },
     "Review": {
       "title": "Review",
@@ -331,6 +344,14 @@
     "/customers/{userId}": {
       "schema": { "$ref": "#/entities/CustomerProfile" },
       "description": "Authenticated customer profiles, addresses, and synced wishlists"
+    },
+    "/customerPhones/{phoneHash}": {
+      "schema": { "$ref": "#/entities/CustomerHandleReservation" },
+      "description": "SHA-256 hashed phone uniqueness reservations (zero PII)"
+    },
+    "/customerUsernames/{usernameHash}": {
+      "schema": { "$ref": "#/entities/CustomerHandleReservation" },
+      "description": "SHA-256 hashed username uniqueness reservations (zero PII)"
     },
     "/reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/Review" },

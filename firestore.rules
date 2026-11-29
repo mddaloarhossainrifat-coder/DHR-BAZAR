@@ -14,6 +14,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -237,15 +241,25 @@ service cloud.firestore {
 
     function isValidCustomerProfile(data, uid) {
       return data.keys().hasAll(['uid', 'name', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'savedAddresses', 'wishlistIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'username', 'email', 'phone', 'photoURL', 'authType', 'savedAddresses', 'wishlistIds', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
         (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+        (!('authType' in data) || data.authType in ['google', 'mobile_password']) &&
         (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 10)) &&
         (!('wishlistIds' in data) || (data.wishlistIds is list && data.wishlistIds.size() <= 100)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidHandleReservation(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.createdAt is timestamp;
     }
 
     function isValidReview(data) {
@@ -362,7 +376,7 @@ service cloud.firestore {
         settingKey in [
           'logo', 'theme', 'delivery', 'language', 'footer', 'contact',
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
-          'promotions', 'announcement', 'flashSale', 'popups', 'seo',
+          'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
           'builderDraft', 'builderPublished', 'builderHistory'
         ] &&
         (
@@ -371,7 +385,8 @@ service cloud.firestore {
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
           (settingKey in ['builderDraft', 'builderPublished', 'builderHistory'] && (hasPermission('builder') || hasPermission('sections'))) ||
           (settingKey in ['announcement', 'flashSale', 'popups'] && (hasPermission('banners') || hasPermission('popups') || hasPermission('flashSale'))) ||
-          (settingKey == 'seo' && (hasPermission('seo') || hasPermission('website')))
+          (settingKey == 'seo' && (hasPermission('seo') || hasPermission('website'))) ||
+          (settingKey == 'customerAuth' && (hasPermission('authSettings') || hasPermission('website')))
         )
       );
     }
@@ -469,6 +484,30 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /customerPhones/{phoneHash} {
+      allow get: if isValidHashId(phoneHash);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(phoneHash) &&
+        isSignedIn() &&
+        isValidHandleReservation(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidHashId(phoneHash) && (isSuperAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+    }
+
+    match /customerUsernames/{usernameHash} {
+      allow get: if isValidHashId(usernameHash);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(usernameHash) &&
+        isSignedIn() &&
+        isValidHandleReservation(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidHashId(usernameHash) && (isSuperAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
     }
 
     match /reviews/{reviewId} {

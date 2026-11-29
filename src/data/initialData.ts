@@ -7,6 +7,7 @@ import {
   Category,
   ContactSettings,
   Coupon,
+  CustomerAuthSettings,
   FlashSaleSettings,
   HomeSectionConfig,
   NavigationSettings,
@@ -97,10 +98,11 @@ export const DEFAULT_SECTIONS: HomeSectionConfig[] = [
 export const DEFAULT_NAVIGATION: NavigationSettings = {
   headerLinks: [
     { id: 'nav-home', labelEn: 'Home', labelBn: 'হোম', path: '/', enabled: true, order: 1 },
-    { id: 'nav-shop', labelEn: 'Shop', labelBn: 'শপ', path: '/shop', enabled: true, order: 2 },
+    { id: 'nav-shop', labelEn: 'Products', labelBn: 'পণ্যসমূহ', path: '/shop', enabled: true, order: 2 },
     { id: 'nav-offers', labelEn: 'Offers', labelBn: 'অফার', path: '/shop?filter=offers', enabled: true, order: 3 },
-    { id: 'nav-track', labelEn: 'Track Order', labelBn: 'অর্ডার ট্র্যাক', path: '/track', enabled: true, order: 4 },
-    { id: 'nav-about', labelEn: 'About', labelBn: 'আমাদের সম্পর্কে', path: '/about', enabled: true, order: 5 },
+    { id: 'nav-reviews', labelEn: 'Reviews', labelBn: 'রিভিউ', path: '/#reviews', enabled: true, order: 4 },
+    { id: 'nav-about', labelEn: 'About Us', labelBn: 'আমাদের সম্পর্কে', path: '/about', enabled: true, order: 5 },
+    { id: 'nav-contact', labelEn: 'Contact', labelBn: 'যোগাযোগ', path: '/contact', enabled: true, order: 6 },
   ],
   footerQuickLinks: [
     { id: 'f-shop', labelEn: 'Shop Collection', labelBn: 'সব পণ্য', path: '/shop', enabled: true, order: 1 },
@@ -108,6 +110,15 @@ export const DEFAULT_NAVIGATION: NavigationSettings = {
     { id: 'f-account', labelEn: 'Customer Account', labelBn: 'গ্রাহক অ্যাকাউন্ট', path: '/account', enabled: true, order: 3 },
     { id: 'f-about', labelEn: 'About Us', labelBn: 'আমাদের সম্পর্কে', path: '/about', enabled: true, order: 4 },
   ],
+};
+
+export const DEFAULT_CUSTOMER_AUTH: CustomerAuthSettings = {
+  mobileLoginEnabled: true,
+  registrationEnabled: true,
+  googleLoginEnabled: true,
+  facebookDisplayEnabled: true,
+  githubDisplayEnabled: true,
+  recoveryWhatsappNumber: '01983541753',
 };
 
 export const DEFAULT_PROMOTIONS: PromotionSettings = {
@@ -146,12 +157,12 @@ export const DEFAULT_CONTACT: ContactSettings = {
 
 export const DEFAULT_ANNOUNCEMENT: AnnouncementSettings = {
   enabled: true,
-  textEn: 'Nationwide Cash on Delivery across all 64 districts · Use code WINTER10 for 10% OFF ৳1,500+',
-  textBn: 'সারাদেশের ৬৪ জেলায় ক্যাশ অন ডেলিভারি · ৳১,৫০০+ অর্ডারে WINTER10 কোডে ১০% ছাড়',
+  textEn: 'Winter Style Begins Here  |  Cash on Delivery Across Bangladesh',
+  textBn: 'শীতের প্রস্তুতি শুরু হোক স্টাইলে  |  সারা বাংলাদেশে ক্যাশ অন ডেলিভারি',
   link: '/shop?filter=offers',
-  icon: 'sparkles',
-  bgColor: '#1F1A16',
-  textColor: '#FFFDF8',
+  icon: 'snowflake',
+  bgColor: '#EBF4FC',
+  textColor: '#16263D',
   scrolling: false,
   startAt: '',
   endAt: '',
@@ -210,26 +221,26 @@ export const DEFAULT_SEO: SeoSettings = {
 export const DEFAULT_BUILDER_CONFIG: BuilderConfig = {
   sections: [
     {
-      id: 'sec-promo-strip',
-      type: 'promoBanner',
-      titleEn: 'Promotional Offer Strip',
-      titleBn: 'প্রোমোশনাল অফার স্ট্রিপ',
-      enabled: true,
-      order: 1,
-    },
-    {
       id: 'sec-hero',
       type: 'hero',
       titleEn: 'Hero Banner Slider',
       titleBn: 'হিরো ব্যানার স্লাইডার',
       enabled: true,
-      order: 2,
+      order: 1,
       settings: {
-        heroDesktopHeightPx: 400,
-        heroMobileHeightPx: 215,
+        heroDesktopHeightPx: 440,
+        heroMobileHeightPx: 260,
         heroAlignment: 'left',
         heroOverlayOpacity: 0.72,
       },
+    },
+    {
+      id: 'sec-promo-strip',
+      type: 'promoBanner',
+      titleEn: 'Promotional Offer Strip',
+      titleBn: 'প্রোমোশনাল অফার স্ট্রিপ',
+      enabled: true,
+      order: 2,
     },
     {
       id: 'sec-categories',
@@ -424,6 +435,7 @@ export const DEFAULT_SETTINGS: AllSettings = {
   builderDraft: DEFAULT_BUILDER_CONFIG,
   builderPublished: DEFAULT_BUILDER_CONFIG,
   builderHistory: DEFAULT_BUILDER_HISTORY,
+  customerAuth: DEFAULT_CUSTOMER_AUTH,
 };
 
 export const INITIAL_CATEGORIES: Category[] = [
@@ -437,14 +449,14 @@ export const INITIAL_CATEGORIES: Category[] = [
 export const INITIAL_BANNERS: Banner[] = [
   {
     id: 'ban-winter-26',
-    titleEn: 'Tailored Warmth for Bangladeshi Winters',
-    titleBn: 'বাংলাদেশের শীতের জন্য আভিজাত্যপূর্ণ উষ্ণতা',
-    subtitleEn: 'Insulated parkas, heavyweight brushed fleece, and merino knitwear built for crisp Dhaka mornings.',
-    subtitleBn: 'ঢাকার শীতল সকাল ও ভ্রমণের জন্য প্রিমিয়াম পার্কা, হেভিওয়েট ফ্লিস ও মেরিনো নিটওয়্যার।',
-    ctaTextEn: 'Explore Winter Edit',
-    ctaTextBn: 'শীতের কালেকশন দেখুন',
+    titleEn: 'Winter Prep\nStarts With Style',
+    titleBn: 'শীতের প্রস্তুতি\nশুরু হোক স্টাইলে',
+    subtitleEn: 'Premium quality winter apparel now within your reach!',
+    subtitleBn: 'প্রিমিয়াম কোয়ালিটির শীতের পোশাক এখন আপনার হাতের নাগালে!',
+    ctaTextEn: 'Shop Now',
+    ctaTextBn: 'এখনই কিনুন',
     ctaLink: '/shop',
-    image: '/src/assets/images/hero_winter_editorial_1795759784860.jpg',
+    image: '/src/assets/images/hero_winter_icy_hoodies_1795938218451.jpg',
     order: 1,
     isActive: true,
   },

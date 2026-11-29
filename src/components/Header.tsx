@@ -1,10 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Globe,
   Heart,
   Home,
+  Info,
+  Mail,
   Menu,
+  Package,
   Search as SearchIcon,
+  ShoppingCart,
+  Star,
+  Tag,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -12,8 +19,27 @@ import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
 import { AnnouncementBar } from './AnnouncementBar';
-import { CartLottieAnim, SearchLottieAnim, SearchStateIcon, ShoppingBagAnim } from './Animations';
+import { CartLottieAnim, SearchLottieAnim, ShoppingBagAnim } from './Animations';
 import { isExternalHref, sanitizeHref } from '../utils/urlSafety';
+
+function getNavIcon(path: string, label: string) {
+  const p = path.toLowerCase();
+  const l = label.toLowerCase();
+  if (p === '/') return <Home className="w-3.5 h-3.5 shrink-0" />;
+  if (p.includes('offers') || l.includes('offer') || l.includes('অফার')) {
+    return <Tag className="w-3.5 h-3.5 shrink-0" />;
+  }
+  if (p.includes('review') || l.includes('review') || l.includes('রিভিউ')) {
+    return <Star className="w-3.5 h-3.5 shrink-0" />;
+  }
+  if (p.includes('about') || l.includes('about') || l.includes('সম্পর্কে')) {
+    return <Info className="w-3.5 h-3.5 shrink-0" />;
+  }
+  if (p.includes('contact') || l.includes('contact') || l.includes('যোগাযোগ')) {
+    return <Mail className="w-3.5 h-3.5 shrink-0" />;
+  }
+  return <Package className="w-3.5 h-3.5 shrink-0" />;
+}
 
 export const Header: React.FC = () => {
   const {
@@ -22,12 +48,14 @@ export const Header: React.FC = () => {
     navigate,
     currentPath,
     products,
+    categories,
     cart,
     setIsCartOpen,
     isSearchOpen,
     setIsSearchOpen,
     wishlistIds,
     user,
+    customerProfile,
     isCustomerPreview,
     settings,
   } = useStore();
@@ -35,13 +63,13 @@ export const Header: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [searchIconState, setSearchIconState] = useState<'idle' | 'found' | 'not_found'>('idle');
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [bagBounceKey, setBagBounceKey] = useState(0);
   const [cartTapKey, setCartTapKey] = useState(0);
-  const [searchTapKey, setSearchTapKey] = useState(0);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const catMenuRef = useRef<HTMLDivElement>(null);
 
   const cartCount = useMemo(() => cart.reduce((sum, i) => sum + i.quantity, 0), [cart]);
   const prevCartCount = useRef(cartCount);
@@ -58,10 +86,21 @@ export const Header: React.FC = () => {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
         setSearchFocused(false);
       }
+      if (catMenuRef.current && !catMenuRef.current.contains(e.target as Node)) {
+        setCategoriesOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
+
+  const activeCategories = useMemo(
+    () =>
+      categories
+        .filter((c) => c.isActive && !c.parentId)
+        .sort((a, b) => a.order - b.order),
+    [categories]
+  );
 
   const matchedProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -81,37 +120,35 @@ export const Header: React.FC = () => {
       );
   }, [products, searchQuery]);
 
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchIconState('idle');
-      return;
-    }
-    const timer = setTimeout(() => {
-      setSearchIconState(matchedProducts.length > 0 ? 'found' : 'not_found');
-      const resetTimer = setTimeout(() => setSearchIconState('idle'), 1600);
-      return () => clearTimeout(resetTimer);
-    }, 280);
-    return () => clearTimeout(timer);
-  }, [searchQuery, matchedProducts.length]);
-
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearchTapKey((k) => k + 1);
     const q = searchQuery.trim();
     if (!q) {
       searchInputRef.current?.focus();
       return;
     }
-    if (matchedProducts.length > 0) {
-      setSearchIconState('found');
-      setTimeout(() => {
-        setSearchFocused(false);
-        navigate(`/shop?q=${encodeURIComponent(q)}`);
-      }, 280);
-    } else {
-      setSearchIconState('not_found');
-      setSearchFocused(true);
+    setSearchFocused(false);
+    navigate(`/shop?q=${encodeURIComponent(q)}`);
+  };
+
+  const handleNavClick = (rawPath: string) => {
+    const safePath = sanitizeHref(rawPath, '/');
+    if (isExternalHref(safePath)) {
+      window.open(safePath, '_blank', 'noopener,noreferrer');
+      return;
     }
+    if (safePath === '/#reviews') {
+      if (currentPath !== '/') {
+        navigate('/');
+        setTimeout(() => {
+          document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 160);
+      } else {
+        document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+    navigate(safePath);
   };
 
   const storeName = lang === 'bn' ? settings.website.storeNameBn : settings.website.storeNameEn;
@@ -121,22 +158,50 @@ export const Header: React.FC = () => {
     currentPath !== '/cart';
   const isCenteredLogo = settings.logo?.alignment === 'center';
 
+  const headerNavLinks = useMemo(() => {
+    if (settings.navigation?.headerLinks?.length) {
+      return settings.navigation.headerLinks
+        .filter((l) => l.enabled)
+        .sort((a, b) => a.order - b.order)
+        .map((l) => ({
+          id: l.id,
+          path: l.path,
+          label: lang === 'bn' ? l.labelBn : l.labelEn,
+        }));
+    }
+    return [
+      { id: 'nav-home', path: '/', label: t.nav.home },
+      { id: 'nav-shop', path: '/shop', label: lang === 'bn' ? 'পণ্যসমূহ' : 'Products' },
+      { id: 'nav-offers', path: '/shop?filter=offers', label: lang === 'bn' ? 'অফার' : 'Offers' },
+      { id: 'nav-reviews', path: '/#reviews', label: lang === 'bn' ? 'রিভিউ' : 'Reviews' },
+      { id: 'nav-about', path: '/about', label: t.nav.about },
+      { id: 'nav-contact', path: '/contact', label: t.nav.contact },
+    ];
+  }, [settings.navigation, lang, t.nav.home, t.nav.about, t.nav.contact]);
+
+  const isNavItemActive = (path: string) => {
+    if (path === '/') return currentPath === '/';
+    if (path.startsWith('/#')) return false;
+    const base = path.split('?')[0];
+    return currentPath === base && !path.includes('?');
+  };
+
   return (
     <>
       <AnnouncementBar />
 
-      {/* Main Sticky Header Bar */}
-      <header className="sticky top-0 z-40 bg-[var(--dhr-canvas)]/92 backdrop-blur-md border-b border-[var(--dhr-border)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2.5 md:gap-8 relative">
-          {/* Zone 1: Mobile Menu + Brand Logo */}
+      {/* Main Sticky Header Bar — Single Clean White Row */}
+      <header className="sticky top-0 z-40 bg-white/96 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_14px_rgba(15,30,51,0.04)]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-2 md:gap-4 relative">
+          {/* Zone 1: Mobile Hamburger + Preserved DHR Bazar BrandLogo */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={t.nav.menu}
-              className="md:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:bg-[var(--dhr-surface)] active:scale-95 transition-all cursor-pointer"
+              className="lg:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
             >
-              <Menu className="w-5 h-5 text-[var(--dhr-ink)]" />
+              <Menu className="w-5 h-5 text-[#0F1E33]" />
             </button>
 
             <button
@@ -144,7 +209,7 @@ export const Header: React.FC = () => {
               onClick={() => navigate('/')}
               aria-label={storeName}
               className={`flex items-center whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform ${
-                isCenteredLogo ? 'md:hidden' : ''
+                isCenteredLogo ? 'lg:hidden' : ''
               }`}
             >
               <BrandLogo
@@ -157,13 +222,12 @@ export const Header: React.FC = () => {
             </button>
           </div>
 
-          {/* Optional Centered Logo on Desktop */}
           {isCenteredLogo && (
             <button
               type="button"
               onClick={() => navigate('/')}
               aria-label={storeName}
-              className="hidden md:flex items-center whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden lg:flex items-center whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BrandLogo
                 lang={lang}
@@ -175,74 +239,248 @@ export const Header: React.FC = () => {
             </button>
           )}
 
-          {/* Zone 2: Desktop Single-Line Navigation */}
-          <nav className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-[var(--dhr-muted)]">
-            {(settings.navigation?.headerLinks?.length
-              ? settings.navigation.headerLinks
-                  .filter((l) => l.enabled)
-                  .sort((a, b) => a.order - b.order)
-                  .map((l) => ({
-                    path: l.path,
-                    label: lang === 'bn' ? l.labelBn : l.labelEn,
-                  }))
-              : [
-                  { path: '/', label: t.nav.home },
-                  { path: '/shop', label: t.nav.shop },
-                  { path: '/categories', label: t.nav.categories },
-                  { path: '/track', label: t.nav.track },
-                  { path: '/about', label: t.nav.about },
-                ]
-            ).map((item) => {
+          {/* Zone 2: Desktop Single-Line Pill Navigation */}
+          <nav
+            aria-label="Primary Store Navigation"
+            className="hidden lg:flex items-center gap-1 xl:gap-1.5 text-[13px] font-semibold"
+          >
+            {headerNavLinks.map((item) => {
               const safePath = sanitizeHref(item.path, '/');
-              const active = currentPath === safePath;
+              const active = isNavItemActive(safePath);
+              const isProductsDropdown =
+                safePath === '/shop' && activeCategories.length > 0;
+
+              if (isProductsDropdown) {
+                return (
+                  <div
+                    key={item.id}
+                    ref={catMenuRef}
+                    className="relative"
+                    onMouseEnter={() => setCategoriesOpen(true)}
+                    onMouseLeave={() => setCategoriesOpen(false)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleNavClick(safePath)}
+                      className={`px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#1677FF] text-white shadow-[0_4px_12px_rgba(22,119,255,0.28)]'
+                          : 'text-[#334155] hover:bg-[#EFF6FF] hover:text-[#1677FF]'
+                      }`}
+                    >
+                      {getNavIcon(safePath, item.label)}
+                      <span>{item.label}</span>
+                      <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                    </button>
+
+                    {categoriesOpen && (
+                      <div className="absolute left-0 top-full pt-1.5 z-50">
+                        <div className="w-56 rounded-2xl bg-white border border-slate-200/90 shadow-xl py-2 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategoriesOpen(false);
+                              navigate('/shop');
+                            }}
+                            className="w-full px-4 py-2 text-left text-xs font-bold text-[#0F1E33] hover:bg-[#EFF6FF] hover:text-[#1677FF] transition-colors cursor-pointer"
+                          >
+                            {lang === 'bn' ? 'সকল পণ্য দেখুন' : 'View All Products'}
+                          </button>
+                          <div className="my-1 border-t border-slate-100" />
+                          {activeCategories.slice(0, 8).map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => {
+                                setCategoriesOpen(false);
+                                navigate(
+                                  cat.slug
+                                    ? `/category/${cat.slug}`
+                                    : `/shop?category=${encodeURIComponent(cat.id)}`
+                                );
+                              }}
+                              className="w-full px-4 py-2 text-left text-xs font-medium text-[#334155] hover:bg-[#EFF6FF] hover:text-[#1677FF] flex items-center justify-between transition-colors cursor-pointer"
+                            >
+                              <span className="truncate">
+                                {lang === 'bn' ? cat.nameBn : cat.nameEn}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <button
-                  key={`${safePath}-${item.label}`}
+                  key={item.id}
                   type="button"
-                  onClick={() => {
-                    if (isExternalHref(safePath)) {
-                      window.open(safePath, '_blank', 'noopener,noreferrer');
-                    } else {
-                      navigate(safePath);
-                    }
-                  }}
-                  className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
+                  onClick={() => handleNavClick(safePath)}
+                  className={`px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     active
-                      ? 'text-[var(--dhr-ink)] border-[var(--dhr-accent)]'
-                      : 'border-transparent hover:text-[var(--dhr-ink)]'
+                      ? 'bg-[#1677FF] text-white shadow-[0_4px_12px_rgba(22,119,255,0.28)]'
+                      : 'text-[#334155] hover:bg-[#EFF6FF] hover:text-[#1677FF]'
                   }`}
                 >
-                  {item.label}
+                  {getNavIcon(safePath, item.label)}
+                  <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Compact Language Switcher, Wishlist, Bag, Login/Account */}
+          {/* Zone 3: Inline Pill Search (Desktop) + Compact Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {showSearchBar && (
+              <div ref={searchBoxRef} className="hidden md:block relative w-44 lg:w-48 xl:w-56">
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="h-9 flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F4F8FC] px-3 focus-within:bg-white focus-within:border-[#1677FF] focus-within:ring-2 focus-within:ring-[#1677FF]/15 transition-all"
+                >
+                  <SearchIcon className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onFocus={() => setSearchFocused(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchFocused(true);
+                    }}
+                    placeholder={lang === 'bn' ? 'পণ্য খুঁজুন...' : 'Search products...'}
+                    className="w-full min-w-0 bg-transparent text-xs text-[#0F1E33] placeholder:text-[#64748B] focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        searchInputRef.current?.focus();
+                      }}
+                      className="p-0.5 text-[#64748B] hover:text-[#0F1E33] shrink-0 cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </form>
+
+                {/* Live Search Suggestions Dropdown */}
+                {searchFocused && searchQuery.trim().length > 0 && (
+                  <div className="absolute right-0 top-full mt-2 w-80 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-80 overflow-y-auto animate-page-enter">
+                    {matchedProducts.length > 0 ? (
+                      <div className="divide-y divide-slate-100">
+                        {matchedProducts.slice(0, 6).map((p) => {
+                          const effectivePrice = p.discountPrice ?? p.price;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                setSearchFocused(false);
+                                navigate(`/product/${p.slug || p.id}`);
+                              }}
+                              className="w-full flex items-center gap-3 p-3 text-left hover:bg-[#F4F8FC] transition-colors cursor-pointer"
+                            >
+                              <img
+                                src={p.images[0]}
+                                alt={lang === 'bn' ? p.nameBn : p.nameEn}
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 rounded-lg object-cover bg-slate-100 shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-[#0F1E33] truncate">
+                                  {lang === 'bn' ? p.nameBn : p.nameEn}
+                                </p>
+                                <p className="text-[11px] text-[#64748B] truncate">
+                                  {lang === 'bn' ? p.categoryBn : p.categoryEn} · {p.sku}
+                                </p>
+                              </div>
+                              <div className="text-xs font-bold text-[#0F1E33] tabular-nums shrink-0">
+                                ৳{effectivePrice.toLocaleString()}
+                              </div>
+                            </button>
+                          );
+                        })}
+                        {matchedProducts.length > 6 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchFocused(false);
+                              navigate(`/shop?q=${encodeURIComponent(searchQuery.trim())}`);
+                            }}
+                            className="w-full py-2.5 text-center text-xs font-semibold text-[#1677FF] hover:bg-[#F4F8FC] cursor-pointer"
+                          >
+                            {t.search.viewAll} ({matchedProducts.length})
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="p-5 text-center space-y-1.5">
+                        <SearchLottieAnim
+                          className="w-9 h-9 mx-auto"
+                          triggerKey={1}
+                          label={t.search.noResults}
+                        />
+                        <p className="text-xs font-semibold text-[#0F1E33]">
+                          {t.search.noResults}
+                        </p>
+                        <p className="text-[11px] text-[#64748B]">{t.search.noResultsHint}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Mobile Compact Search Trigger */}
+            {showSearchBar && (
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(true)}
+                aria-label={t.searchModal.title}
+                className="md:hidden h-9 w-9 flex items-center justify-center rounded-full border border-slate-200 bg-[#F4F8FC] text-[#0F1E33] hover:bg-[#EFF6FF] active:scale-95 transition-all cursor-pointer"
+              >
+                <SearchIcon className="w-4 h-4" />
+              </button>
+            )}
+
             {settings.language.showSwitcher && (
               <button
                 type="button"
                 onClick={toggleLang}
                 aria-label="Switch language"
-                className="h-7 sm:h-8 px-2 sm:px-2.5 flex items-center gap-1 rounded-full border border-[var(--dhr-border)] bg-[var(--dhr-card)]/90 text-[11px] font-semibold hover:bg-[var(--dhr-surface)] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-8 sm:h-9 px-2.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-[#0F1E33] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Globe className="w-3 h-3 text-[var(--dhr-accent)] shrink-0" />
+                <Globe className="w-3.5 h-3.5 text-[#1677FF] shrink-0" />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => navigate('/wishlist')}
-              aria-label={t.nav.wishlist}
-              className="hidden md:flex relative min-h-[38px] min-w-[38px] items-center justify-center rounded-lg hover:bg-[var(--dhr-surface)] active:scale-95 transition-all cursor-pointer"
+              onClick={() => navigate('/account')}
+              aria-label={t.nav.account}
+              title={
+                !isCustomerPreview && user
+                  ? customerProfile?.name || user.displayName || t.nav.account
+                  : t.nav.account
+              }
+              className="relative h-9 px-2.5 flex items-center gap-1.5 rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Heart className="w-[19px] h-[19px]" />
-              {wishlistIds.length > 0 && (
-                <span className="absolute top-1 right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-[10px] font-semibold flex items-center justify-center tabular-nums">
-                  {wishlistIds.length}
+              <UserIcon className="w-4 h-4 text-[#0F1E33]" />
+              {!isCustomerPreview && user ? (
+                <span className="hidden xl:inline text-xs font-semibold max-w-[76px] truncate">
+                  {(customerProfile?.name || user.displayName || t.nav.account).split(' ')[0]}
                 </span>
+              ) : null}
+              {!isCustomerPreview && user && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"
+                />
               )}
             </button>
 
@@ -253,157 +491,28 @@ export const Header: React.FC = () => {
                 setIsCartOpen(true);
               }}
               aria-label={t.nav.cart}
-              className="hidden sm:flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg hover:bg-[var(--dhr-surface)] active:scale-95 transition-all cursor-pointer"
+              className="relative h-9 w-9 sm:w-10 flex items-center justify-center rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all shrink-0 cursor-pointer"
             >
-              <ShoppingBagAnim bounceKey={bagBounceKey} count={cartCount} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('/account')}
-              aria-label={t.nav.account}
-              className="flex items-center gap-1.5 h-8 md:h-9 px-2.5 md:px-3 rounded-full border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-[11px] sm:text-xs font-semibold text-[var(--dhr-ink)] hover:border-[var(--dhr-accent)] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <UserIcon className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
-              <span>
-                {!isCustomerPreview && user
-                  ? user.displayName?.split(' ')[0] || t.nav.account
-                  : lang === 'bn'
-                  ? 'লগইন'
-                  : 'Login'}
+              <span className="sr-only">
+                <ShoppingBagAnim bounceKey={bagBounceKey} count={cartCount} />
+              </span>
+              <ShoppingCart className="w-[18px] h-[18px]" />
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                {cartCount}
               </span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Prominent Rounded Search Bar (Below Sticky Header, Non-Sticky) */}
-      {showSearchBar && (
-        <div className="bg-[var(--dhr-canvas)] border-b border-[var(--dhr-border)]/60 py-2.5 px-3 sm:px-4 md:px-6">
-          <div ref={searchBoxRef} className="max-w-4xl mx-auto relative">
-            <form
-              onSubmit={handleSearchSubmit}
-              className="flex items-center gap-2 rounded-full border-2 border-[var(--dhr-accent)]/85 bg-[var(--dhr-card)] p-1 pl-4 shadow-xs focus-within:border-[var(--dhr-accent)] transition-colors"
-            >
-              <span className="text-[var(--dhr-muted)] flex items-center shrink-0">
-                <SearchStateIcon state={searchIconState} triggerKey={searchTapKey} className="w-4 h-4" />
-              </span>
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onFocus={() => setSearchFocused(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSearchFocused(true);
-                }}
-                placeholder={t.search.placeholder}
-                className="w-full min-w-0 bg-transparent text-xs sm:text-sm text-[var(--dhr-ink)] placeholder:text-[var(--dhr-muted)] focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSearchIconState('idle');
-                    searchInputRef.current?.focus();
-                  }}
-                  className="p-1.5 text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)] shrink-0 cursor-pointer"
-                  aria-label="Clear search"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                type="submit"
-                className="h-9 sm:h-10 px-4 sm:px-6 rounded-full bg-[var(--dhr-accent)] hover:bg-[var(--dhr-accent-hover)] text-[var(--dhr-accent-fg)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
-              >
-                <SearchLottieAnim
-                  className="w-4 h-4"
-                  inverted
-                  triggerKey={searchTapKey}
-                  playOnClick={false}
-                  label={lang === 'bn' ? 'খুঁজুন' : 'Search'}
-                />
-                <span>{lang === 'bn' ? 'খুঁজুন' : 'Search'}</span>
-              </button>
-            </form>
-
-            {/* Live Search Suggestions Dropdown */}
-            {searchFocused && searchQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-2 z-50 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl shadow-xl overflow-hidden max-h-80 overflow-y-auto animate-page-enter">
-                {matchedProducts.length > 0 ? (
-                  <div className="divide-y divide-[var(--dhr-border)]">
-                    {matchedProducts.slice(0, 6).map((p) => {
-                      const effectivePrice = p.discountPrice ?? p.price;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            setSearchFocused(false);
-                            navigate(`/product/${p.slug || p.id}`);
-                          }}
-                          className="w-full flex items-center gap-3 p-3 text-left hover:bg-[var(--dhr-surface)]/50 transition-colors cursor-pointer"
-                        >
-                          <img
-                            src={p.images[0]}
-                            alt={lang === 'bn' ? p.nameBn : p.nameEn}
-                            referrerPolicy="no-referrer"
-                            className="w-12 h-12 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-[var(--dhr-ink)] truncate">
-                              {lang === 'bn' ? p.nameBn : p.nameEn}
-                            </p>
-                            <p className="text-xs text-[var(--dhr-muted)] truncate">
-                              {lang === 'bn' ? p.categoryBn : p.categoryEn} · {p.sku}
-                            </p>
-                          </div>
-                          <div className="text-sm font-semibold text-[var(--dhr-ink)] tabular-nums shrink-0">
-                            ৳{effectivePrice.toLocaleString()}
-                          </div>
-                        </button>
-                      );
-                    })}
-                    {matchedProducts.length > 6 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchFocused(false);
-                          navigate(`/shop?q=${encodeURIComponent(searchQuery.trim())}`);
-                        }}
-                        className="w-full py-2.5 text-center text-xs font-semibold text-[var(--dhr-accent)] hover:bg-[var(--dhr-surface)]/50 cursor-pointer"
-                      >
-                        {t.search.viewAll} ({matchedProducts.length})
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="p-6 text-center space-y-2">
-                    <SearchLottieAnim
-                      className="w-10 h-10 mx-auto"
-                      triggerKey={1}
-                      label={t.search.noResults}
-                    />
-                    <p className="text-sm font-semibold text-[var(--dhr-ink)]">{t.search.noResults}</p>
-                    <p className="text-xs text-[var(--dhr-muted)]">{t.search.noResultsHint}</p>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Mobile Collapsible Drawer (Zero Admin Links) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
             className="fixed inset-0 bg-black/40 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative w-72 max-w-[82vw] h-full bg-[var(--dhr-canvas)] border-r border-[var(--dhr-border)] p-5 flex flex-col justify-between z-10 overflow-y-auto">
+          <aside className="relative w-72 max-w-[82vw] h-full bg-white border-r border-slate-200 p-5 flex flex-col justify-between z-10 overflow-y-auto">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <BrandLogo
@@ -417,7 +526,7 @@ export const Header: React.FC = () => {
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close menu"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--dhr-surface)]"
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -425,8 +534,10 @@ export const Header: React.FC = () => {
               <nav className="flex flex-col gap-1 text-sm font-medium">
                 {[
                   { path: '/', label: t.nav.home },
-                  { path: '/shop', label: t.nav.shop },
+                  { path: '/shop', label: lang === 'bn' ? 'পণ্যসমূহ' : t.nav.shop },
                   { path: '/categories', label: t.nav.categories },
+                  { path: '/shop?filter=offers', label: lang === 'bn' ? 'অফার' : 'Offers' },
+                  { path: '/#reviews', label: lang === 'bn' ? 'রিভিউ' : 'Reviews' },
                   { path: '/wishlist', label: `${t.nav.wishlist}${wishlistIds.length > 0 ? ` (${wishlistIds.length})` : ''}` },
                   { path: '/track', label: t.nav.track },
                   { path: '/about', label: t.nav.about },
@@ -440,12 +551,12 @@ export const Header: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      navigate(item.path);
+                      handleNavClick(item.path);
                     }}
                     className={`min-h-[44px] px-3 rounded-lg text-left transition-colors ${
                       currentPath === item.path
-                        ? 'bg-[var(--dhr-surface)] font-semibold text-[var(--dhr-ink)]'
-                        : 'text-[var(--dhr-muted)] hover:bg-[var(--dhr-surface)]/50'
+                        ? 'bg-[#EFF6FF] font-semibold text-[#1677FF]'
+                        : 'text-[#334155] hover:bg-slate-100/80'
                     }`}
                   >
                     {item.label}
@@ -454,18 +565,18 @@ export const Header: React.FC = () => {
               </nav>
             </div>
 
-            <div className="pt-4 border-t border-[var(--dhr-border)] text-xs text-[var(--dhr-muted)]">
-              <p className="font-semibold text-[var(--dhr-ink)]">{storeName}</p>
+            <div className="pt-4 border-t border-slate-200 text-xs text-[#64748B]">
+              <p className="font-semibold text-[#0F1E33]">{storeName}</p>
               <p className="mt-0.5">{lang === 'bn' ? settings.contact.addressBn : settings.contact.addressEn}</p>
             </div>
           </aside>
         </div>
       )}
 
-      {/* Premium Floating Glassmorphism Mobile Bottom Navigation: strictly 5 tabs */}
+      {/* Floating Glassmorphism Mobile Bottom Navigation: strictly 5 tabs */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 h-[60px] rounded-2xl bg-[var(--dhr-canvas)]/82 backdrop-blur-xl border border-white/55 ring-1 ring-black/8 shadow-[0_10px_30px_rgba(31,26,22,0.12)] grid grid-cols-5 items-center px-1"
+        className="md:hidden fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 h-[58px] rounded-2xl bg-white/88 backdrop-blur-xl border border-white/60 ring-1 ring-black/8 shadow-[0_10px_30px_rgba(15,30,51,0.12)] grid grid-cols-5 items-center px-1"
       >
         {[
           { path: '/', label: t.nav.home, icon: Home },
@@ -492,10 +603,10 @@ export const Header: React.FC = () => {
                   navigate(tab.path);
                 }
               }}
-              className={`group h-[48px] mx-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 relative transition-all duration-200 active:scale-92 cursor-pointer ${
+              className={`group h-[46px] mx-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 relative transition-all duration-200 active:scale-92 cursor-pointer ${
                 active
-                  ? 'text-[var(--dhr-accent)] bg-[var(--dhr-accent)]/10'
-                  : 'text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)]'
+                  ? 'text-[#1677FF] bg-[#EFF6FF]'
+                  : 'text-[#64748B] hover:text-[#0F1E33]'
               }`}
             >
               <span className="relative flex items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5">
@@ -515,7 +626,7 @@ export const Header: React.FC = () => {
                   />
                 )}
                 {tab.badge !== undefined && tab.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-[10px] font-semibold flex items-center justify-center tabular-nums shadow-xs">
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums shadow-xs">
                     {tab.badge}
                   </span>
                 )}

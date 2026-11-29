@@ -14,6 +14,7 @@ import {
   Globe,
   Image as ImageIcon,
   ImagePlus,
+  KeyRound,
   Layers,
   Layout,
   LayoutDashboard,
@@ -97,6 +98,7 @@ import { AdminPopupsPanel } from './admin/AdminPopupsPanel';
 import { AdminPromotionsPanel } from './admin/AdminPromotionsPanel';
 import { AdminSeoPanel } from './admin/AdminSeoPanel';
 import { AdminBackupPanel } from './admin/AdminBackupPanel';
+import { AdminAuthSettingsPanel } from './admin/AdminAuthSettingsPanel';
 import { DhrAiAssistantPanel } from '../components/admin/DhrAiAssistantPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -454,6 +456,7 @@ export const AdminDashboardPage: React.FC = () => {
       labelBn: 'AI ও নিরাপত্তা',
       items: [
         { key: 'ai', label: t.admin.modules.ai, icon: Wand2 },
+        { key: 'authSettings', label: t.admin.modules.authSettings, icon: KeyRound },
         { key: 'admins', label: t.admin.modules.admins, icon: Shield },
       ],
     },
@@ -1790,8 +1793,19 @@ export const AdminDashboardPage: React.FC = () => {
                     ) : (
                       customers.map((c) => (
                         <tr key={c.uid}>
-                          <td className="p-3 font-semibold">{c.name}</td>
-                          <td className="p-3">{c.email || '—'}</td>
+                          <td className="p-3 font-semibold">
+                            <div>{c.name}</div>
+                            {c.username && (
+                              <div className="text-[11px] font-normal text-[var(--dhr-muted)]">
+                                @{c.username}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            {c.email && !c.email.endsWith('@customer.dhrbazar.app')
+                              ? c.email
+                              : c.phone || '—'}
+                          </td>
                           <td className="p-3 tabular-nums">{(c.wishlistIds || []).length}</td>
                           <td className="p-3 tabular-nums">{(c.savedAddresses || []).length}</td>
                           {isOwnerSuperAdmin && (
@@ -1870,6 +1884,9 @@ export const AdminDashboardPage: React.FC = () => {
               section={effectiveModule}
               onDirtyChange={setHasUnsavedChanges}
             />
+          )}
+          {effectiveModule === 'authSettings' && (
+            <AdminAuthSettingsPanel onDirtyChange={setHasUnsavedChanges} />
           )}
           {effectiveModule === 'admins' && <AdminUsersPanel />}
         </main>

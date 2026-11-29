@@ -1311,6 +1311,7 @@ const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
   { key: 'footer', label: 'Footer' },
   { key: 'animations', label: 'Animations' },
   { key: 'website', label: 'Website' },
+  { key: 'authSettings', label: 'Customer Auth' },
 ];
 
 function defaultPermissionsForRole(role: 'admin' | 'manager' | 'staff'): AdminModuleKey[] {
