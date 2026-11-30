@@ -480,6 +480,8 @@ export const ALL_SUPER_ADMIN_PERMISSIONS: AdminModuleKey[] = [
   'animations',
   'memos',
   'website',
+  'history',
+  'recycleBin',
   'authSettings',
   'admins',
 ];
@@ -1097,9 +1099,10 @@ export async function saveSettingsSectionAdmin<K extends keyof AllSettings>(
 ) {
   const path = `settings/${key}`;
   try {
+    const cleanData = JSON.parse(JSON.stringify(data ?? null));
     await setDoc(doc(db, 'settings', key), {
       key,
-      data,
+      data: cleanData,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

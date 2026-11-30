@@ -318,6 +318,41 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "email", "lang", "createdAt"]
+    },
+    "SiteVersionSnapshot": {
+      "title": "SiteVersionSnapshot",
+      "description": "Database-backed Undo/Redo and Version History snapshot for visual & storefront settings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIndex": { "type": "number" },
+        "actionLabelBn": { "type": "string", "maxLength": 160 },
+        "actionLabelEn": { "type": "string", "maxLength": 160 },
+        "module": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "snapshot": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderIndex", "actionLabelBn", "actionLabelEn", "module", "actorUid", "actorName", "createdAtIso", "snapshot", "createdAt"]
+    },
+    "RecycleBinItem": {
+      "title": "RecycleBinItem",
+      "description": "Soft-deleted visual/marketing storefront configuration item for safe recovery",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["banner", "category", "coupon", "popup", "builderSection", "siteSnapshot"] },
+        "originalId": { "type": "string", "maxLength": 128 },
+        "titleEn": { "type": "string", "maxLength": 200 },
+        "titleBn": { "type": "string", "maxLength": 200 },
+        "deletedBy": { "type": "string", "maxLength": 120 },
+        "deletedAtIso": { "type": "string", "maxLength": 64 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "itemType", "originalId", "titleEn", "titleBn", "deletedBy", "deletedAtIso", "payload", "createdAt"]
     }
   },
   "firestore": {
@@ -388,6 +423,14 @@
     "/newsletterSubscribers/{subId}": {
       "schema": { "$ref": "#/entities/NewsletterSubscriber" },
       "description": "Private customer email newsletter signups"
+    },
+    "/siteVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/SiteVersionSnapshot" },
+      "description": "Admin visual configuration Undo/Redo and Version History snapshots"
+    },
+    "/recycleBin/{itemId}": {
+      "schema": { "$ref": "#/entities/RecycleBinItem" },
+      "description": "Soft-deleted banners, categories, coupons, popups, and builder sections"
     }
   }
 }

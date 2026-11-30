@@ -405,6 +405,10 @@ export const DEFAULT_SETTINGS: AllSettings = {
     orderProgressEnabled: true,
     orderSuccessEnabled: true,
     orderSuccessLottieUrl: '',
+    scrollRevealEnabled: true,
+    scrollRevealStyle: 'fade-up',
+    scrollRevealDurationMs: 420,
+    scrollRevealDelayMs: 0,
   },
   website: {
     storeNameEn: 'DHR Bazar',
@@ -435,6 +439,12 @@ export const DEFAULT_SETTINGS: AllSettings = {
   builderDraft: DEFAULT_BUILDER_CONFIG,
   builderPublished: DEFAULT_BUILDER_CONFIG,
   builderHistory: DEFAULT_BUILDER_HISTORY,
+  visualDraft: {},
+  versionControl: {
+    activeIndex: -1,
+    activeVersionId: '',
+    versionIds: [],
+  },
   customerAuth: DEFAULT_CUSTOMER_AUTH,
 };
 

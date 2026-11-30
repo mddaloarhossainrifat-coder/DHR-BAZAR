@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FolderTree,
   Globe,
+  History,
   Image as ImageIcon,
   ImagePlus,
   KeyRound,
@@ -32,12 +33,14 @@ import {
   Phone,
   Plus,
   Printer,
+  Redo2,
   Search,
   Settings,
   Shield,
   Sparkles,
   Trash2,
   Truck,
+  Undo2,
   Users,
   Wand2,
   X,
@@ -99,6 +102,8 @@ import { AdminPromotionsPanel } from './admin/AdminPromotionsPanel';
 import { AdminSeoPanel } from './admin/AdminSeoPanel';
 import { AdminBackupPanel } from './admin/AdminBackupPanel';
 import { AdminAuthSettingsPanel } from './admin/AdminAuthSettingsPanel';
+import { AdminHistoryPanel } from './admin/AdminHistoryPanel';
+import { AdminRecycleBinPanel } from './admin/AdminRecycleBinPanel';
 import { DhrAiAssistantPanel } from '../components/admin/DhrAiAssistantPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -132,6 +137,12 @@ export const AdminDashboardPage: React.FC = () => {
     products,
     categories,
     settings,
+    recycleBin,
+    canGlobalUndo,
+    canGlobalRedo,
+    isUndoRedoBusy,
+    globalUndo,
+    globalRedo,
     showToast,
   } = useStore();
   const t = useT(lang);
@@ -382,82 +393,84 @@ export const AdminDashboardPage: React.FC = () => {
   const navGroups: NavGroupDef[] = [
     {
       id: 'overview',
-      labelEn: 'Overview & Analytics',
-      labelBn: 'ওভারভিউ ও রিপোর্ট',
+      labelEn: 'ওভারভিউ ও প্রিভিউ',
+      labelBn: 'ওভারভিউ ও প্রিভিউ',
       items: [
-        { key: 'overview', label: t.admin.modules.overview, icon: LayoutDashboard },
-        { key: 'reports', label: t.admin.modules.reports, icon: BarChart3 },
-        { key: 'preview', label: t.admin.modules.preview, icon: Monitor },
+        { key: 'overview', label: 'ওভারভিউ', icon: LayoutDashboard },
+        { key: 'reports', label: 'বিক্রয় ও রিপোর্ট', icon: BarChart3 },
+        { key: 'preview', label: 'মোবাইল প্রিভিউ', icon: Monitor },
       ],
     },
     {
       id: 'design',
-      labelEn: 'Website Builder & Design',
-      labelBn: 'ওয়েবসাইট বিল্ডার ও ডিজাইন',
+      labelEn: 'ডিজাইন নিয়ন্ত্রণ ও প্রকাশনা',
+      labelBn: 'ডিজাইন নিয়ন্ত্রণ ও প্রকাশনা',
       items: [
-        { key: 'builder', label: t.admin.modules.builder, icon: Paintbrush },
-        { key: 'banners', label: t.admin.modules.banners, icon: ImageIcon },
-        { key: 'sections', label: t.admin.modules.sections, icon: Layout },
-        { key: 'logo', label: t.admin.modules.logo, icon: ImagePlus },
-        { key: 'theme', label: t.admin.modules.theme, icon: Palette },
-        { key: 'animations', label: t.admin.modules.animations, icon: Sparkles },
+        { key: 'builder', label: 'লাইভ ওয়েবসাইট এডিটর', icon: Paintbrush },
+        { key: 'banners', label: 'হিরো ব্যানার', icon: ImageIcon },
+        { key: 'sections', label: 'হোমপেজ ও মেনু', icon: Layout },
+        { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং', icon: ImagePlus },
+        { key: 'theme', label: 'থিম ও রঙ', icon: Palette },
+        { key: 'animations', label: 'অ্যানিমেশন স্টুডিও', icon: Sparkles },
+        { key: 'history', label: 'পরিবর্তনের ইতিহাস', icon: History },
+        { key: 'recycleBin', label: 'রিসাইকেল বিন', icon: Trash2 },
       ],
     },
     {
       id: 'marketing',
-      labelEn: 'Marketing & Popups',
-      labelBn: 'মার্কেটিং ও পপআপ',
+      labelEn: 'মার্কেটিং ও অফার',
+      labelBn: 'মার্কেটিং ও অফার',
       items: [
-        { key: 'popups', label: t.admin.modules.popups, icon: Megaphone },
-        { key: 'flashSale', label: t.admin.modules.flashSale, icon: Zap },
-        { key: 'coupons', label: t.admin.modules.coupons, icon: Percent },
+        { key: 'popups', label: 'প্রোমো পপআপ', icon: Megaphone },
+        { key: 'flashSale', label: 'ঘোষণা ও ফ্ল্যাশ সেল', icon: Zap },
+        { key: 'coupons', label: 'ডিসকাউন্ট ও কুপন', icon: Percent },
       ],
     },
     {
       id: 'catalog',
-      labelEn: 'Catalog & Inventory',
-      labelBn: 'ক্যাটালগ ও স্টক',
+      labelEn: 'পণ্য ও স্টক',
+      labelBn: 'পণ্য ও স্টক',
       items: [
-        { key: 'products', label: t.admin.modules.products, icon: Box },
-        { key: 'categories', label: t.admin.modules.categories, icon: FolderTree },
-        { key: 'inventory', label: t.admin.modules.inventory, icon: Layers },
-        { key: 'reviews', label: t.admin.modules.reviews, icon: MessageSquare },
+        { key: 'products', label: 'পণ্যসমূহ', icon: Box },
+        { key: 'categories', label: 'ক্যাটাগরি', icon: FolderTree },
+        { key: 'inventory', label: 'স্টক ও ইনভেন্টরি', icon: Layers },
+        { key: 'reviews', label: 'রিভিউ ও রেটিং', icon: MessageSquare },
       ],
     },
     {
       id: 'orders',
-      labelEn: 'Orders & Tracking',
+      labelEn: 'অর্ডার ও ট্র্যাকিং',
       labelBn: 'অর্ডার ও ট্র্যাকিং',
       items: [
-        { key: 'orders', label: t.admin.modules.orders, icon: Package },
-        { key: 'tracking', label: t.admin.modules.tracking, icon: Navigation },
-        { key: 'memos', label: t.admin.modules.memos, icon: Printer },
-        { key: 'customers', label: t.admin.modules.customers, icon: Users },
+        { key: 'orders', label: 'অর্ডারসমূহ', icon: Package },
+        { key: 'tracking', label: 'ট্র্যাকিং স্টুডিও', icon: Navigation },
+        { key: 'memos', label: 'অর্ডার মেমো (৫৮মিমি)', icon: Printer },
+        { key: 'customers', label: 'ক্রেতা তালিকা', icon: Users },
       ],
     },
     {
       id: 'settings',
-      labelEn: 'Settings, SEO & Backup',
-      labelBn: 'সেটিংস, SEO ও ব্যাকআপ',
+      labelEn: 'প্রকাশনা নিয়ন্ত্রণ, SEO ও ব্যাকআপ',
+      labelBn: 'প্রকাশনা নিয়ন্ত্রণ, SEO ও ব্যাকআপ',
       items: [
-        { key: 'seo', label: t.admin.modules.seo, icon: Globe },
-        { key: 'locations', label: t.admin.modules.locations, icon: MapPin },
-        { key: 'delivery', label: t.admin.modules.delivery, icon: Truck },
-        { key: 'contact', label: t.admin.modules.contact, icon: Phone },
-        { key: 'footer', label: t.admin.modules.footer, icon: LayoutDashboard },
-        { key: 'language', label: t.admin.modules.language, icon: Globe },
-        { key: 'website', label: t.admin.modules.website, icon: Settings },
-        { key: 'backup', label: t.admin.modules.backup, icon: Database },
+        { key: 'seo', label: 'গুগল SEO ও ইনডেক্সিং', icon: Globe },
+        { key: 'locations', label: 'বাংলাদেশ লোকেশন', icon: MapPin },
+        { key: 'delivery', label: 'ডেলিভারি চার্জ', icon: Truck },
+        { key: 'contact', label: 'যোগাযোগ ও হোয়াটসঅ্যাপ', icon: Phone },
+        { key: 'footer', label: 'ফুটার নিয়ন্ত্রণ', icon: LayoutDashboard },
+        { key: 'language', label: 'ভাষা সেটিংস', icon: Globe },
+        { key: 'website', label: 'ওয়েবসাইট ও ফায়ারবেস', icon: Settings },
+        { key: 'backup', label: 'ব্যাকআপ ও রিস্টোর', icon: Database },
       ],
     },
     {
       id: 'security',
-      labelEn: 'AI & Security',
+      labelEn: 'AI ও নিরাপত্তা',
       labelBn: 'AI ও নিরাপত্তা',
       items: [
-        { key: 'ai', label: t.admin.modules.ai, icon: Wand2 },
-        { key: 'authSettings', label: t.admin.modules.authSettings, icon: KeyRound },
-        { key: 'admins', label: t.admin.modules.admins, icon: Shield },
+        { key: 'ai', label: 'DHR AI অ্যাসিস্ট্যান্ট', icon: Wand2 },
+        { key: 'authSettings', label: 'গ্রাহক লগইন ও নিরাপত্তা', icon: KeyRound },
+        { key: 'admins', label: 'অ্যাডমিন টিম', icon: Shield },
       ],
     },
   ];
@@ -1123,16 +1136,60 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Persistent Global DB Undo & Redo */}
+            <div className="inline-flex items-center rounded-lg border border-[var(--dhr-border)] bg-[var(--dhr-card)] p-0.5">
+              <button
+                type="button"
+                disabled={!canGlobalUndo || isUndoRedoBusy}
+                onClick={() => void globalUndo()}
+                title="পূর্বাবস্থায় ফেরান (Undo)"
+                className="min-h-[32px] px-2 rounded-md text-xs font-semibold inline-flex items-center gap-1 hover:bg-[var(--dhr-surface)] disabled:opacity-35 cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">পূর্বাবস্থায়</span>
+              </button>
+              <button
+                type="button"
+                disabled={!canGlobalRedo || isUndoRedoBusy}
+                onClick={() => void globalRedo()}
+                title="পুনরায় করুন (Redo)"
+                className="min-h-[32px] px-2 rounded-md text-xs font-semibold inline-flex items-center gap-1 hover:bg-[var(--dhr-surface)] disabled:opacity-35 cursor-pointer"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">পুনরায়</span>
+              </button>
+            </div>
+
+            {allowedNavItems.some((n) => n.key === 'recycleBin') && (
+              <button
+                type="button"
+                onClick={() => requestModuleChange('recycleBin')}
+                title="রিসাইকেল বিন"
+                className={`relative min-h-[36px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  effectiveModule === 'recycleBin'
+                    ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] border-transparent'
+                    : 'border-[var(--dhr-border)] bg-[var(--dhr-card)] hover:bg-[var(--dhr-surface)]'
+                }`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {recycleBin.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold tabular-nums">
+                    {recycleBin.length}
+                  </span>
+                )}
+              </button>
+            )}
+
             {/* Global Search (Ctrl/Cmd + K) */}
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
               className="h-9 px-2.5 sm:px-3 rounded-lg border border-[var(--dhr-border)] bg-[var(--dhr-card)] hover:bg-[var(--dhr-surface)] text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
-              title="Global Admin Search (Ctrl+K)"
+              title="অ্যাডমিন সার্চ (Ctrl+K)"
             >
               <Search className="w-3.5 h-3.5 text-[var(--dhr-muted)]" />
-              <span className="hidden md:inline text-[var(--dhr-muted)]">Search admin...</span>
+              <span className="hidden xl:inline text-[var(--dhr-muted)]">খুঁজুন...</span>
               <kbd className="hidden sm:inline px-1.5 py-0.5 rounded bg-[var(--dhr-surface)] text-[10px] font-mono-tabular text-[var(--dhr-muted)]">
                 ⌘K
               </kbd>
@@ -1146,10 +1203,10 @@ export const AdminDashboardPage: React.FC = () => {
                 className="h-9 px-2.5 sm:px-3 rounded-lg bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Quick Create</span>
+                <span className="hidden sm:inline">দ্রুত তৈরি</span>
               </button>
               {quickCreateOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
+                <div className="absolute right-0 mt-2 w-56 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -1160,7 +1217,7 @@ export const AdminDashboardPage: React.FC = () => {
                     className="w-full px-3 py-2 rounded-lg text-left hover:bg-[var(--dhr-surface)] font-semibold flex items-center gap-2 cursor-pointer"
                   >
                     <Package className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
-                    <span>Manual COD Order</span>
+                    <span>নতুন ম্যানুয়াল অর্ডার</span>
                   </button>
                   <button
                     type="button"
@@ -1171,7 +1228,7 @@ export const AdminDashboardPage: React.FC = () => {
                     className="w-full px-3 py-2 rounded-lg text-left hover:bg-[var(--dhr-surface)] font-semibold flex items-center gap-2 cursor-pointer"
                   >
                     <Box className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
-                    <span>Add New Product</span>
+                    <span>নতুন পণ্য যোগ করুন</span>
                   </button>
                   <button
                     type="button"
@@ -1182,7 +1239,7 @@ export const AdminDashboardPage: React.FC = () => {
                     className="w-full px-3 py-2 rounded-lg text-left hover:bg-[var(--dhr-surface)] font-semibold flex items-center gap-2 cursor-pointer"
                   >
                     <Megaphone className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
-                    <span>Promo Glass Popup</span>
+                    <span>প্রোমো পপআপ তৈরি</span>
                   </button>
                   <button
                     type="button"
@@ -1193,7 +1250,7 @@ export const AdminDashboardPage: React.FC = () => {
                     className="w-full px-3 py-2 rounded-lg text-left hover:bg-[var(--dhr-surface)] font-semibold flex items-center gap-2 cursor-pointer"
                   >
                     <Paintbrush className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
-                    <span>Website Builder</span>
+                    <span>লাইভ ওয়েবসাইট এডিটর</span>
                   </button>
                 </div>
               )}
@@ -1369,7 +1426,7 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="space-y-6">
               {/* Quick Shortcuts Bar */}
               <div className="flex flex-wrap items-center gap-2">
-                {(['builder', 'popups', 'flashSale', 'products', 'orders', 'seo', 'backup'] as AdminModuleKey[])
+                {(['builder', 'history', 'recycleBin', 'preview', 'products', 'orders', 'backup'] as AdminModuleKey[])
                   .filter((k) => allowedNavItems.some((n) => n.key === k))
                   .map((k) => {
                     const mod = allowedNavItems.find((n) => n.key === k)!;
@@ -1840,6 +1897,8 @@ export const AdminDashboardPage: React.FC = () => {
           {effectiveModule === 'builder' && (
             <AdminWebsiteBuilderPanel onDirtyChange={setHasUnsavedChanges} />
           )}
+          {effectiveModule === 'history' && <AdminHistoryPanel />}
+          {effectiveModule === 'recycleBin' && <AdminRecycleBinPanel />}
           {effectiveModule === 'popups' && (
             <AdminPopupsPanel onDirtyChange={setHasUnsavedChanges} />
           )}

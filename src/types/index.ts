@@ -366,6 +366,10 @@ export interface AnimationSettings {
   orderProgressEnabled: boolean;
   orderSuccessEnabled: boolean;
   orderSuccessLottieUrl: string;
+  scrollRevealEnabled?: boolean;
+  scrollRevealStyle?: 'fade-up' | 'fade-in' | 'slide-left' | 'zoom-subtle' | 'none';
+  scrollRevealDurationMs?: number;
+  scrollRevealDelayMs?: number;
 }
 
 export interface WebsiteSettings {
@@ -553,6 +557,8 @@ export interface BuilderSectionBlock {
     collectionSource?: 'featured' | 'newArrivals' | 'bestSellers' | 'specialOffers' | 'all' | 'category';
     categoryId?: string;
     itemLimit?: number;
+    customEyebrowEn?: string;
+    customEyebrowBn?: string;
     customHeadingEn?: string;
     customHeadingBn?: string;
     customBodyEn?: string;
@@ -563,6 +569,23 @@ export interface BuilderSectionBlock {
     customCtaLink?: string;
     bgColor?: string;
     textColor?: string;
+    buttonBgColor?: string;
+    buttonTextColor?: string;
+    borderColor?: string;
+    borderWidthPx?: number;
+    borderRadiusPx?: number;
+    fontSizePx?: number;
+    headingSizePx?: number;
+    textAlign?: 'left' | 'center' | 'right';
+    fontFamilyOverride?: 'inherit' | 'editorial' | 'modern' | 'classic';
+    marginYpx?: number;
+    paddingXpx?: number;
+    paddingYpx?: number;
+    maxWidthPx?: number;
+    hiddenElements?: string[];
+    animationEnabled?: boolean;
+    animationStyle?: 'inherit' | 'fade-up' | 'fade-in' | 'slide-left' | 'zoom-subtle' | 'none';
+    animationDelayMs?: number;
     paddingY?: 'sm' | 'md' | 'lg';
     cardLayout?: 'grid' | 'carousel';
   };
@@ -609,6 +632,69 @@ export interface NewsletterSubscriber {
   createdAt?: unknown;
 }
 
+export interface VisualDraftOverrides {
+  logo?: LogoSettings;
+  website?: WebsiteSettings;
+  theme?: ThemeConfig;
+  footer?: FooterSettings;
+  announcement?: AnnouncementSettings;
+  updatedAtIso?: string;
+}
+
+export interface SiteConfigSnapshot {
+  logo: LogoSettings;
+  website: WebsiteSettings;
+  theme: ThemeConfig;
+  footer: FooterSettings;
+  contact: ContactSettings;
+  sections: HomeSectionConfig[];
+  navigation: NavigationSettings;
+  promotions: PromotionSettings;
+  announcement: AnnouncementSettings;
+  animations: AnimationSettings;
+  builderPublished: BuilderConfig;
+}
+
+export interface SiteVersionSnapshot {
+  id: string;
+  orderIndex: number;
+  actionLabelBn: string;
+  actionLabelEn: string;
+  module: string;
+  actorUid: string;
+  actorName: string;
+  createdAtIso: string;
+  snapshot: SiteConfigSnapshot;
+  createdAt?: unknown;
+}
+
+export interface VersionControlState {
+  activeIndex: number;
+  activeVersionId: string;
+  versionIds: string[];
+  updatedAtIso?: string;
+}
+
+export type RecycleBinItemType =
+  | 'banner'
+  | 'category'
+  | 'coupon'
+  | 'popup'
+  | 'builderSection'
+  | 'siteSnapshot';
+
+export interface RecycleBinItem {
+  id: string;
+  itemType: RecycleBinItemType;
+  originalId: string;
+  titleEn: string;
+  titleBn: string;
+  deletedBy: string;
+  deletedAtIso: string;
+  payload: Record<string, unknown>;
+  createdAt?: unknown;
+}
+
 export interface AllSettings {
   theme: ThemeConfig;
   delivery: DeliverySettings;
@@ -630,6 +716,8 @@ export interface AllSettings {
   builderDraft?: BuilderConfig;
   builderPublished?: BuilderConfig;
   builderHistory?: BuilderHistorySettings;
+  visualDraft?: VisualDraftOverrides;
+  versionControl?: VersionControlState;
 }
 
 export type AdminRole = 'super_admin' | 'admin' | 'manager' | 'staff';
@@ -664,6 +752,8 @@ export type AdminModuleKey =
   | 'animations'
   | 'memos'
   | 'website'
+  | 'history'
+  | 'recycleBin'
   | 'authSettings'
   | 'admins';
 

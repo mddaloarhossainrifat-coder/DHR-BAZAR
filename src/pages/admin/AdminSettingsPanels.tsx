@@ -35,6 +35,7 @@ import {
   subscribeAdminUsers,
   uploadProductMedia,
 } from '../../services/firestoreService';
+import { recordGlobalVersion } from '../../services/versionHistoryService';
 import {
   AdminAuditLog,
   AdminInvite,
@@ -239,7 +240,7 @@ export const AdminLocationsPanel: React.FC = () => {
 };
 
 export const AdminThemePanel: React.FC = () => {
-  const { settings, previewTheme, setPreviewTheme, showToast } = useStore();
+  const { settings, adminAccount, previewTheme, setPreviewTheme, showToast } = useStore();
   const [draft, setDraft] = useState<ThemeConfig>(previewTheme || settings.theme);
 
   const applyPreview = (theme: ThemeConfig) => {
@@ -249,8 +250,16 @@ export const AdminThemePanel: React.FC = () => {
 
   const publishTheme = async () => {
     await saveSettingsSectionAdmin('theme', draft);
+    await recordGlobalVersion({
+      nextSettings: { ...settings, theme: draft },
+      previousSettings: settings,
+      actor: adminAccount,
+      actionLabelBn: `থিম রঙ পরিবর্তন (${draft.nameEn || 'কাস্টম'})`,
+      actionLabelEn: `Published theme (${draft.nameEn || 'Custom'})`,
+      module: 'theme',
+    });
     setPreviewTheme(null);
-    showToast('Theme published across customer website!', 'success');
+    showToast('থিম ও রঙ সফলভাবে ওয়েবসাইটে প্রকাশ করা হয়েছে!', 'success');
   };
 
   const resetDefault = async () => {
@@ -258,7 +267,15 @@ export const AdminThemePanel: React.FC = () => {
     setDraft(def);
     setPreviewTheme(null);
     await saveSettingsSectionAdmin('theme', def);
-    showToast('Restored default Warm White & Milk Cream theme', 'success');
+    await recordGlobalVersion({
+      nextSettings: { ...settings, theme: def },
+      previousSettings: settings,
+      actor: adminAccount,
+      actionLabelBn: 'ডিফল্ট থিমে প্রত্যাবর্তন',
+      actionLabelEn: 'Reset to default theme',
+      module: 'theme',
+    });
+    showToast('ডিফল্ট থিম ফিরিয়ে আনা হয়েছে!', 'success');
   };
 
   return (
@@ -267,10 +284,10 @@ export const AdminThemePanel: React.FC = () => {
         <div>
           <h2 className="font-display text-xl font-bold flex items-center gap-2">
             <Palette className="w-5 h-5 text-[var(--dhr-accent)]" />
-            <span>Theme Customization Studio</span>
+            <span>থিম ও রঙ নিয়ন্ত্রণ স্টুডিও (Theme Studio)</span>
           </h2>
           <p className="text-xs text-[var(--dhr-muted)]">
-            Preview presets or custom colors live before publishing to the customer storefront.
+            প্রকাশ করার আগে প্রিসেট বা কাস্টম রঙ লাইভ প্রিভিউ করে দেখুন। প্রতিটি পরিবর্তন স্বয়ংক্রিয়ভাবে ইতিহাসে সেভ থাকে।
           </p>
         </div>
         <button
@@ -279,7 +296,7 @@ export const AdminThemePanel: React.FC = () => {
           className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Default (#FFFDF8 / #F3EBDD)</span>
+          <span>ডিফল্ট থিম (#FFFDF8 / #F3EBDD)</span>
         </button>
       </div>
 
@@ -371,6 +388,7 @@ export const AdminSettingsFormsPanel: React.FC<{
   const [animations, setAnimations] = useState(settings.animations);
   const [website, setWebsite] = useState(settings.website);
   const [seeding, setSeeding] = useState(false);
+  const [animPreviewNonce, setAnimPreviewNonce] = useState(0);
 
   useEffect(() => {
     setDelivery(settings.delivery);
@@ -387,6 +405,24 @@ export const AdminSettingsFormsPanel: React.FC<{
   const save = async (key: typeof section, payload: unknown) => {
     await saveSettingsSectionAdmin(key, payload as never);
     onDirtyChange?.(false);
+    const labelBnMap: Record<typeof section, string> = {
+      delivery: 'ডেলিভারি চার্জ পরিবর্তন',
+      language: 'ভাষা সেটিংস পরিবর্তন',
+      footer: 'ফুটার তথ্য পরিবর্তন',
+      contact: 'যোগাযোগ ও সোশ্যাল তথ্য পরিবর্তন',
+      animations: 'অ্যানিমেশন সেটিংস পরিবর্তন',
+      website: 'ওয়েবসাইটের নাম ও মূল তথ্য পরিবর্তন',
+    };
+    if (key === 'website' || key === 'footer' || key === 'contact' || key === 'animations') {
+      await recordGlobalVersion({
+        nextSettings: { ...settings, [key]: payload },
+        previousSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: labelBnMap[key],
+        actionLabelEn: `Updated ${key} configuration`,
+        module: key,
+      });
+    }
     if (adminAccount) {
       await recordAdminAuditLog(
         adminAccount,
@@ -396,7 +432,7 @@ export const AdminSettingsFormsPanel: React.FC<{
         key
       );
     }
-    showToast('Settings saved to Firestore', 'success');
+    showToast('সেটিংস সফলভাবে সংরক্ষণ করা হয়েছে!', 'success');
   };
 
   if (section === 'delivery') {
@@ -764,82 +800,213 @@ export const AdminSettingsFormsPanel: React.FC<{
   }
 
   if (section === 'animations') {
+    const revealStyle = animations.scrollRevealStyle || 'fade-up';
+    const revealDur = animations.scrollRevealDurationMs || 420;
+    const revealEnabled = animations.scrollRevealEnabled !== false;
+
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 max-w-2xl">
-        <h2 className="font-display text-xl font-bold">Animation Management &amp; Lottie Asset Slots</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          {[
-            { key: 'shoppingBagEnabled', label: 'Shopping Bag Animation' },
-            { key: 'deliveryTruckEnabled', label: 'Delivery Truck Animation' },
-            { key: 'menuIconEnabled', label: 'Menu Icon Transition' },
-            { key: 'searchFeedbackEnabled', label: 'Search Check/Cross Animation' },
-            { key: 'orderProgressEnabled', label: 'Order Progress Bar Animation' },
-            { key: 'orderSuccessEnabled', label: 'Order Delivered Celebration' },
-          ].map((item) => (
-            <label key={item.key} className="flex items-center gap-2 p-3 rounded-xl bg-[var(--dhr-surface)]/50 cursor-pointer">
+      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-6 max-w-3xl">
+        <div>
+          <h2 className="font-display text-xl font-bold">
+            স্ক্রল ও লটি অ্যানিমেশন স্টুডিও (Animation Studio)
+          </h2>
+          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
+            হালকা স্ক্রল রিভিল অ্যানিমেশন ও আইকন মোশন নিয়ন্ত্রণ করুন — মোবাইল ও ডেস্কটপে দ্রুত ও স্মুথ পারফরম্যান্স বজায় রাখে।
+          </p>
+        </div>
+
+        {/* Scroll Reveal Animation Controls */}
+        <div className="p-4 rounded-2xl bg-[var(--dhr-surface)]/55 border border-[var(--dhr-border)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold">ওয়েবসাইট স্ক্রল অ্যানিমেশন (Scroll Reveal)</h3>
+              <p className="text-[11px] text-[var(--dhr-muted)]">
+                ক্রেতারা নিচে স্ক্রল করলে প্রোডাক্ট কার্ড ও সেকশনগুলো স্মুথভাবে ভেসে উঠবে।
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer px-3 py-1.5 rounded-xl bg-[var(--dhr-card)] border border-[var(--dhr-border)]">
               <input
                 type="checkbox"
-                checked={Boolean((animations as unknown as Record<string, unknown>)[item.key])}
-                onChange={(e) =>
-                  setAnimations({ ...animations, [item.key]: e.target.checked })
-                }
+                checked={revealEnabled}
+                onChange={(e) => {
+                  setAnimations({ ...animations, scrollRevealEnabled: e.target.checked });
+                  markDirty();
+                }}
               />
-              <span className="font-semibold">{item.label}</span>
+              <span>{revealEnabled ? 'চালু আছে' : 'বন্ধ আছে'}</span>
             </label>
-          ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">অ্যানিমেশন স্টাইল</label>
+              <select
+                value={revealStyle}
+                onChange={(e) => {
+                  setAnimations({
+                    ...animations,
+                    scrollRevealStyle: e.target.value as typeof revealStyle,
+                  });
+                  markDirty();
+                  setAnimPreviewNonce((n) => n + 1);
+                }}
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] font-medium"
+              >
+                <option value="fade-up">নিচ থেকে ভেসে ওঠা (Fade Up)</option>
+                <option value="fade-in">হালকা ফেড-ইন (Fade In)</option>
+                <option value="slide-left">পাশ থেকে স্লাইড (Slide Left)</option>
+                <option value="zoom-subtle">মৃদু জুম (Subtle Zoom)</option>
+                <option value="none">কোনোটিই নয় (বন্ধ)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">
+                গতি / সময় ({revealDur}ms)
+              </label>
+              <input
+                type="range"
+                min={250}
+                max={600}
+                step={20}
+                value={revealDur}
+                onChange={(e) => {
+                  setAnimations({ ...animations, scrollRevealDurationMs: Number(e.target.value) });
+                  markDirty();
+                }}
+                className="w-full accent-[var(--dhr-accent)] mt-2"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">ডিলে / বিলম্ব (ms)</label>
+              <input
+                type="number"
+                min={0}
+                max={400}
+                step={20}
+                value={animations.scrollRevealDelayMs || 0}
+                onChange={(e) => {
+                  setAnimations({ ...animations, scrollRevealDelayMs: Number(e.target.value) });
+                  markDirty();
+                }}
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] tabular-nums"
+              />
+            </div>
+          </div>
+
+          {/* Interactive Animation Preview Box */}
+          <div className="p-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] flex flex-wrap items-center justify-between gap-3">
+            <div
+              key={`${animPreviewNonce}-${revealStyle}-${revealEnabled}`}
+              style={{
+                transition: `opacity ${revealDur}ms ease-out, transform ${revealDur}ms ease-out`,
+                animation:
+                  revealEnabled && revealStyle !== 'none'
+                    ? undefined
+                    : 'none',
+              }}
+              className="flex items-center gap-3 animate-[fadeIn_0.4s_ease-out]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-[var(--dhr-accent)]/15 border border-[var(--dhr-accent)]/30 flex items-center justify-center text-xs font-bold text-[var(--dhr-accent)]">
+                DHR
+              </div>
+              <div className="text-xs">
+                <div className="font-bold">অ্যানিমেশন প্রিভিউ বক্স</div>
+                <div className="text-[11px] text-[var(--dhr-muted)]">
+                  স্টাইল: {revealStyle} · সময়: {revealDur}ms
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAnimPreviewNonce((n) => n + 1)}
+              className="px-3.5 py-2 rounded-xl bg-[var(--dhr-surface)] border border-[var(--dhr-border)] text-xs font-semibold hover:border-[var(--dhr-accent)] cursor-pointer"
+            >
+              প্রিভিউ পরীক্ষা করুন
+            </button>
+          </div>
         </div>
+
+        {/* Lottie Micro-Animation Toggles */}
+        <div className="space-y-3">
+          <h3 className="text-sm font-bold">মাইক্রো-ইন্টারঅ্যাকশন ও আইকন অ্যানিমেশন</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {[
+              { key: 'shoppingBagEnabled', label: 'শপিং ব্যাগ অ্যানিমেশন' },
+              { key: 'deliveryTruckEnabled', label: 'ডেলিভারি ট্রাক অ্যানিমেশন' },
+              { key: 'menuIconEnabled', label: 'মেনু আইকন ট্রানজিশন' },
+              { key: 'searchFeedbackEnabled', label: 'সার্চ ফিডব্যাক অ্যানিমেশন' },
+              { key: 'orderProgressEnabled', label: 'অর্ডার প্রগ্রেস অ্যানিমেশন' },
+              { key: 'orderSuccessEnabled', label: 'অর্ডার সম্পন্ন সেলিব্রেশন' },
+            ].map((item) => (
+              <label key={item.key} className="flex items-center gap-2 p-3 rounded-xl bg-[var(--dhr-surface)]/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean((animations as unknown as Record<string, unknown>)[item.key])}
+                  onChange={(e) => {
+                    setAnimations({ ...animations, [item.key]: e.target.checked });
+                    markDirty();
+                  }}
+                />
+                <span className="font-semibold">{item.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/70 border border-[var(--dhr-border)] flex items-center gap-3.5">
             <BoxOpenAnim className="w-12 h-12 shrink-0" forcePlay label="Box Open Lottie Preview" />
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">box open (Click to play)</div>
+              <div className="font-semibold">box open (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Order Confirmation, Tracking stages, Customer History, and Admin Orders.
+                অর্ডার কনফার্মেশন ও ট্র্যাকিং পেজে ব্যবহৃত হয়।
               </p>
             </div>
           </div>
           <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/70 border border-[var(--dhr-border)] flex items-center gap-3.5">
             <CartLottieAnim className="w-12 h-12 shrink-0" forcePlay label="Cart Lottie Preview" />
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">cart (Click to play)</div>
+              <div className="font-semibold">cart (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Mobile Cart Tab, Cart Drawer, Empty Cart State, and Checkout Summary.
+                কার্ট ড্রয়ার ও খালি ব্যাগ স্ক্রিনে ব্যবহৃত হয়।
               </p>
             </div>
           </div>
           <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/70 border border-[var(--dhr-border)] flex items-center gap-3.5">
             <BagArrowAnim className="w-12 h-12 shrink-0" forcePlay label="Bag Arrow Lottie Preview" />
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">Bag arrow (Click to play)</div>
+              <div className="font-semibold">Bag arrow (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Header Bag Button, Quick Add on Cards, and Product Add-to-Bag CTA.
+                প্রোডাক্ট কার্ড ও Add-to-Bag বাটনে ব্যবহৃত হয়।
               </p>
             </div>
           </div>
           <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/70 border border-[var(--dhr-border)] flex items-center gap-3.5">
             <BoxDelAnim className="w-12 h-12 shrink-0" forcePlay label="Box Del Lottie Preview" />
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">box del (Click to play)</div>
+              <div className="font-semibold">box del (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Cancelled Orders, Order Tracking, and Admin Delete Confirmations.
+                বাতিল অর্ডার ও ডিলিট কনফার্মেশনে ব্যবহৃত হয়।
               </p>
             </div>
           </div>
           <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/70 border border-[var(--dhr-border)] flex items-center gap-3.5">
             <CheckboxAnim className="w-12 h-12 shrink-0" forcePlay label="Checkbox Lottie Preview" />
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">checkbox (Click to play)</div>
+              <div className="font-semibold">checkbox (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Order Confirmation, Delivered Celebration, and Checkout Confirm CTA.
+                অর্ডার সফল ও ডেলিভারি সম্পূর্ণ বার্তায় ব্যবহৃত হয়।
               </p>
             </div>
           </div>
           <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/70 border border-[var(--dhr-border)] flex items-center gap-3.5">
             <SearchLottieAnim className="w-12 h-12 shrink-0" forcePlay label="Search Lottie Preview" />
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">search (Click to play)</div>
+              <div className="font-semibold">search (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Header Search Trigger, Search Bar, Order Tracking CTA, and Empty Search State.
+                সার্চ বার ও অর্ডার ট্র্যাকিংয়ে ব্যবহৃত হয়।
               </p>
             </div>
           </div>
@@ -848,18 +1015,21 @@ export const AdminSettingsFormsPanel: React.FC<{
               <WhatsAppLottieAnim className="w-8 h-8" inverted forcePlay label="WhatsApp Lottie Preview" />
             </div>
             <div className="text-xs space-y-0.5">
-              <div className="font-semibold">whatsapp (Click to play)</div>
+              <div className="font-semibold">whatsapp (ক্লিক করে দেখুন)</div>
               <p className="text-[var(--dhr-muted)]">
-                Floating WhatsApp Support Button, Footer Quick-Link, and Contact Support Card.
+                ফ্লোটিং হোয়াটসঅ্যাপ সাপোর্ট বাটনে ব্যবহৃত হয়।
               </p>
             </div>
           </div>
         </div>
         <div className="space-y-2">
-          <label className="block text-xs font-semibold">Custom Delivery Truck Lottie JSON URL (Optional)</label>
+          <label className="block text-xs font-semibold">কাস্টম ডেলিভারি ট্রাক Lottie JSON URL (ঐচ্ছিক)</label>
           <input
             value={animations.deliveryTruckLottieUrl}
-            onChange={(e) => setAnimations({ ...animations, deliveryTruckLottieUrl: e.target.value })}
+            onChange={(e) => {
+              setAnimations({ ...animations, deliveryTruckLottieUrl: e.target.value });
+              markDirty();
+            }}
             placeholder="Optional Lottie JSON asset path"
             className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
@@ -869,7 +1039,7 @@ export const AdminSettingsFormsPanel: React.FC<{
           onClick={() => save('animations', animations)}
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
         >
-          Save Animation Settings
+          অ্যানিমেশন সেটিংস সংরক্ষণ করুন
         </button>
       </div>
     );
@@ -1042,6 +1212,14 @@ export const AdminLogoPanel: React.FC = () => {
             : draft.previousMobileLogoUrl,
       };
       await saveSettingsSectionAdmin('logo', payload);
+      await recordGlobalVersion({
+        nextSettings: { ...settings, logo: payload },
+        previousSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: 'লোগো ও ব্র্যান্ডিং পরিবর্তন',
+        actionLabelEn: 'Updated storefront logo',
+        module: 'logo',
+      });
       if (adminAccount) {
         await recordAdminAuditLog(
           adminAccount,
@@ -1051,7 +1229,7 @@ export const AdminLogoPanel: React.FC = () => {
           'logo'
         );
       }
-      showToast('Logo saved permanently across Navbar, Mobile Drawer & Footer!', 'success');
+      showToast('লোগো স্থায়ীভাবে সংরক্ষণ করা হয়েছে!', 'success');
     } finally {
       setSaving(false);
     }
@@ -1059,7 +1237,7 @@ export const AdminLogoPanel: React.FC = () => {
 
   const handleRestorePrevious = async () => {
     if (!draft.previousDesktopLogoUrl && !draft.previousMobileLogoUrl) {
-      showToast('No previous custom logo saved to restore.', 'info');
+      showToast('পুনরুদ্ধারের জন্য কোনো পূর্ববর্তী লোগো সংরক্ষিত নেই।', 'info');
       return;
     }
     const next: LogoSettings = {
@@ -1071,10 +1249,18 @@ export const AdminLogoPanel: React.FC = () => {
     };
     setDraft(next);
     await saveSettingsSectionAdmin('logo', next);
+    await recordGlobalVersion({
+      nextSettings: { ...settings, logo: next },
+      previousSettings: settings,
+      actor: adminAccount,
+      actionLabelBn: 'পূর্ববর্তী লোগো পুনরুদ্ধার',
+      actionLabelEn: 'Restored previous custom logo',
+      module: 'logo',
+    });
     if (adminAccount) {
       await recordAdminAuditLog(adminAccount, 'logo_restored', 'settings', 'Restored previous custom logo', 'logo');
     }
-    showToast('Previous logo restored!', 'success');
+    showToast('পূর্ববর্তী লোগো পুনরুদ্ধার হয়েছে!', 'success');
   };
 
   const handleResetDefault = async () => {
@@ -1085,10 +1271,18 @@ export const AdminLogoPanel: React.FC = () => {
     };
     setDraft(next);
     await saveSettingsSectionAdmin('logo', next);
+    await recordGlobalVersion({
+      nextSettings: { ...settings, logo: next },
+      previousSettings: settings,
+      actor: adminAccount,
+      actionLabelBn: 'ডিফল্ট লোগোতে প্রত্যাবর্তন',
+      actionLabelEn: 'Reset logo to default DHR crest',
+      module: 'logo',
+    });
     if (adminAccount) {
       await recordAdminAuditLog(adminAccount, 'logo_reset', 'settings', 'Reset logo to default DHR crest', 'logo');
     }
-    showToast('Reset to default DHR Crest logo', 'success');
+    showToast('ডিফল্ট DHR লোগো ফিরিয়ে আনা হয়েছে!', 'success');
   };
 
   return (
@@ -1282,36 +1476,38 @@ export const AdminLogoPanel: React.FC = () => {
 };
 
 const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'reports', label: 'Sales & Reports' },
-  { key: 'preview', label: 'Website Preview' },
-  { key: 'builder', label: 'Website Builder' },
-  { key: 'popups', label: 'Promo Popups' },
-  { key: 'flashSale', label: 'Announcement & Flash Sale' },
-  { key: 'seo', label: 'Google SEO & Sitemap' },
-  { key: 'backup', label: 'Database Backup' },
-  { key: 'ai', label: 'DHR AI Assistant' },
-  { key: 'orders', label: 'Orders' },
-  { key: 'tracking', label: 'Tracking Studio' },
-  { key: 'memos', label: 'Order Memos' },
-  { key: 'products', label: 'Products' },
-  { key: 'categories', label: 'Categories' },
-  { key: 'inventory', label: 'Inventory' },
-  { key: 'customers', label: 'Customers' },
-  { key: 'reviews', label: 'Reviews' },
-  { key: 'coupons', label: 'Coupons' },
-  { key: 'banners', label: 'Hero Banners' },
-  { key: 'sections', label: 'Homepage & Nav' },
-  { key: 'logo', label: 'Logo Management' },
-  { key: 'locations', label: 'Locations' },
-  { key: 'delivery', label: 'Delivery' },
-  { key: 'theme', label: 'Theme' },
-  { key: 'language', label: 'Language' },
-  { key: 'contact', label: 'Contact' },
-  { key: 'footer', label: 'Footer' },
-  { key: 'animations', label: 'Animations' },
-  { key: 'website', label: 'Website' },
-  { key: 'authSettings', label: 'Customer Auth' },
+  { key: 'overview', label: 'ওভারভিউ' },
+  { key: 'reports', label: 'বিক্রয় ও রিপোর্ট' },
+  { key: 'preview', label: 'মোবাইল প্রিভিউ' },
+  { key: 'builder', label: 'লাইভ ওয়েবসাইট এডিটর' },
+  { key: 'history', label: 'পরিবর্তনের ইতিহাস' },
+  { key: 'recycleBin', label: 'রিসাইকেল বিন' },
+  { key: 'popups', label: 'প্রোমো পপআপ' },
+  { key: 'flashSale', label: 'ঘোষণা ও ফ্ল্যাশ সেল' },
+  { key: 'seo', label: 'গুগল SEO' },
+  { key: 'backup', label: 'ব্যাকআপ ও রিস্টোর' },
+  { key: 'ai', label: 'DHR AI অ্যাসিস্ট্যান্ট' },
+  { key: 'orders', label: 'অর্ডারসমূহ' },
+  { key: 'tracking', label: 'ট্র্যাকিং স্টুডিও' },
+  { key: 'memos', label: 'অর্ডার মেমো' },
+  { key: 'products', label: 'পণ্যসমূহ' },
+  { key: 'categories', label: 'ক্যাটাগরি' },
+  { key: 'inventory', label: 'স্টক ও ইনভেন্টরি' },
+  { key: 'customers', label: 'ক্রেতা তালিকা' },
+  { key: 'reviews', label: 'রিভিউ' },
+  { key: 'coupons', label: 'কুপন' },
+  { key: 'banners', label: 'হিরো ব্যানার' },
+  { key: 'sections', label: 'হোমপেজ ও মেনু' },
+  { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং' },
+  { key: 'locations', label: 'লোকেশন' },
+  { key: 'delivery', label: 'ডেলিভারি চার্জ' },
+  { key: 'theme', label: 'থিম ও রঙ' },
+  { key: 'language', label: 'ভাষা' },
+  { key: 'contact', label: 'যোগাযোগ' },
+  { key: 'footer', label: 'ফুটার' },
+  { key: 'animations', label: 'অ্যানিমেশন স্টুডিও' },
+  { key: 'website', label: 'ওয়েবসাইট তথ্য' },
+  { key: 'authSettings', label: 'গ্রাহক লগইন' },
 ];
 
 function defaultPermissionsForRole(role: 'admin' | 'manager' | 'staff'): AdminModuleKey[] {

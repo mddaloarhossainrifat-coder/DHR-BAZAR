@@ -15,6 +15,7 @@ import {
   DEFAULT_SECTIONS,
 } from '../../data/initialData';
 import { recordAdminAuditLog, saveSettingsSectionAdmin } from '../../services/firestoreService';
+import { recordGlobalVersion } from '../../services/versionHistoryService';
 import {
   HomeSectionConfig,
   NavigationSettings,
@@ -63,6 +64,14 @@ export const AdminSectionsPanel: React.FC = () => {
         saveSettingsSectionAdmin('navigation', nav),
         saveSettingsSectionAdmin('promotions', promo),
       ]);
+      await recordGlobalVersion({
+        nextSettings: { ...settings, sections, navigation: nav, promotions: promo },
+        previousSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: 'হোমপেজ সেকশন ও মেনু পরিবর্তন',
+        actionLabelEn: 'Updated homepage sections & navigation',
+        module: 'sections',
+      });
       if (adminAccount) {
         await recordAdminAuditLog(
           adminAccount,
@@ -72,7 +81,7 @@ export const AdminSectionsPanel: React.FC = () => {
           'sections'
         );
       }
-      showToast('Homepage sections, promotions & navigation saved!', 'success');
+      showToast('হোমপেজ সেকশন, অফার ও মেনু সফলভাবে সংরক্ষিত হয়েছে!', 'success');
     } finally {
       setSaving(false);
     }
@@ -99,10 +108,10 @@ export const AdminSectionsPanel: React.FC = () => {
         <div>
           <h2 className="font-display text-xl font-bold flex items-center gap-2">
             <Layout className="w-5 h-5 text-[var(--dhr-accent)]" />
-            <span>Homepage Sections, Promotions &amp; Navigation</span>
+            <span>হোমপেজ সেকশন, অফার ও মেনু নিয়ন্ত্রণ</span>
           </h2>
           <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
-            Reorder or toggle homepage blocks, customize Quick Deal / Offer banners, and edit menu links.
+            হোমপেজের সেকশন সাজান, চালু/বন্ধ করুন এবং ওপরের নেভিগেশন মেনু কাস্টমাইজ করুন।
           </p>
         </div>
         <button
@@ -112,7 +121,7 @@ export const AdminSectionsPanel: React.FC = () => {
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Check className="w-4 h-4" />
-          <span>{saving ? 'Saving...' : 'Save Storefront Layout'}</span>
+          <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'লেআউট সংরক্ষণ করুন'}</span>
         </button>
       </div>
 

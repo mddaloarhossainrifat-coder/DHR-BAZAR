@@ -4,7 +4,7 @@ import { Product } from '../types';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { BagArrowAnim } from './Animations';
-import { FadeImage } from './MotionPrimitives';
+import { FadeImage, RevealSection } from './MotionPrimitives';
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const { lang, navigate, wishlistIds, toggleWishlist, addToCart, showToast } = useStore();
@@ -58,10 +58,11 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   };
 
   return (
-    <article
-      onClick={() => navigate(`/product/${product.slug || product.id}`)}
-      className="group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
-    >
+    <RevealSection className="h-full">
+      <article
+        onClick={() => navigate(`/product/${product.slug || product.id}`)}
+        className="h-full group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
+      >
       {/* 4:3 Image Container */}
       <div className="relative aspect-[4/3] bg-[var(--dhr-surface)] overflow-hidden">
         {!imgError && product.images[0] ? (
@@ -155,6 +156,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
           </button>
         </div>
       </div>
-    </article>
+      </article>
+    </RevealSection>
   );
 };

@@ -37,6 +37,7 @@ import {
   uploadProductMedia,
 } from '../../services/firestoreService';
 import { checkServerServiceHealth } from '../../services/aiService';
+import { moveToRecycleBin } from '../../services/versionHistoryService';
 import { Banner, Category, Coupon, Product, ProductAttribute } from '../../types';
 import { BoxDelAnim } from '../../components/Animations';
 import { ProductMediaUploader } from '../../components/admin/ProductMediaUploader';
@@ -1452,7 +1453,7 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
 };
 
 export const AdminCategoriesPanel: React.FC = () => {
-  const { categories, showToast } = useStore();
+  const { categories, adminAccount, showToast } = useStore();
   const [editing, setEditing] = useState<Category | null>(null);
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -1763,7 +1764,18 @@ export const AdminCategoriesPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteCategoryAdmin(cat.id)}
+                  onClick={async () => {
+                    await moveToRecycleBin({
+                      itemType: 'category',
+                      originalId: cat.id,
+                      titleEn: cat.nameEn,
+                      titleBn: cat.nameBn || cat.nameEn,
+                      deletedBy: adminAccount?.name || 'Admin',
+                      payload: cat as unknown as Record<string, unknown>,
+                    });
+                    await deleteCategoryAdmin(cat.id);
+                    showToast('ক্যাটাগরি রিসাইকেল বিনে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন', 'info');
+                  }}
                   className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                   title="Delete category"
                 >
@@ -1779,7 +1791,7 @@ export const AdminCategoriesPanel: React.FC = () => {
 };
 
 export const AdminBannersPanel: React.FC = () => {
-  const { banners, showToast } = useStore();
+  const { banners, adminAccount, showToast } = useStore();
   const [editing, setEditing] = useState<Banner | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
@@ -1982,7 +1994,18 @@ export const AdminBannersPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteBannerAdmin(b.id)}
+                  onClick={async () => {
+                    await moveToRecycleBin({
+                      itemType: 'banner',
+                      originalId: b.id,
+                      titleEn: b.titleEn || 'Banner Slide',
+                      titleBn: b.titleBn || b.titleEn || 'ব্যানার স্লাইড',
+                      deletedBy: adminAccount?.name || 'Admin',
+                      payload: b as unknown as Record<string, unknown>,
+                    });
+                    await deleteBannerAdmin(b.id);
+                    showToast('ব্যানার রিসাইকেল বিনে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন', 'info');
+                  }}
                   className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -1997,7 +2020,7 @@ export const AdminBannersPanel: React.FC = () => {
 };
 
 export const AdminCouponsPanel: React.FC = () => {
-  const { coupons, showToast } = useStore();
+  const { coupons, adminAccount, showToast } = useStore();
   const [code, setCode] = useState('');
   const [type, setType] = useState<'percent' | 'fixed'>('percent');
   const [value, setValue] = useState(10);
@@ -2083,7 +2106,18 @@ export const AdminCouponsPanel: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => deleteCouponAdmin(c.id)}
+                onClick={async () => {
+                  await moveToRecycleBin({
+                    itemType: 'coupon',
+                    originalId: c.id,
+                    titleEn: c.code,
+                    titleBn: `কুপন: ${c.code}`,
+                    deletedBy: adminAccount?.name || 'Admin',
+                    payload: c as unknown as Record<string, unknown>,
+                  });
+                  await deleteCouponAdmin(c.id);
+                  showToast('কুপন রিসাইকেল বিনে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন', 'info');
+                }}
                 className="p-1.5 text-red-600 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />

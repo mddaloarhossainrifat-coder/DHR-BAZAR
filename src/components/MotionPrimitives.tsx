@@ -1,20 +1,49 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useStore } from '../context/StoreContext';
+
+type RevealStyleVariant = 'inherit' | 'fade-up' | 'fade-in' | 'slide-left' | 'zoom-subtle' | 'none';
 
 interface RevealSectionProps {
   children: React.ReactNode;
   className?: string;
   delayMs?: number;
+  durationMs?: number;
+  enabled?: boolean;
+  styleVariant?: RevealStyleVariant;
 }
 
 export const RevealSection: React.FC<RevealSectionProps> = ({
   children,
   className = '',
-  delayMs = 0,
+  delayMs,
+  durationMs,
+  enabled,
+  styleVariant = 'inherit',
 }) => {
+  const { settings } = useStore();
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+
+  const animCfg = settings.animations;
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const isGlobalEnabled = animCfg?.scrollRevealEnabled !== false;
+  const isSectionEnabled = enabled !== undefined ? enabled : isGlobalEnabled;
+  const effectiveStyle =
+    styleVariant && styleVariant !== 'inherit'
+      ? styleVariant
+      : animCfg?.scrollRevealStyle || 'fade-up';
+
+  const shouldAnimate = !prefersReduced && isSectionEnabled && effectiveStyle !== 'none';
+  const [visible, setVisible] = useState(!shouldAnimate);
 
   useEffect(() => {
+    if (!shouldAnimate) {
+      setVisible(true);
+      return;
+    }
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       setVisible(true);
@@ -33,15 +62,60 @@ export const RevealSection: React.FC<RevealSectionProps> = ({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [shouldAnimate]);
+
+  const effectiveDuration = Math.min(
+    700,
+    Math.max(200, Number(durationMs ?? animCfg?.scrollRevealDurationMs ?? 420))
+  );
+  const effectiveDelay = Math.max(0, Number(delayMs ?? animCfg?.scrollRevealDelayMs ?? 0));
+
+  const getHiddenClasses = () => {
+    switch (effectiveStyle) {
+      case 'fade-in':
+        return 'opacity-0';
+      case 'slide-left':
+        return 'opacity-0 translate-x-4';
+      case 'zoom-subtle':
+        return 'opacity-0 scale-[0.97]';
+      case 'fade-up':
+      default:
+        return 'opacity-0 translate-y-3';
+    }
+  };
+
+  const getVisibleClasses = () => {
+    switch (effectiveStyle) {
+      case 'fade-in':
+        return 'opacity-100';
+      case 'slide-left':
+        return 'opacity-100 translate-x-0';
+      case 'zoom-subtle':
+        return 'opacity-100 scale-100';
+      case 'fade-up':
+      default:
+        return 'opacity-100 translate-y-0';
+    }
+  };
 
   return (
     <div
       ref={ref}
-      style={delayMs ? { transitionDelay: `${delayMs}ms` } : undefined}
-      className={`transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
-      } ${className}`}
+      style={
+        shouldAnimate
+          ? {
+              transitionDuration: `${effectiveDuration}ms`,
+              transitionDelay: effectiveDelay ? `${effectiveDelay}ms` : undefined,
+            }
+          : undefined
+      }
+      className={
+        shouldAnimate
+          ? `dhr-reveal-section transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              visible ? getVisibleClasses() : getHiddenClasses()
+            } ${className}`
+          : `dhr-reveal-section ${className}`
+      }
     >
       {children}
     </div>

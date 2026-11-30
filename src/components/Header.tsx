@@ -57,6 +57,8 @@ export const Header: React.FC = () => {
     user,
     customerProfile,
     isCustomerPreview,
+    selectPreviewTarget,
+    selectedPreviewElement,
     settings,
   } = useStore();
   const t = useT(lang);
@@ -206,10 +208,22 @@ export const Header: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={() => {
+                if (isCustomerPreview) {
+                  selectPreviewTarget('header-brand', 'brandLogo');
+                  return;
+                }
+                navigate('/');
+              }}
               aria-label={storeName}
-              className={`flex items-center whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform ${
+              className={`flex items-center whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform rounded-xl ${
                 isCenteredLogo ? 'lg:hidden' : ''
+              } ${
+                isCustomerPreview && selectedPreviewElement === 'brandLogo'
+                  ? 'ring-2 ring-[#1677FF] ring-offset-2 px-1'
+                  : isCustomerPreview
+                  ? 'hover:ring-1 hover:ring-[#1677FF]/50 px-1'
+                  : ''
               }`}
             >
               <BrandLogo
@@ -225,9 +239,21 @@ export const Header: React.FC = () => {
           {isCenteredLogo && (
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={() => {
+                if (isCustomerPreview) {
+                  selectPreviewTarget('header-brand', 'brandLogo');
+                  return;
+                }
+                navigate('/');
+              }}
               aria-label={storeName}
-              className="hidden lg:flex items-center whitespace-nowrap shrink-0 cursor-pointer"
+              className={`hidden lg:flex items-center whitespace-nowrap shrink-0 cursor-pointer rounded-xl ${
+                isCustomerPreview && selectedPreviewElement === 'brandLogo'
+                  ? 'ring-2 ring-[#1677FF] ring-offset-2 px-1'
+                  : isCustomerPreview
+                  ? 'hover:ring-1 hover:ring-[#1677FF]/50 px-1'
+                  : ''
+              }`}
             >
               <BrandLogo
                 lang={lang}

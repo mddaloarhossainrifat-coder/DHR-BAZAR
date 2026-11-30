@@ -7,7 +7,7 @@ import { WhatsAppLottieAnim } from './Animations';
 import { isExternalHref, isSafeHref, sanitizeHref } from '../utils/urlSafety';
 
 export const Footer: React.FC = () => {
-  const { lang, settings, activeBuilderConfig, navigate } = useStore();
+  const { lang, settings, activeBuilderConfig, navigate, isCustomerPreview, selectPreviewTarget, selectedPreviewElement } = useStore();
   const t = useT(lang);
   const { contact, footer, website, logo } = settings;
 
@@ -30,8 +30,24 @@ export const Footer: React.FC = () => {
     }
   };
 
+  const isFooterSelected = isCustomerPreview && selectedPreviewElement === 'footer';
+
   return (
-    <footer className="bg-[var(--dhr-surface)] border-t border-[var(--dhr-border)] text-[var(--dhr-ink)] pb-24 md:pb-0">
+    <footer
+      onClick={(e) => {
+        if (isCustomerPreview) {
+          e.stopPropagation();
+          selectPreviewTarget('footer-main', 'footer');
+        }
+      }}
+      className={`bg-[var(--dhr-surface)] border-t border-[var(--dhr-border)] text-[var(--dhr-ink)] pb-24 md:pb-0 ${
+        isFooterSelected
+          ? 'ring-2 ring-[var(--dhr-accent)] ring-inset'
+          : isCustomerPreview
+          ? 'hover:ring-1 hover:ring-[var(--dhr-accent)]/50 cursor-pointer'
+          : ''
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-10 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[var(--dhr-border)]">
           {/* Brand & Bio + Social Channels */}

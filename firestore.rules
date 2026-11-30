@@ -371,19 +371,73 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidSiteVersionSnapshot(data) {
+      return data.keys().hasAll(['id', 'orderIndex', 'actionLabelBn', 'actionLabelEn', 'module', 'actorUid', 'actorName', 'createdAtIso', 'snapshot', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'orderIndex', 'actionLabelBn', 'actionLabelEn', 'module', 'actorUid', 'actorName', 'createdAtIso', 'snapshot', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.orderIndex is number && data.orderIndex >= 0 &&
+        data.actionLabelBn is string && data.actionLabelBn.size() >= 1 && data.actionLabelBn.size() <= 160 &&
+        data.actionLabelEn is string && data.actionLabelEn.size() >= 1 && data.actionLabelEn.size() <= 160 &&
+        data.module is string && data.module.size() >= 1 && data.module.size() <= 64 &&
+        data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 64 &&
+        data.snapshot is map &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRecycleBinItem(data) {
+      return data.keys().hasAll(['id', 'itemType', 'originalId', 'titleEn', 'titleBn', 'deletedBy', 'deletedAtIso', 'payload', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'itemType', 'originalId', 'titleEn', 'titleBn', 'deletedBy', 'deletedAtIso', 'payload', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.itemType in ['banner', 'category', 'coupon', 'popup', 'builderSection', 'siteSnapshot'] &&
+        data.originalId is string && data.originalId.size() >= 1 && data.originalId.size() <= 128 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+        data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 200 &&
+        data.deletedBy is string && data.deletedBy.size() >= 1 && data.deletedBy.size() <= 120 &&
+        data.deletedAtIso is string && data.deletedAtIso.size() >= 10 && data.deletedAtIso.size() <= 64 &&
+        data.payload is map &&
+        data.createdAt is timestamp;
+    }
+
+    function canManageVisualHistory() {
+      return isSuperAdmin() ||
+        hasPermission('history') ||
+        hasPermission('builder') ||
+        hasPermission('sections') ||
+        hasPermission('website') ||
+        hasPermission('theme') ||
+        hasPermission('logo') ||
+        hasPermission('animations') ||
+        hasPermission('footer') ||
+        hasPermission('contact');
+    }
+
+    function canManageRecycleBin() {
+      return isSuperAdmin() ||
+        hasPermission('recycleBin') ||
+        hasPermission('banners') ||
+        hasPermission('categories') ||
+        hasPermission('coupons') ||
+        hasPermission('popups') ||
+        hasPermission('builder') ||
+        hasPermission('sections');
+    }
+
     function canEditSettingKey(settingKey) {
       return isSuperAdmin() || (
         settingKey in [
           'logo', 'theme', 'delivery', 'language', 'footer', 'contact',
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
           'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
-          'builderDraft', 'builderPublished', 'builderHistory'
+          'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'versionControl'
         ] &&
         (
           hasPermission(settingKey) ||
           (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
-          (settingKey in ['builderDraft', 'builderPublished', 'builderHistory'] && (hasPermission('builder') || hasPermission('sections'))) ||
+          (settingKey in ['builderDraft', 'builderPublished', 'builderHistory', 'visualDraft'] && (hasPermission('builder') || hasPermission('sections'))) ||
+          (settingKey == 'versionControl' && canManageVisualHistory()) ||
           (settingKey in ['announcement', 'flashSale', 'popups'] && (hasPermission('banners') || hasPermission('popups') || hasPermission('flashSale'))) ||
           (settingKey == 'seo' && (hasPermission('seo') || hasPermission('website'))) ||
           (settingKey == 'customerAuth' && (hasPermission('authSettings') || hasPermission('website')))
@@ -633,6 +687,29 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(subId) && isAdmin();
+    }
+
+    match /siteVersions/{versionId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(versionId) &&
+        canManageVisualHistory() &&
+        isValidSiteVersionSnapshot(incoming()) &&
+        incoming().id == versionId &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(versionId) && canManageVisualHistory();
+    }
+
+    match /recycleBin/{itemId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(itemId) &&
+        canManageRecycleBin() &&
+        isValidRecycleBinItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(itemId) && canManageRecycleBin();
     }
   }
 }

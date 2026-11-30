@@ -14,8 +14,11 @@ import {
   LocationDivision,
   Order,
   Product,
+  RecycleBinItem,
   Review,
+  SiteVersionSnapshot,
   ThemeConfig,
+  VisualDraftOverrides,
 } from '../types';
 import {
   DEFAULT_BUILDER_CONFIG,
@@ -39,6 +42,12 @@ import {
   subscribeSettings,
   updateCustomerWishlist,
 } from '../services/firestoreService';
+import {
+  performGlobalRedo,
+  performGlobalUndo,
+  subscribeRecycleBin,
+  subscribeSiteVersions,
+} from '../services/versionHistoryService';
 
 interface ToastState {
   id: number;
@@ -88,6 +97,18 @@ interface StoreContextValue {
   isBuilderDraftPreview: boolean;
   highlightSectionId: string | null;
   setHighlightSectionId: (id: string | null) => void;
+  selectedPreviewElement: string | null;
+  setSelectedPreviewElement: (elKey: string | null) => void;
+  selectPreviewTarget: (sectionId: string, elementKey?: string) => void;
+
+  // Persistent Global Undo / Redo, Version History & Recycle Bin
+  siteVersions: SiteVersionSnapshot[];
+  recycleBin: RecycleBinItem[];
+  canGlobalUndo: boolean;
+  canGlobalRedo: boolean;
+  isUndoRedoBusy: boolean;
+  globalUndo: () => Promise<void>;
+  globalRedo: () => Promise<void>;
 
   // Cart & Search Drawers
   cart: CartItem[];
@@ -147,6 +168,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [highlightSectionId, setHighlightSectionId] = useState<string | null>(
     () => queryParams.get('highlightSection') || null
   );
+  const [selectedPreviewElement, setSelectedPreviewElement] = useState<string | null>(null);
+  const [liveDraftSync, setLiveDraftSync] = useState<{
+    builderDraft?: BuilderConfig;
+    visualDraft?: VisualDraftOverrides;
+  } | null>(null);
 
   useEffect(() => {
     const paramHighlight = queryParams.get('highlightSection');
@@ -155,16 +181,43 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [queryParams]);
 
+  const selectPreviewTarget = useCallback(
+    (sectionId: string, elementKey?: string) => {
+      if (!isCustomerPreview) return;
+      setHighlightSectionId(sectionId);
+      setSelectedPreviewElement(elementKey || null);
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          {
+            type: 'DHR_BUILDER_SELECT_SECTION',
+            sectionId,
+            elementKey: elementKey || '',
+          },
+          window.location.origin
+        );
+      }
+    },
+    [isCustomerPreview]
+  );
+
   useEffect(() => {
     if (!isCustomerPreview) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'DHR_BUILDER_HIGHLIGHT') {
         setHighlightSectionId(event.data.sectionId || null);
+        if (event.data.elementKey !== undefined) {
+          setSelectedPreviewElement(event.data.elementKey || null);
+        }
         if (event.data.sectionId) {
           const el = document.querySelector(`[data-builder-section="${event.data.sectionId}"]`);
           el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+      } else if (event.data?.type === 'DHR_BUILDER_LIVE_DRAFT_SYNC') {
+        setLiveDraftSync({
+          builderDraft: event.data.builderDraft,
+          visualDraft: event.data.visualDraft,
+        });
       }
     };
     window.addEventListener('message', onMessage);
@@ -362,6 +415,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [fsLocations, setFsLocations] = useState<LocationDivision[]>([]);
   const [fsReviews, setFsReviews] = useState<Review[]>([]);
   const [fsSettings, setFsSettings] = useState<Partial<AllSettings>>({});
+  const [siteVersions, setSiteVersions] = useState<SiteVersionSnapshot[]>([]);
+  const [recycleBin, setRecycleBin] = useState<RecycleBinItem[]>([]);
+  const [isUndoRedoBusy, setIsUndoRedoBusy] = useState(false);
 
   const isAdminView = !isCustomerPreview && urlState.path.startsWith('/admin') && Boolean(adminAccount);
 
@@ -375,8 +431,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       subscribeReviews(isAdminView, setFsReviews),
       subscribeSettings(setFsSettings),
     ];
+    if (adminAccount && !isCustomerPreview) {
+      unsubs.push(subscribeSiteVersions(setSiteVersions));
+      unsubs.push(subscribeRecycleBin(setRecycleBin));
+    }
     return () => unsubs.forEach((u) => u());
-  }, [isAdminView]);
+  }, [isAdminView, adminAccount, isCustomerPreview]);
 
   const products = fsProducts.length > 0 ? fsProducts : INITIAL_PRODUCTS;
   const categories = fsCategories.length > 0 ? fsCategories : INITIAL_CATEGORIES;
@@ -386,7 +446,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const reviews = fsReviews;
   const dataSource: 'firebase' | 'initial' = fsProducts.length > 0 ? 'firebase' : 'initial';
 
-  const settings: AllSettings = useMemo(
+  const baseSettings: AllSettings = useMemo(
     () => ({
       theme: fsSettings.theme || DEFAULT_SETTINGS.theme,
       delivery: fsSettings.delivery || DEFAULT_SETTINGS.delivery,
@@ -397,7 +457,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? { ...DEFAULT_SETTINGS.footer, ...fsSettings.footer }
         : DEFAULT_SETTINGS.footer,
       language: fsSettings.language || DEFAULT_SETTINGS.language,
-      animations: fsSettings.animations || DEFAULT_SETTINGS.animations,
+      animations: fsSettings.animations
+        ? { ...DEFAULT_SETTINGS.animations, ...fsSettings.animations }
+        : DEFAULT_SETTINGS.animations,
       website: fsSettings.website || DEFAULT_SETTINGS.website,
       logo: fsSettings.logo
         ? { ...DEFAULT_SETTINGS.logo, ...fsSettings.logo }
@@ -456,6 +518,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         : DEFAULT_BUILDER_CONFIG,
       builderHistory: fsSettings.builderHistory || DEFAULT_SETTINGS.builderHistory,
+      visualDraft: fsSettings.visualDraft || {},
+      versionControl: fsSettings.versionControl || DEFAULT_SETTINGS.versionControl,
       customerAuth: fsSettings.customerAuth
         ? { ...DEFAULT_SETTINGS.customerAuth!, ...fsSettings.customerAuth }
         : DEFAULT_SETTINGS.customerAuth,
@@ -463,12 +527,82 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [fsSettings]
   );
 
+  // Merge visualDraft overrides cleanly ONLY inside Live Draft Preview so live storefront is untouched until Publish
+  const settings: AllSettings = useMemo(() => {
+    if (!isBuilderDraftPreview) return baseSettings;
+    const vd = liveDraftSync?.visualDraft || baseSettings.visualDraft || {};
+    return {
+      ...baseSettings,
+      logo: vd.logo ? { ...baseSettings.logo, ...vd.logo } : baseSettings.logo,
+      website: vd.website ? { ...baseSettings.website, ...vd.website } : baseSettings.website,
+      theme: vd.theme ? { ...baseSettings.theme, ...vd.theme } : baseSettings.theme,
+      footer: vd.footer ? { ...baseSettings.footer, ...vd.footer } : baseSettings.footer,
+      announcement: vd.announcement
+        ? { ...baseSettings.announcement!, ...vd.announcement }
+        : baseSettings.announcement,
+      builderDraft: liveDraftSync?.builderDraft || baseSettings.builderDraft,
+    };
+  }, [baseSettings, isBuilderDraftPreview, liveDraftSync]);
+
   const activeBuilderConfig: BuilderConfig = useMemo(() => {
     if (isBuilderDraftPreview) {
-      return settings.builderDraft || DEFAULT_BUILDER_CONFIG;
+      return liveDraftSync?.builderDraft || settings.builderDraft || DEFAULT_BUILDER_CONFIG;
     }
     return settings.builderPublished || DEFAULT_BUILDER_CONFIG;
-  }, [isBuilderDraftPreview, settings.builderDraft, settings.builderPublished]);
+  }, [isBuilderDraftPreview, liveDraftSync, settings.builderDraft, settings.builderPublished]);
+
+  // Persistent Global Undo / Redo computed state
+  const versionIds = baseSettings.versionControl?.versionIds?.length
+    ? baseSettings.versionControl.versionIds
+    : siteVersions.map((v) => v.id);
+  const resolvedActiveIdx =
+    typeof baseSettings.versionControl?.activeIndex === 'number' &&
+    baseSettings.versionControl.activeIndex >= 0 &&
+    baseSettings.versionControl.activeIndex < versionIds.length
+      ? baseSettings.versionControl.activeIndex
+      : versionIds.length - 1;
+  const canGlobalUndo = siteVersions.length > 1 && resolvedActiveIdx > 0;
+  const canGlobalRedo = siteVersions.length > 1 && resolvedActiveIdx >= 0 && resolvedActiveIdx < versionIds.length - 1;
+
+  const globalUndo = useCallback(async () => {
+    if (!canGlobalUndo || isUndoRedoBusy) return;
+    setIsUndoRedoBusy(true);
+    try {
+      const target = await performGlobalUndo(siteVersions, baseSettings.versionControl);
+      if (target) {
+        showToast(
+          lang === 'bn'
+            ? `পূর্বের অবস্থায় ফেরানো হয়েছে: ${target.actionLabelBn}`
+            : `Undid to: ${target.actionLabelEn}`,
+          'info'
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Undo failed', 'error');
+    } finally {
+      setIsUndoRedoBusy(false);
+    }
+  }, [canGlobalUndo, isUndoRedoBusy, siteVersions, baseSettings.versionControl, showToast, lang]);
+
+  const globalRedo = useCallback(async () => {
+    if (!canGlobalRedo || isUndoRedoBusy) return;
+    setIsUndoRedoBusy(true);
+    try {
+      const target = await performGlobalRedo(siteVersions, baseSettings.versionControl);
+      if (target) {
+        showToast(
+          lang === 'bn'
+            ? `পুনরায় প্রয়োগ করা হয়েছে: ${target.actionLabelBn}`
+            : `Redid: ${target.actionLabelEn}`,
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Redo failed', 'error');
+    } finally {
+      setIsUndoRedoBusy(false);
+    }
+  }, [canGlobalRedo, isUndoRedoBusy, siteVersions, baseSettings.versionControl, showToast, lang]);
 
   // Theme Preview & CSS Variable Application
   const [previewTheme, setPreviewTheme] = useState<ThemeConfig | null>(null);
@@ -639,6 +773,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isBuilderDraftPreview,
     highlightSectionId,
     setHighlightSectionId,
+    selectedPreviewElement,
+    setSelectedPreviewElement,
+    selectPreviewTarget,
+    siteVersions,
+    recycleBin,
+    canGlobalUndo,
+    canGlobalRedo,
+    isUndoRedoBusy,
+    globalUndo,
+    globalRedo,
     cart,
     isCartOpen,
     setIsCartOpen,

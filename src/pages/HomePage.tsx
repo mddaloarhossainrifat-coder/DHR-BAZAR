@@ -41,6 +41,8 @@ export const HomePage: React.FC = () => {
     isCustomerPreview,
     highlightSectionId,
     setHighlightSectionId,
+    selectedPreviewElement,
+    selectPreviewTarget,
     showToast,
   } = useStore();
   const t = useT(lang);
@@ -274,21 +276,37 @@ export const HomePage: React.FC = () => {
 
   const wrapPreviewSelectable = (sec: BuilderSectionBlock, content: React.ReactNode) => {
     if (!content) return null;
+    const cfg = sec.settings || {};
+    const outerStyle: React.CSSProperties = {
+      marginTop: cfg.marginYpx !== undefined ? `${cfg.marginYpx}px` : undefined,
+      marginBottom: cfg.marginYpx !== undefined ? `${cfg.marginYpx}px` : undefined,
+      maxWidth: cfg.maxWidthPx ? `${cfg.maxWidthPx}px` : undefined,
+      marginLeft: cfg.maxWidthPx ? 'auto' : undefined,
+      marginRight: cfg.maxWidthPx ? 'auto' : undefined,
+      fontFamily:
+        cfg.fontFamilyOverride === 'editorial'
+          ? 'var(--font-display)'
+          : cfg.fontFamilyOverride === 'modern'
+          ? 'var(--font-sans)'
+          : cfg.fontFamilyOverride === 'classic'
+          ? 'Georgia, serif'
+          : undefined,
+    };
+
     if (!isCustomerPreview) {
-      return <React.Fragment key={sec.id}>{content}</React.Fragment>;
+      return (
+        <div key={sec.id} style={outerStyle}>
+          {content}
+        </div>
+      );
     }
     const isHighlighted = highlightSectionId === sec.id;
     return (
       <div
         key={sec.id}
         data-builder-section={sec.id}
-        onClick={() => {
-          setHighlightSectionId(sec.id);
-          window.parent.postMessage(
-            { type: 'DHR_BUILDER_SELECT_SECTION', sectionId: sec.id },
-            window.location.origin
-          );
-        }}
+        style={outerStyle}
+        onClick={() => selectPreviewTarget(sec.id, '')}
         className={`relative group/builder transition-all rounded-2xl ${
           isHighlighted
             ? 'ring-2 ring-[var(--dhr-accent)] ring-offset-4 ring-offset-[var(--dhr-canvas)]'
@@ -305,9 +323,35 @@ export const HomePage: React.FC = () => {
     );
   };
 
+  const getElRing = (secId: string, elKey: string) => {
+    if (!isCustomerPreview) return '';
+    const active = selectedPreviewElement === `${secId}:${elKey}`;
+    return active
+      ? 'ring-2 ring-[#1677FF] ring-offset-2 rounded-lg'
+      : 'hover:ring-1 hover:ring-[#1677FF]/60 rounded-lg cursor-pointer';
+  };
+
   const renderBuilderSection = (sec: BuilderSectionBlock): React.ReactNode => {
     const promo = settings.promotions;
     const cfg = sec.settings || {};
+    const hidden = new Set(cfg.hiddenElements || []);
+    const boxStyle: React.CSSProperties = {
+      backgroundColor: cfg.bgColor || undefined,
+      color: cfg.textColor || undefined,
+      borderColor: cfg.borderColor || undefined,
+      borderWidth: cfg.borderWidthPx !== undefined ? `${cfg.borderWidthPx}px` : undefined,
+      borderStyle: cfg.borderWidthPx ? 'solid' : undefined,
+      borderRadius: cfg.borderRadiusPx !== undefined ? `${cfg.borderRadiusPx}px` : undefined,
+      paddingLeft: cfg.paddingXpx !== undefined ? `${cfg.paddingXpx}px` : undefined,
+      paddingRight: cfg.paddingXpx !== undefined ? `${cfg.paddingXpx}px` : undefined,
+      paddingTop: cfg.paddingYpx !== undefined ? `${cfg.paddingYpx}px` : undefined,
+      paddingBottom: cfg.paddingYpx !== undefined ? `${cfg.paddingYpx}px` : undefined,
+      textAlign: cfg.textAlign || undefined,
+    };
+    const btnStyle: React.CSSProperties = {
+      backgroundColor: cfg.buttonBgColor || undefined,
+      color: cfg.buttonTextColor || undefined,
+    };
 
     switch (sec.type) {
       case 'promoBanner': {
@@ -404,15 +448,28 @@ export const HomePage: React.FC = () => {
                   {activeBanners.map((banner, idx) => {
                     const isPrimaryWinterHero =
                       idx === 0 &&
+                      !cfg.customImageUrl &&
                       (!banner.image ||
                         banner.image.includes('hero_winter_icy_hoodies') ||
                         banner.image.includes('hero_winter_editorial'));
-                    const slideImg = isPrimaryWinterHero ? HERO_WINTER_IMG : banner.image;
+                    const slideImg =
+                      idx === 0 && cfg.customImageUrl
+                        ? cfg.customImageUrl
+                        : isPrimaryWinterHero
+                        ? HERO_WINTER_IMG
+                        : banner.image;
 
+                    const overrideTitle =
+                      idx === 0
+                        ? lang === 'bn'
+                          ? cfg.customHeadingBn || cfg.customHeadingEn
+                          : cfg.customHeadingEn || cfg.customHeadingBn
+                        : undefined;
                     const rawTitle =
-                      lang === 'bn'
+                      overrideTitle ||
+                      (lang === 'bn'
                         ? banner.titleBn || 'শীতের প্রস্তুতি\nশুরু হোক স্টাইলে'
-                        : banner.titleEn || 'Winter Prep\nStarts With Style';
+                        : banner.titleEn || 'Winter Prep\nStarts With Style');
                     const titleParts = rawTitle.includes('\n')
                       ? rawTitle.split('\n')
                       : isPrimaryWinterHero
@@ -421,30 +478,62 @@ export const HomePage: React.FC = () => {
                         : ['Winter Prep', 'Starts With Style']
                       : [rawTitle, ''];
 
-                    const subtitleText = isPrimaryWinterHero
-                      ? lang === 'bn'
-                        ? 'প্রিমিয়াম কোয়ালিটির শীতের পোশাক এখন আপনার হাতের নাগালে!'
-                        : 'Premium quality winter apparel now within your reach!'
-                      : lang === 'bn'
-                      ? banner.subtitleBn
-                      : banner.subtitleEn;
+                    const overrideSubtitle =
+                      idx === 0
+                        ? lang === 'bn'
+                          ? cfg.customBodyBn || cfg.customBodyEn
+                          : cfg.customBodyEn || cfg.customBodyBn
+                        : undefined;
+                    const subtitleText =
+                      overrideSubtitle ||
+                      (isPrimaryWinterHero
+                        ? lang === 'bn'
+                          ? 'প্রিমিয়াম কোয়ালিটির শীতের পোশাক এখন আপনার হাতের নাগালে!'
+                          : 'Premium quality winter apparel now within your reach!'
+                        : lang === 'bn'
+                        ? banner.subtitleBn
+                        : banner.subtitleEn);
 
-                    const ctaLabel = isPrimaryWinterHero
-                      ? lang === 'bn'
-                        ? 'এখনই কিনুন'
-                        : 'Shop Now'
-                      : lang === 'bn'
-                      ? banner.ctaTextBn
-                      : banner.ctaTextEn;
+                    const overrideCta =
+                      idx === 0
+                        ? lang === 'bn'
+                          ? cfg.customCtaTextBn || cfg.customCtaTextEn
+                          : cfg.customCtaTextEn || cfg.customCtaTextBn
+                        : undefined;
+                    const ctaLabel =
+                      overrideCta ||
+                      (isPrimaryWinterHero
+                        ? lang === 'bn'
+                          ? 'এখনই কিনুন'
+                          : 'Shop Now'
+                        : lang === 'bn'
+                        ? banner.ctaTextBn
+                        : banner.ctaTextEn);
+
+                    const eyebrowLabel =
+                      (lang === 'bn' ? cfg.customEyebrowBn : cfg.customEyebrowEn) ||
+                      'D H R   B A Z A R';
+                    const heroAlignCenter = cfg.heroAlignment === 'center' || cfg.textAlign === 'center';
 
                     return (
                       <div
                         key={banner.id}
-                        onClick={() => openHref(banner.ctaLink || '/shop')}
+                        style={{
+                          minHeight: cfg.heroDesktopHeightPx ? `${cfg.heroDesktopHeightPx}px` : undefined,
+                          backgroundColor: cfg.bgColor || undefined,
+                          borderRadius: cfg.borderRadiusPx !== undefined ? `${cfg.borderRadiusPx}px` : undefined,
+                        }}
+                        onClick={() => {
+                          if (isCustomerPreview) {
+                            selectPreviewTarget(sec.id, 'image');
+                            return;
+                          }
+                          openHref((idx === 0 && cfg.customCtaLink) || banner.ctaLink || '/shop');
+                        }}
                         className="w-full shrink-0 relative min-h-[340px] sm:min-h-[420px] lg:min-h-[470px] flex flex-col justify-between cursor-pointer"
                       >
                         {/* Background Editorial Artwork */}
-                        {isPrimaryWinterHero ? (
+                        {!hidden.has('image') && (isPrimaryWinterHero ? (
                           <>
                             <FadeImage
                               src={slideImg}
@@ -452,14 +541,17 @@ export const HomePage: React.FC = () => {
                               referrerPolicy="no-referrer"
                               className="absolute inset-0 w-full h-full object-cover object-[76%_18%] sm:object-right-top"
                             />
-                            {/* Soft White Circular Halo Accent Behind Models */}
                             <div
                               aria-hidden="true"
                               className="hidden md:block absolute right-[12%] top-1/2 -translate-y-1/2 w-[340px] h-[340px] rounded-full bg-white/35 blur-2xl pointer-events-none"
                             />
-                            {/* Left Icy Gradient Overlay for High-Contrast Typography */}
                             <div
                               aria-hidden="true"
+                              style={
+                                cfg.heroOverlayOpacity !== undefined
+                                  ? { opacity: cfg.heroOverlayOpacity / 100 }
+                                  : undefined
+                              }
                               className="absolute inset-0 bg-gradient-to-r from-[#EEF5FC]/96 via-[#E5F0FA]/86 sm:via-[#E2EEF9]/72 to-transparent pointer-events-none"
                             />
                           </>
@@ -473,25 +565,55 @@ export const HomePage: React.FC = () => {
                             />
                             <div
                               aria-hidden="true"
+                              style={
+                                cfg.heroOverlayOpacity !== undefined
+                                  ? { opacity: cfg.heroOverlayOpacity / 100 }
+                                  : undefined
+                              }
                               className="absolute inset-0 bg-gradient-to-r from-[#0F1E33]/82 via-[#0F1E33]/52 to-transparent pointer-events-none"
                             />
                           </>
-                        )}
+                        ))}
 
                         {/* Hero Main Content Row */}
-                        <div className="relative z-10 px-5 sm:px-9 lg:px-12 pt-7 sm:pt-11 pb-4 flex items-end justify-between gap-4 my-auto">
-                          <div className="max-w-xl space-y-2.5 sm:space-y-3.5">
-                            <div
-                              className={`text-[10px] sm:text-xs font-bold uppercase tracking-[0.38em] ${
-                                isPrimaryWinterHero ? 'text-[#1E3A5F]' : 'text-white/85'
-                              }`}
-                            >
-                              D H R &nbsp; B A Z A R
-                            </div>
+                        <div
+                          className={`relative z-10 px-5 sm:px-9 lg:px-12 pt-7 sm:pt-11 pb-4 flex items-end justify-between gap-4 my-auto ${
+                            heroAlignCenter ? 'justify-center text-center' : ''
+                          }`}
+                        >
+                          <div className={`max-w-xl space-y-2.5 sm:space-y-3.5 ${heroAlignCenter ? 'mx-auto' : ''}`}>
+                            {!hidden.has('eyebrow') && (
+                              <div
+                                onClick={(e) => {
+                                  if (isCustomerPreview) {
+                                    e.stopPropagation();
+                                    selectPreviewTarget(sec.id, `${sec.id}:eyebrow`);
+                                  }
+                                }}
+                                style={{ color: cfg.textColor || undefined }}
+                                className={`text-[10px] sm:text-xs font-bold uppercase tracking-[0.38em] ${
+                                  isPrimaryWinterHero ? 'text-[#1E3A5F]' : 'text-white/85'
+                                } ${getElRing(sec.id, 'eyebrow')}`}
+                              >
+                                {eyebrowLabel}
+                              </div>
+                            )}
 
-                            {isPrimaryWinterHero ? (
-                              <h1 className="font-display text-[28px] sm:text-4xl lg:text-[46px] font-extrabold leading-[1.14] tracking-tight text-balance">
-                                <span className="block text-[#0F1E33]">{titleParts[0]}</span>
+                            {!hidden.has('heading') && (isPrimaryWinterHero ? (
+                              <h1
+                                onClick={(e) => {
+                                  if (isCustomerPreview) {
+                                    e.stopPropagation();
+                                    selectPreviewTarget(sec.id, `${sec.id}:heading`);
+                                  }
+                                }}
+                                style={{
+                                  fontSize: cfg.headingSizePx ? `${cfg.headingSizePx}px` : undefined,
+                                  color: cfg.textColor || undefined,
+                                }}
+                                className={`font-display text-[28px] sm:text-4xl lg:text-[46px] font-extrabold leading-[1.14] tracking-tight text-balance ${getElRing(sec.id, 'heading')}`}
+                              >
+                                <span className="block text-[#0F1E33]" style={cfg.textColor ? { color: cfg.textColor } : undefined}>{titleParts[0]}</span>
                                 {titleParts[1] && (
                                   <span className="relative inline-block text-[#1677FF] mt-0.5 pb-2">
                                     <span>{titleParts[1]}</span>
@@ -513,43 +635,72 @@ export const HomePage: React.FC = () => {
                                 )}
                               </h1>
                             ) : (
-                              <h1 className="font-display text-2xl sm:text-4xl font-bold leading-snug text-white text-balance drop-shadow-xs">
+                              <h1
+                                onClick={(e) => {
+                                  if (isCustomerPreview) {
+                                    e.stopPropagation();
+                                    selectPreviewTarget(sec.id, `${sec.id}:heading`);
+                                  }
+                                }}
+                                style={{
+                                  fontSize: cfg.headingSizePx ? `${cfg.headingSizePx}px` : undefined,
+                                  color: cfg.textColor || undefined,
+                                }}
+                                className={`font-display text-2xl sm:text-4xl font-bold leading-snug text-white text-balance drop-shadow-xs ${getElRing(sec.id, 'heading')}`}
+                              >
                                 {rawTitle}
                               </h1>
-                            )}
+                            ))}
 
-                            {subtitleText && (
+                            {!hidden.has('body') && subtitleText && (
                               <p
+                                onClick={(e) => {
+                                  if (isCustomerPreview) {
+                                    e.stopPropagation();
+                                    selectPreviewTarget(sec.id, `${sec.id}:body`);
+                                  }
+                                }}
+                                style={{
+                                  fontSize: cfg.fontSizePx ? `${cfg.fontSizePx}px` : undefined,
+                                  color: cfg.textColor || undefined,
+                                }}
                                 className={`text-xs sm:text-sm lg:text-[15px] leading-relaxed max-w-md ${
-                                  isPrimaryWinterHero ? 'text-[#334155]' : 'text-white/90'
-                                }`}
+                                  heroAlignCenter ? 'mx-auto' : ''
+                                } ${isPrimaryWinterHero ? 'text-[#334155]' : 'text-white/90'} ${getElRing(sec.id, 'body')}`}
                               >
                                 {subtitleText}
                               </p>
                             )}
 
-                            <div className="pt-1 sm:pt-2">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openHref(banner.ctaLink || '/shop');
-                                }}
-                                className={`h-10 sm:h-11 px-5 sm:px-6 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
-                                  isPrimaryWinterHero
-                                    ? 'bg-[#0E223D] hover:bg-[#16345C] text-white shadow-[0_8px_20px_rgba(14,34,61,0.22)]'
-                                    : 'bg-white hover:bg-slate-50 text-[#0E223D] shadow-md'
-                                }`}
-                              >
-                                <ShoppingCart className="w-4 h-4" />
-                                <span>{ctaLabel}</span>
-                                <ArrowRight className="w-4 h-4" />
-                              </button>
-                            </div>
+                            {!hidden.has('cta') && ctaLabel && (
+                              <div className="pt-1 sm:pt-2">
+                                <button
+                                  type="button"
+                                  style={btnStyle}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isCustomerPreview) {
+                                      selectPreviewTarget(sec.id, `${sec.id}:cta`);
+                                      return;
+                                    }
+                                    openHref((idx === 0 && cfg.customCtaLink) || banner.ctaLink || '/shop');
+                                  }}
+                                  className={`h-10 sm:h-11 px-5 sm:px-6 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
+                                    isPrimaryWinterHero
+                                      ? 'bg-[#0E223D] hover:bg-[#16345C] text-white shadow-[0_8px_20px_rgba(14,34,61,0.22)]'
+                                      : 'bg-white hover:bg-slate-50 text-[#0E223D] shadow-md'
+                                  } ${getElRing(sec.id, 'cta')}`}
+                                >
+                                  <ShoppingCart className="w-4 h-4" />
+                                  <span>{ctaLabel}</span>
+                                  <ArrowRight className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
                           </div>
 
                           {/* Subtle Editorial Cursive Accent on Right */}
-                          {isPrimaryWinterHero && (
+                          {isPrimaryWinterHero && !heroAlignCenter && (
                             <div className="hidden md:flex flex-col items-end text-right pr-2 pb-2 select-none pointer-events-none">
                               <span
                                 style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
@@ -577,34 +728,41 @@ export const HomePage: React.FC = () => {
                         </div>
 
                         {/* Integrated Frosted Glass 4-Column Trust & Service Information Strip */}
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="relative z-10 mx-3 sm:mx-6 lg:mx-9 mb-3 sm:mb-5 rounded-2xl bg-white/85 backdrop-blur-md border border-white/95 shadow-[0_8px_26px_rgba(14,34,61,0.08)] px-3 sm:px-5 py-2.5 sm:py-3.5"
-                        >
-                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-0 lg:divide-x lg:divide-slate-200/90">
-                            {trustStripItems.map((item, tIdx) => {
-                              const Icon = item.icon;
-                              return (
-                                <div
-                                  key={tIdx}
-                                  className="flex items-center gap-2.5 sm:gap-3 lg:px-4 first:lg:pl-1 last:lg:pr-1"
-                                >
-                                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#EEF5FC] text-[#0E223D] flex items-center justify-center shrink-0">
-                                    <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <div className="text-[11px] sm:text-xs font-bold text-[#0F1E33] leading-tight truncate">
-                                      {item.title}
+                        {!hidden.has('trustStrip') && (
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isCustomerPreview) {
+                                selectPreviewTarget(sec.id, `${sec.id}:trustStrip`);
+                              }
+                            }}
+                            className={`relative z-10 mx-3 sm:mx-6 lg:mx-9 mb-3 sm:mb-5 rounded-2xl bg-white/85 backdrop-blur-md border border-white/95 shadow-[0_8px_26px_rgba(14,34,61,0.08)] px-3 sm:px-5 py-2.5 sm:py-3.5 ${getElRing(sec.id, 'trustStrip')}`}
+                          >
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-0 lg:divide-x lg:divide-slate-200/90">
+                              {trustStripItems.map((item, tIdx) => {
+                                const Icon = item.icon;
+                                return (
+                                  <div
+                                    key={tIdx}
+                                    className="flex items-center gap-2.5 sm:gap-3 lg:px-4 first:lg:pl-1 last:lg:pr-1"
+                                  >
+                                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#EEF5FC] text-[#0E223D] flex items-center justify-center shrink-0">
+                                      <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
                                     </div>
-                                    <div className="text-[10px] sm:text-[11px] text-[#5A6B82] leading-tight truncate mt-0.5">
-                                      {item.subtitle}
+                                    <div className="min-w-0">
+                                      <div className="text-[11px] sm:text-xs font-bold text-[#0F1E33] leading-tight truncate">
+                                        {item.title}
+                                      </div>
+                                      <div className="text-[10px] sm:text-[11px] text-[#5A6B82] leading-tight truncate mt-0.5">
+                                        {item.subtitle}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                              );
-                            })}
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     );
                   })}
@@ -661,8 +819,16 @@ export const HomePage: React.FC = () => {
 
       case 'categories':
         return (
-          <RevealSection>
-            <section aria-label={lang === 'bn' ? sec.titleBn : sec.titleEn}>
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs}
+          >
+            <section
+              style={boxStyle}
+              aria-label={lang === 'bn' ? sec.titleBn : sec.titleEn}
+              className={cfg.bgColor || cfg.borderWidthPx ? cardRadiusClass : ''}
+            >
               <div className="grid grid-rows-2 grid-flow-col auto-cols-[80px] sm:auto-cols-[98px] gap-x-3 gap-y-3.5 overflow-x-auto no-scrollbar pb-1 md:grid-rows-1 md:grid-flow-row md:grid-cols-5 lg:grid-cols-10 md:gap-3.5 md:overflow-visible md:pb-0">
                 {categoryTiles.map((tile) => (
                   <button
@@ -701,35 +867,76 @@ export const HomePage: React.FC = () => {
         );
 
       case 'flashSale':
-        return <FlashSaleSection />;
+        return (
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs}
+          >
+            <FlashSaleSection />
+          </RevealSection>
+        );
 
       case 'quickDeal': {
         const limit = Math.max(2, Math.min(20, Number(cfg.itemLimit) || 8));
         const items = (tabProducts.length > 0 ? tabProducts : publishedProducts).slice(0, limit);
+        const qdHeading =
+          lang === 'bn'
+            ? cfg.customHeadingBn || sec.titleBn || 'কুইক ডিল'
+            : cfg.customHeadingEn || sec.titleEn || 'Quick Deal';
         return (
-          <RevealSection delayMs={40}>
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs ?? 40}
+          >
             <section
+              style={boxStyle}
               className={`${cardRadiusClass} overflow-hidden bg-gradient-to-br from-[#231710] via-[#3A2519] to-[#6B4226] shadow-sm`}
             >
               <div className="px-4 sm:px-6 pt-4 sm:pt-5">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-white">
-                    <h2 className="font-display text-lg sm:text-2xl font-bold tracking-tight">
-                      {lang === 'bn'
-                        ? sec.titleBn || 'কুইক ডিল'
-                        : sec.titleEn || 'Quick Deal'}
-                    </h2>
-                    <Zap className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
-                  </div>
+                  {!hidden.has('heading') && (
+                    <div
+                      onClick={(e) => {
+                        if (isCustomerPreview) {
+                          e.stopPropagation();
+                          selectPreviewTarget(sec.id, `${sec.id}:heading`);
+                        }
+                      }}
+                      className={`flex items-center gap-2 text-white ${getElRing(sec.id, 'heading')}`}
+                    >
+                      <h2
+                        style={{
+                          fontSize: cfg.headingSizePx ? `${cfg.headingSizePx}px` : undefined,
+                          color: cfg.textColor || undefined,
+                        }}
+                        className="font-display text-lg sm:text-2xl font-bold tracking-tight"
+                      >
+                        {qdHeading}
+                      </h2>
+                      <Zap className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
+                    </div>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => navigate('/shop')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-white/90 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span>{t.home.viewAllProducts}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  {!hidden.has('cta') && (
+                    <button
+                      type="button"
+                      style={btnStyle}
+                      onClick={(e) => {
+                        if (isCustomerPreview) {
+                          e.stopPropagation();
+                          selectPreviewTarget(sec.id, `${sec.id}:cta`);
+                          return;
+                        }
+                        openHref(cfg.customCtaLink || '/shop');
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-white/90 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>{(lang === 'bn' ? cfg.customCtaTextBn : cfg.customCtaTextEn) || t.home.viewAllProducts}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-end gap-1 sm:gap-2 overflow-x-auto no-scrollbar mt-3.5">
@@ -809,28 +1016,51 @@ export const HomePage: React.FC = () => {
 
         const displayItems = (list.length > 0 ? list : publishedProducts).slice(0, limit);
         const isCarousel = cfg.cardLayout === 'carousel';
+        const colHeading =
+          lang === 'bn' ? cfg.customHeadingBn || sec.titleBn : cfg.customHeadingEn || sec.titleEn;
 
         return (
-          <RevealSection delayMs={40}>
-            <section className="space-y-4">
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs ?? 40}
+          >
+            <section style={boxStyle} className={`space-y-4 ${cfg.bgColor || cfg.borderWidthPx ? `${cardRadiusClass} p-4` : ''}`}>
               <div className="flex items-center justify-between gap-3">
-                <h2 className="font-display text-lg sm:text-2xl font-bold text-[var(--dhr-ink)]">
-                  {lang === 'bn' ? sec.titleBn : sec.titleEn}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      src === 'category' && cfg.categoryId
-                        ? `/shop?category=${encodeURIComponent(cfg.categoryId)}`
-                        : '/shop'
-                    )
-                  }
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dhr-accent)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>{t.home.viewAllProducts}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                {!hidden.has('heading') && (
+                  <h2
+                    onClick={(e) => {
+                      if (isCustomerPreview) {
+                        e.stopPropagation();
+                        selectPreviewTarget(sec.id, `${sec.id}:heading`);
+                      }
+                    }}
+                    style={{
+                      fontSize: cfg.headingSizePx ? `${cfg.headingSizePx}px` : undefined,
+                      color: cfg.textColor || undefined,
+                    }}
+                    className={`font-display text-lg sm:text-2xl font-bold text-[var(--dhr-ink)] ${getElRing(sec.id, 'heading')}`}
+                  >
+                    {colHeading}
+                  </h2>
+                )}
+                {!hidden.has('cta') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        cfg.customCtaLink ||
+                          (src === 'category' && cfg.categoryId
+                            ? `/shop?category=${encodeURIComponent(cfg.categoryId)}`
+                            : '/shop')
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dhr-accent)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>{(lang === 'bn' ? cfg.customCtaTextBn : cfg.customCtaTextEn) || t.home.viewAllProducts}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <div
                 className={
@@ -857,8 +1087,12 @@ export const HomePage: React.FC = () => {
 
       case 'reviews':
         return (
-          <RevealSection delayMs={70}>
-            <section id="reviews" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs ?? 70}
+          >
+            <section id="reviews" style={boxStyle} className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               <div className="lg:col-span-5 grid grid-cols-2 gap-3">
                 {[
                   { icon: ShieldCheck, title: t.home.trust.codTitle, desc: t.home.trust.codDesc },
@@ -919,25 +1153,73 @@ export const HomePage: React.FC = () => {
           </RevealSection>
         );
 
-      case 'newsletter':
+      case 'newsletter': {
+        const nlEyebrow = (lang === 'bn' ? cfg.customEyebrowBn : cfg.customEyebrowEn) || t.newsletter.eyebrow;
+        const nlHeading =
+          lang === 'bn'
+            ? cfg.customHeadingBn || sec.titleBn || t.newsletter.title
+            : cfg.customHeadingEn || sec.titleEn || t.newsletter.title;
+        const nlBody = (lang === 'bn' ? cfg.customBodyBn : cfg.customBodyEn) || t.newsletter.subtitle;
+        const nlCta = (lang === 'bn' ? cfg.customCtaTextBn : cfg.customCtaTextEn) || t.newsletter.subscribe;
         return (
-          <RevealSection delayMs={80}>
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs ?? 80}
+          >
             <section
+              style={boxStyle}
               className={`${cardRadiusClass} bg-[var(--dhr-surface)]/80 border border-[var(--dhr-border)] p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5`}
             >
               <div className="space-y-1.5 max-w-xl">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dhr-accent)]">
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>{t.newsletter.eyebrow}</span>
-                </div>
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[var(--dhr-ink)]">
-                  {lang === 'bn'
-                    ? sec.titleBn || t.newsletter.title
-                    : sec.titleEn || t.newsletter.title}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--dhr-muted)] leading-relaxed">
-                  {t.newsletter.subtitle}
-                </p>
+                {!hidden.has('eyebrow') && (
+                  <div
+                    onClick={(e) => {
+                      if (isCustomerPreview) {
+                        e.stopPropagation();
+                        selectPreviewTarget(sec.id, `${sec.id}:eyebrow`);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dhr-accent)] ${getElRing(sec.id, 'eyebrow')}`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>{nlEyebrow}</span>
+                  </div>
+                )}
+                {!hidden.has('heading') && (
+                  <h2
+                    onClick={(e) => {
+                      if (isCustomerPreview) {
+                        e.stopPropagation();
+                        selectPreviewTarget(sec.id, `${sec.id}:heading`);
+                      }
+                    }}
+                    style={{
+                      fontSize: cfg.headingSizePx ? `${cfg.headingSizePx}px` : undefined,
+                      color: cfg.textColor || undefined,
+                    }}
+                    className={`font-display text-xl sm:text-2xl font-bold text-[var(--dhr-ink)] ${getElRing(sec.id, 'heading')}`}
+                  >
+                    {nlHeading}
+                  </h2>
+                )}
+                {!hidden.has('body') && (
+                  <p
+                    onClick={(e) => {
+                      if (isCustomerPreview) {
+                        e.stopPropagation();
+                        selectPreviewTarget(sec.id, `${sec.id}:body`);
+                      }
+                    }}
+                    style={{
+                      fontSize: cfg.fontSizePx ? `${cfg.fontSizePx}px` : undefined,
+                      color: cfg.textColor || undefined,
+                    }}
+                    className={`text-xs sm:text-sm text-[var(--dhr-muted)] leading-relaxed ${getElRing(sec.id, 'body')}`}
+                  >
+                    {nlBody}
+                  </p>
+                )}
               </div>
 
               {newsletterDone ? (
@@ -957,52 +1239,105 @@ export const HomePage: React.FC = () => {
                     placeholder={t.newsletter.placeholder}
                     className="flex-1 h-11 px-4 rounded-xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
                   />
-                  <button
-                    type="submit"
-                    disabled={submittingNewsletter}
-                    className="h-11 px-5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs sm:text-sm font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
-                  >
-                    {submittingNewsletter ? t.common.loading : t.newsletter.subscribe}
-                  </button>
+                  {!hidden.has('cta') && (
+                    <button
+                      type="submit"
+                      style={btnStyle}
+                      disabled={submittingNewsletter}
+                      className="h-11 px-5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs sm:text-sm font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {submittingNewsletter ? t.common.loading : nlCta}
+                    </button>
+                  )}
                 </form>
               )}
             </section>
           </RevealSection>
         );
+      }
 
       case 'customBlock': {
+        const eyebrow = lang === 'bn' ? cfg.customEyebrowBn || cfg.customEyebrowEn : cfg.customEyebrowEn || cfg.customEyebrowBn;
         const heading = lang === 'bn' ? cfg.customHeadingBn || sec.titleBn : cfg.customHeadingEn || sec.titleEn;
         const body = lang === 'bn' ? cfg.customBodyBn || cfg.customBodyEn : cfg.customBodyEn || cfg.customBodyBn;
         const ctaText = lang === 'bn' ? cfg.customCtaTextBn || cfg.customCtaTextEn : cfg.customCtaTextEn || cfg.customCtaTextBn;
         const padClass = cfg.paddingY === 'sm' ? 'p-4 sm:p-5' : cfg.paddingY === 'lg' ? 'p-7 sm:p-10' : 'p-5 sm:p-7';
 
         return (
-          <RevealSection delayMs={50}>
+          <RevealSection
+            enabled={cfg.animationEnabled}
+            styleVariant={cfg.animationStyle}
+            delayMs={cfg.animationDelayMs ?? 50}
+          >
             <section
-              style={{
-                backgroundColor: cfg.bgColor || undefined,
-                color: cfg.textColor || undefined,
-              }}
+              style={boxStyle}
               className={`${cardRadiusClass} border border-[var(--dhr-border)] ${padClass} ${
                 !cfg.bgColor ? 'bg-[var(--dhr-card)]' : ''
               }`}
             >
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                <div className={cfg.customImageUrl ? 'md:col-span-7 space-y-3' : 'md:col-span-12 space-y-3'}>
-                  {heading && (
-                    <h2 className="font-display text-xl sm:text-2xl font-bold leading-snug">
+                <div className={cfg.customImageUrl && !hidden.has('image') ? 'md:col-span-7 space-y-3' : 'md:col-span-12 space-y-3'}>
+                  {!hidden.has('eyebrow') && eyebrow && (
+                    <div
+                      onClick={(e) => {
+                        if (isCustomerPreview) {
+                          e.stopPropagation();
+                          selectPreviewTarget(sec.id, `${sec.id}:eyebrow`);
+                        }
+                      }}
+                      className={`text-xs font-bold uppercase tracking-wider text-[var(--dhr-accent)] ${getElRing(sec.id, 'eyebrow')}`}
+                    >
+                      {eyebrow}
+                    </div>
+                  )}
+                  {!hidden.has('heading') && heading && (
+                    <h2
+                      onClick={(e) => {
+                        if (isCustomerPreview) {
+                          e.stopPropagation();
+                          selectPreviewTarget(sec.id, `${sec.id}:heading`);
+                        }
+                      }}
+                      style={{
+                        fontSize: cfg.headingSizePx ? `${cfg.headingSizePx}px` : undefined,
+                        color: cfg.textColor || undefined,
+                      }}
+                      className={`font-display text-xl sm:text-2xl font-bold leading-snug ${getElRing(sec.id, 'heading')}`}
+                    >
                       {heading}
                     </h2>
                   )}
-                  {body && (
-                    <p className="text-sm opacity-85 leading-relaxed whitespace-pre-line">{body}</p>
+                  {!hidden.has('body') && body && (
+                    <p
+                      onClick={(e) => {
+                        if (isCustomerPreview) {
+                          e.stopPropagation();
+                          selectPreviewTarget(sec.id, `${sec.id}:body`);
+                        }
+                      }}
+                      style={{
+                        fontSize: cfg.fontSizePx ? `${cfg.fontSizePx}px` : undefined,
+                        color: cfg.textColor || undefined,
+                      }}
+                      className={`text-sm opacity-85 leading-relaxed whitespace-pre-line ${getElRing(sec.id, 'body')}`}
+                    >
+                      {body}
+                    </p>
                   )}
-                  {ctaText && (
+                  {!hidden.has('cta') && ctaText && (
                     <div className="pt-1">
                       <button
                         type="button"
-                        onClick={() => openHref(cfg.customCtaLink || '/shop')}
-                        className="min-h-[40px] px-5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 cursor-pointer"
+                        style={btnStyle}
+                        onClick={(e) => {
+                          if (isCustomerPreview) {
+                            e.stopPropagation();
+                            selectPreviewTarget(sec.id, `${sec.id}:cta`);
+                            return;
+                          }
+                          openHref(cfg.customCtaLink || '/shop');
+                        }}
+                        className={`min-h-[40px] px-5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 cursor-pointer ${getElRing(sec.id, 'cta')}`}
                       >
                         <span>{ctaText}</span>
                         <ArrowRight className="w-4 h-4" />
@@ -1010,8 +1345,16 @@ export const HomePage: React.FC = () => {
                     </div>
                   )}
                 </div>
-                {cfg.customImageUrl && (
-                  <div className="md:col-span-5">
+                {!hidden.has('image') && cfg.customImageUrl && (
+                  <div
+                    onClick={(e) => {
+                      if (isCustomerPreview) {
+                        e.stopPropagation();
+                        selectPreviewTarget(sec.id, `${sec.id}:image`);
+                      }
+                    }}
+                    className={`md:col-span-5 ${getElRing(sec.id, 'image')}`}
+                  >
                     <FadeImage
                       src={cfg.customImageUrl}
                       alt={heading || 'Promotional showcase'}

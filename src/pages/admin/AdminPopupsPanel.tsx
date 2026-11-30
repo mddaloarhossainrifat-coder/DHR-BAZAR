@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { saveSettingsSectionAdmin, uploadProductMedia } from '../../services/firestoreService';
+import { moveToRecycleBin } from '../../services/versionHistoryService';
 import { PopupCampaign, PopupDeviceTarget, PopupFrequency, PopupSlide } from '../../types';
 import { PromoPopupCard } from '../../components/PromoPopupModal';
 
@@ -58,7 +59,7 @@ function createEmptyCampaign(): PopupCampaign {
 }
 
 export const AdminPopupsPanel: React.FC<AdminPopupsPanelProps> = ({ onDirtyChange }) => {
-  const { settings, lang, showToast } = useStore();
+  const { settings, adminAccount, lang, showToast } = useStore();
   const [campaigns, setCampaigns] = useState<PopupCampaign[]>(
     settings.popups?.campaigns || []
   );
@@ -896,9 +897,18 @@ export const AdminPopupsPanel: React.FC<AdminPopupsPanelProps> = ({ onDirtyChang
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      persistCampaigns(campaigns.filter((c) => c.id !== camp.id))
-                    }
+                    onClick={async () => {
+                      await moveToRecycleBin({
+                        itemType: 'popup',
+                        originalId: camp.id,
+                        titleEn: camp.name || camp.headlineEn,
+                        titleBn: camp.headlineBn || camp.name,
+                        deletedBy: adminAccount?.name || 'Admin',
+                        payload: camp as unknown as Record<string, unknown>,
+                      });
+                      await persistCampaigns(campaigns.filter((c) => c.id !== camp.id));
+                      showToast('পপআপ রিসাইকেল বিনে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন', 'info');
+                    }}
                     className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
                     title="Delete popup"
                   >

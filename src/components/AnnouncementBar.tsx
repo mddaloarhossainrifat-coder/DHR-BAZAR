@@ -24,7 +24,7 @@ function renderAnnouncementIcon(iconKey?: string, isLightBg?: boolean) {
 }
 
 export const AnnouncementBar: React.FC = () => {
-  const { settings, lang, navigate, isCustomerPreview } = useStore();
+  const { settings, lang, navigate, isCustomerPreview, selectPreviewTarget, selectedPreviewElement } = useStore();
   const [dismissed, setDismissed] = useState(false);
 
   const ann = settings.announcement;
@@ -115,11 +115,22 @@ export const AnnouncementBar: React.FC = () => {
 
   return (
     <div
+      onClick={() => {
+        if (isCustomerPreview) {
+          selectPreviewTarget('announcement-bar', 'announcement');
+        }
+      }}
       style={{
         backgroundColor: bgColor,
         color: textColor,
       }}
-      className="relative z-40 h-8 sm:h-9 px-8 md:px-14 flex items-center justify-center overflow-hidden text-[11px] sm:text-xs font-medium border-b border-slate-200/75"
+      className={`relative z-40 h-8 sm:h-9 px-8 md:px-14 flex items-center justify-center overflow-hidden text-[11px] sm:text-xs font-medium border-b border-slate-200/75 ${
+        isCustomerPreview && selectedPreviewElement === 'announcement'
+          ? 'ring-2 ring-[#1677FF] ring-inset'
+          : isCustomerPreview
+          ? 'cursor-pointer hover:ring-1 hover:ring-[#1677FF]/50'
+          : ''
+      }`}
     >
       {ann.scrolling ? (
         <div

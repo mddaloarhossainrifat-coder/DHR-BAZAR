@@ -148,6 +148,12 @@ body {
   .dhr-final-check-path {
     stroke-dashoffset: 0 !important;
   }
+  .dhr-reveal-section {
+    transition: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* Order Success Cartoon Sequence (finite GPU-composited transform + opacity) */
