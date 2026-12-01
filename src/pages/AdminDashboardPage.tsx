@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bell,
+  Bot,
   Box,
   ChevronDown,
   ChevronRight,
@@ -104,6 +105,8 @@ import { AdminBackupPanel } from './admin/AdminBackupPanel';
 import { AdminAuthSettingsPanel } from './admin/AdminAuthSettingsPanel';
 import { AdminHistoryPanel } from './admin/AdminHistoryPanel';
 import { AdminRecycleBinPanel } from './admin/AdminRecycleBinPanel';
+import { AdminMenuDesignPanel } from './admin/AdminMenuDesignPanel';
+import { AdminInteractiveExperiencePanel } from './admin/AdminInteractiveExperiencePanel';
 import { DhrAiAssistantPanel } from '../components/admin/DhrAiAssistantPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -407,6 +410,8 @@ export const AdminDashboardPage: React.FC = () => {
       labelBn: 'ডিজাইন নিয়ন্ত্রণ ও প্রকাশনা',
       items: [
         { key: 'builder', label: 'লাইভ ওয়েবসাইট এডিটর', icon: Paintbrush },
+        { key: 'menuDesign', label: 'মেনু ডিজাইন ম্যানেজার', icon: Layers },
+        { key: 'interactiveExperience', label: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স', icon: Bot },
         { key: 'banners', label: 'হিরো ব্যানার', icon: ImageIcon },
         { key: 'sections', label: 'হোমপেজ ও মেনু', icon: Layout },
         { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং', icon: ImagePlus },
@@ -1896,6 +1901,10 @@ export const AdminDashboardPage: React.FC = () => {
           {effectiveModule === 'preview' && <WebsiteLivePreviewPanel />}
           {effectiveModule === 'builder' && (
             <AdminWebsiteBuilderPanel onDirtyChange={setHasUnsavedChanges} />
+          )}
+          {effectiveModule === 'menuDesign' && <AdminMenuDesignPanel />}
+          {effectiveModule === 'interactiveExperience' && (
+            <AdminInteractiveExperiencePanel />
           )}
           {effectiveModule === 'history' && <AdminHistoryPanel />}
           {effectiveModule === 'recycleBin' && <AdminRecycleBinPanel />}

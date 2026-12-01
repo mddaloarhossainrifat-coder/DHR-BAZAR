@@ -20,6 +20,7 @@ import { useT } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
 import { AnnouncementBar } from './AnnouncementBar';
 import { CartLottieAnim, SearchLottieAnim, ShoppingBagAnim } from './Animations';
+import { GlassPillMenu } from './GlassPillMenu';
 import { isExternalHref, sanitizeHref } from '../utils/urlSafety';
 
 function getNavIcon(path: string, label: string) {
@@ -60,6 +61,7 @@ export const Header: React.FC = () => {
     selectPreviewTarget,
     selectedPreviewElement,
     settings,
+    activeMenuDesign,
   } = useStore();
   const t = useT(lang);
 
@@ -187,6 +189,10 @@ export const Header: React.FC = () => {
     const base = path.split('?')[0];
     return currentPath === base && !path.includes('?');
   };
+
+  if (activeMenuDesign === 'glass_pill' || activeMenuDesign === 'future_dock') {
+    return <GlassPillMenu variant={activeMenuDesign} />;
+  }
 
   return (
     <>

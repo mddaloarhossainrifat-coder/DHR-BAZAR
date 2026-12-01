@@ -231,7 +231,7 @@
     },
     "SiteSettings": {
       "title": "SiteSettings",
-      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions)",
+      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions, menuDesign, interactiveExperience)",
       "type": "object",
       "properties": {
         "key": { "type": "string", "maxLength": 64 },

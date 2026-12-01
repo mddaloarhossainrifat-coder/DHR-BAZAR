@@ -405,6 +405,8 @@ service cloud.firestore {
         hasPermission('history') ||
         hasPermission('builder') ||
         hasPermission('sections') ||
+        hasPermission('menuDesign') ||
+        hasPermission('interactiveExperience') ||
         hasPermission('website') ||
         hasPermission('theme') ||
         hasPermission('logo') ||
@@ -430,12 +432,14 @@ service cloud.firestore {
           'logo', 'theme', 'delivery', 'language', 'footer', 'contact',
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
           'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
-          'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'versionControl'
+          'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'versionControl',
+          'menuDesign', 'interactiveExperience'
         ] &&
         (
           hasPermission(settingKey) ||
           (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
+          (settingKey in ['menuDesign', 'interactiveExperience'] && (hasPermission('menuDesign') || hasPermission('interactiveExperience') || hasPermission('sections'))) ||
           (settingKey in ['builderDraft', 'builderPublished', 'builderHistory', 'visualDraft'] && (hasPermission('builder') || hasPermission('sections'))) ||
           (settingKey == 'versionControl' && canManageVisualHistory()) ||
           (settingKey in ['announcement', 'flashSale', 'popups'] && (hasPermission('banners') || hasPermission('popups') || hasPermission('flashSale'))) ||

@@ -455,6 +455,8 @@ export const ALL_SUPER_ADMIN_PERMISSIONS: AdminModuleKey[] = [
   'reports',
   'preview',
   'builder',
+  'menuDesign',
+  'interactiveExperience',
   'popups',
   'flashSale',
   'seo',

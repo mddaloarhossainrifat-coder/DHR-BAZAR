@@ -10,8 +10,10 @@ import {
   Category,
   Coupon,
   CustomerProfile,
+  InteractiveExperienceSettings,
   Language,
   LocationDivision,
+  MenuDesignId,
   Order,
   Product,
   RecycleBinItem,
@@ -22,6 +24,8 @@ import {
 } from '../types';
 import {
   DEFAULT_BUILDER_CONFIG,
+  DEFAULT_INTERACTIVE_EXPERIENCE,
+  DEFAULT_MENU_DESIGN,
   DEFAULT_SETTINGS,
   INITIAL_BANNERS,
   INITIAL_CATEGORIES,
@@ -80,6 +84,10 @@ interface StoreContextValue {
   previewTheme: ThemeConfig | null;
   setPreviewTheme: (theme: ThemeConfig | null) => void;
   activeTheme: ThemeConfig;
+
+  // Interactive UI & Global Menu Design
+  activeMenuDesign: MenuDesignId;
+  interactiveExperience: InteractiveExperienceSettings;
 
   // Auth & Admin
   user: User | null;
@@ -523,6 +531,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       customerAuth: fsSettings.customerAuth
         ? { ...DEFAULT_SETTINGS.customerAuth!, ...fsSettings.customerAuth }
         : DEFAULT_SETTINGS.customerAuth,
+      menuDesign: fsSettings.menuDesign
+        ? {
+            ...DEFAULT_MENU_DESIGN,
+            ...fsSettings.menuDesign,
+            history: Array.isArray(fsSettings.menuDesign.history)
+              ? fsSettings.menuDesign.history
+              : DEFAULT_MENU_DESIGN.history,
+          }
+        : DEFAULT_MENU_DESIGN,
+      interactiveExperience: fsSettings.interactiveExperience
+        ? {
+            ...DEFAULT_INTERACTIVE_EXPERIENCE,
+            ...fsSettings.interactiveExperience,
+            pageVisibility: {
+              ...DEFAULT_INTERACTIVE_EXPERIENCE.pageVisibility,
+              ...(fsSettings.interactiveExperience.pageVisibility || {}),
+            },
+          }
+        : DEFAULT_INTERACTIVE_EXPERIENCE,
     }),
     [fsSettings]
   );
@@ -543,6 +570,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       builderDraft: liveDraftSync?.builderDraft || baseSettings.builderDraft,
     };
   }, [baseSettings, isBuilderDraftPreview, liveDraftSync]);
+
+  const interactiveExperience: InteractiveExperienceSettings = useMemo(
+    () => settings.interactiveExperience || DEFAULT_INTERACTIVE_EXPERIENCE,
+    [settings.interactiveExperience]
+  );
+
+  const activeMenuDesign: MenuDesignId = useMemo(() => {
+    const previewMenuParam = isCustomerPreview ? queryParams.get('previewMenu') : null;
+    if (
+      previewMenuParam === 'classic' ||
+      previewMenuParam === 'glass_pill' ||
+      previewMenuParam === 'future_dock'
+    ) {
+      return previewMenuParam;
+    }
+    const chosen =
+      settings.menuDesign?.activeDesignId ||
+      interactiveExperience.activeMenuDesign ||
+      'glass_pill';
+    if (chosen === 'glass_pill' && !interactiveExperience.glassPillMenuEnabled) {
+      return 'classic';
+    }
+    return chosen;
+  }, [
+    isCustomerPreview,
+    queryParams,
+    settings.menuDesign?.activeDesignId,
+    interactiveExperience.activeMenuDesign,
+    interactiveExperience.glassPillMenuEnabled,
+  ]);
 
   const activeBuilderConfig: BuilderConfig = useMemo(() => {
     if (isBuilderDraftPreview) {
@@ -760,6 +817,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     previewTheme,
     setPreviewTheme,
     activeTheme,
+    activeMenuDesign,
+    interactiveExperience,
     user,
     authReady,
     isCustomerPreview,

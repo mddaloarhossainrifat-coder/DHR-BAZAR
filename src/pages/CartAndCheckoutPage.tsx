@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Lock,
   Minus,
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Truck,
 } from 'lucide-react';
@@ -15,6 +17,13 @@ import { useT } from '../i18n/translations';
 import { placeOrderAtomic } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CartLottieAnim, CheckboxAnim } from '../components/Animations';
+import { PipRobotCompanion } from '../components/PipRobotCompanion';
+import { Order, PipExpression } from '../types';
+import {
+  validateBdPhone,
+  validateCustomerName,
+  validateDetailedAddress,
+} from '../utils/checkoutValidation';
 
 const CUSTOM_AREA_VALUE = '__CUSTOM_AREA__';
 const CHECKOUT_DRAFT_KEY = 'dhr_checkout_draft_v1';
@@ -53,6 +62,7 @@ export const CartAndCheckoutPage: React.FC = () => {
     removeCoupon,
     locations,
     settings,
+    interactiveExperience,
     user,
     customerProfile,
     clearCart,
@@ -84,6 +94,78 @@ export const CartAndCheckoutPage: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [confirmBtnKey, setConfirmBtnKey] = useState(0);
+  const [confirmedBeatOrder, setConfirmedBeatOrder] = useState<Order | null>(null);
+
+  // Field-level smart validation state
+  const [nameTouched, setNameTouched] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [addressTouched, setAddressTouched] = useState(false);
+
+  // Input refs for automatic focus on invalid submit
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const divisionRef = useRef<HTMLSelectElement>(null);
+  const districtRef = useRef<HTMLSelectElement>(null);
+  const upazilaRef = useRef<HTMLSelectElement>(null);
+  const areaRef = useRef<HTMLSelectElement>(null);
+  const customAreaRef = useRef<HTMLInputElement>(null);
+  const addressRef = useRef<HTMLTextAreaElement>(null);
+
+  // Pip Companion Reactive State
+  const [pipExpression, setPipExpression] = useState<PipExpression>('idle');
+  const [pipGazeX, setPipGazeX] = useState(0);
+  const [pipMotion, setPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
+  const [pipMotionNonce, setPipMotionNonce] = useState(0);
+  const [pipMessage, setPipMessage] = useState<string>('');
+  const [pipTone, setPipTone] = useState<'neutral' | 'error' | 'success'>('neutral');
+  const lastActivityRef = useRef<number>(Date.now());
+  const navTimerRef = useRef<number | null>(null);
+
+  const showPipCheckout =
+    interactiveExperience.pipEnabled && interactiveExperience.pageVisibility.checkout;
+
+  const triggerPipMotion = useCallback(
+    (expr: PipExpression, motion: 'none' | 'nod' | 'shake' | 'rise', msg?: string, tone: 'neutral' | 'error' | 'success' = 'neutral') => {
+      setPipExpression(expr);
+      setPipMotion(motion);
+      setPipMotionNonce((n) => n + 1);
+      if (msg !== undefined) setPipMessage(msg);
+      setPipTone(tone);
+    },
+    []
+  );
+
+  const registerActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
+    setPipExpression((curr) => (curr === 'sleepy' ? 'idle' : curr));
+  }, []);
+
+  // Sleepy expression after inactivity threshold
+  useEffect(() => {
+    if (!showPipCheckout) return;
+    const sleepMs = Math.max(10, interactiveExperience.idleSleepSeconds || 26) * 1000;
+    const timer = window.setInterval(() => {
+      if (isSubmitting || confirmedBeatOrder) return;
+      if (Date.now() - lastActivityRef.current >= sleepMs) {
+        setPipExpression((curr) =>
+          curr === 'cross' || curr === 'loading' || curr === 'heart' ? curr : 'sleepy'
+        );
+        setPipMessage((prev) =>
+          prev || (lang === 'bn' ? 'আমি এখানে আছি, তথ্য দিন...' : 'Ready whenever you are...')
+        );
+        setPipTone('neutral');
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [showPipCheckout, interactiveExperience.idleSleepSeconds, isSubmitting, confirmedBeatOrder, lang]);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+      }
+    };
+  }, []);
 
   // Persist checkout form draft across reloads/network errors
   useEffect(() => {
@@ -167,7 +249,130 @@ export const CartAndCheckoutPage: React.FC = () => {
         : selectedAreaObj.nameEn
       : '';
 
+  // Live computed field validations
+  const nameValidation = useMemo(() => validateCustomerName(customerName, lang), [customerName, lang]);
+  const phoneValidation = useMemo(() => validateBdPhone(phone, lang), [phone, lang]);
+  const addressValidation = useMemo(
+    () => validateDetailedAddress(detailedAddress, lang),
+    [detailedAddress, lang]
+  );
+
+  const nameError = nameTouched && !nameValidation.valid ? nameValidation.error : '';
+  const phoneError = phoneTouched && !phoneValidation.valid ? phoneValidation.error : '';
+  const addressError = addressTouched && !addressValidation.valid ? addressValidation.error : '';
+
+  const computeTypingGazeX = (valLength: number) =>
+    Math.max(-0.9, Math.min(0.9, (valLength / 20) * 1.8 - 0.9));
+
+  const handleNameChange = (val: string) => {
+    registerActivity();
+    setCustomerName(val);
+    setFormError('');
+    setPipGazeX(computeTypingGazeX(val.length));
+    const res = validateCustomerName(val, lang);
+    if (res.valid && val.trim().length >= 3) {
+      triggerPipMotion(
+        'happy',
+        'nod',
+        lang === 'bn' ? 'চমৎকার! নাম সঠিক হয়েছে।' : 'Looks good!',
+        'success'
+      );
+    } else if (nameTouched && !res.valid && val.trim().length > 0) {
+      triggerPipMotion('cross', 'shake', res.error, 'error');
+    } else {
+      setPipExpression('read');
+      setPipMotion('none');
+      setPipMessage(lang === 'bn' ? 'নাম পড়ছি...' : 'Reading your name...');
+      setPipTone('neutral');
+    }
+  };
+
+  const handleNameBlur = () => {
+    setNameTouched(true);
+    setPipGazeX(0);
+    if (!nameValidation.valid) {
+      triggerPipMotion('cross', 'shake', nameValidation.error, 'error');
+    } else {
+      triggerPipMotion(
+        'happy',
+        'nod',
+        lang === 'bn' ? 'নাম যাচাই সম্পন্ন ✓' : 'Name verified ✓',
+        'success'
+      );
+    }
+  };
+
+  const handlePhoneChange = (val: string) => {
+    registerActivity();
+    setPhone(val);
+    setFormError('');
+    setPipGazeX(computeTypingGazeX(val.length));
+    const res = validateBdPhone(val, lang);
+    if (res.valid) {
+      triggerPipMotion(
+        'happy',
+        'nod',
+        lang === 'bn' ? 'সঠিক বাংলাদেশী নম্বর ✓' : 'Valid BD mobile ✓',
+        'success'
+      );
+    } else if (phoneTouched || res.normalized.length > 11) {
+      triggerPipMotion('cross', 'shake', res.error, 'error');
+    } else {
+      setPipExpression('read');
+      setPipMotion('none');
+      setPipMessage(
+        lang === 'bn' ? '১১ সংখ্যার মোবাইল নম্বর দিন...' : 'Checking BD mobile number...'
+      );
+      setPipTone('neutral');
+    }
+  };
+
+  const handlePhoneBlur = () => {
+    setPhoneTouched(true);
+    setPipGazeX(0);
+    if (!phoneValidation.valid) {
+      triggerPipMotion('cross', 'shake', phoneValidation.error, 'error');
+    } else {
+      triggerPipMotion(
+        'happy',
+        'nod',
+        lang === 'bn' ? 'নম্বরটি সঠিক ✓' : 'Mobile number verified ✓',
+        'success'
+      );
+    }
+  };
+
+  const handleAddressChange = (val: string) => {
+    registerActivity();
+    setDetailedAddress(val);
+    setFormError('');
+    setPipGazeX(computeTypingGazeX(val.length));
+    const res = validateDetailedAddress(val, lang);
+    if (res.valid && val.trim().length >= 8) {
+      triggerPipMotion(
+        'happy',
+        'nod',
+        lang === 'bn' ? 'ডেলিভারি ঠিকানা প্রস্তুত ✓' : 'Address looks clear ✓',
+        'success'
+      );
+    } else {
+      setPipExpression('read');
+      setPipMotion('none');
+      setPipMessage(lang === 'bn' ? 'ডেলিভারি ঠিকানা লিখুন...' : 'Reading address...');
+      setPipTone('neutral');
+    }
+  };
+
+  const handleAddressBlur = () => {
+    setAddressTouched(true);
+    setPipGazeX(0);
+    if (!addressValidation.valid) {
+      triggerPipMotion('cross', 'shake', addressValidation.error, 'error');
+    }
+  };
+
   const handleDivisionChange = (nextDivId: string) => {
+    registerActivity();
     setDivisionId(nextDivId);
     setDistrictId('');
     setUpazilaId('');
@@ -176,6 +381,7 @@ export const CartAndCheckoutPage: React.FC = () => {
   };
 
   const handleDistrictChange = (nextDistId: string) => {
+    registerActivity();
     setDistrictId(nextDistId);
     setUpazilaId('');
     setAreaId('');
@@ -183,62 +389,109 @@ export const CartAndCheckoutPage: React.FC = () => {
   };
 
   const handleUpazilaChange = (nextUpzId: string) => {
+    registerActivity();
     setUpazilaId(nextUpzId);
     setAreaId('');
     setCustomArea('');
   };
 
-  const handleProceedToReview = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-    setSubmitError('');
-    const digits = phone.replace(/[^0-9]/g, '');
-    if (customerName.trim().length < 2) {
-      setFormError(lang === 'bn' ? 'সঠিক নাম লিখুন।' : 'Please enter your full name.');
-      return;
+  const validateAllBeforeSubmit = (): boolean => {
+    setNameTouched(true);
+    setPhoneTouched(true);
+    setAddressTouched(true);
+
+    if (!nameValidation.valid) {
+      setFormError(nameValidation.error);
+      triggerPipMotion('cross', 'shake', nameValidation.error, 'error');
+      nameInputRef.current?.focus();
+      return false;
     }
-    if (digits.length < 11) {
-      setFormError(
-        lang === 'bn'
-          ? 'সঠিক ১১ সংখ্যার বাংলাদেশী মোবাইল নম্বর দিন।'
-          : 'Please enter a valid 11-digit Bangladesh mobile number.'
-      );
-      return;
+    if (!phoneValidation.valid) {
+      setFormError(phoneValidation.error);
+      triggerPipMotion('cross', 'shake', phoneValidation.error, 'error');
+      phoneInputRef.current?.focus();
+      return false;
     }
-    if (!selectedDivision || !selectedDistrict || !selectedUpazila) {
-      setFormError(
-        lang === 'bn'
-          ? 'বিভাগ, জেলা এবং উপজেলা নির্বাচন করুন।'
-          : 'Please select Division, District, and Upazila / Thana.'
-      );
-      return;
+    if (!selectedDivision) {
+      const msg = lang === 'bn' ? 'অনুগ্রহ করে বিভাগ নির্বাচন করুন।' : 'Please select Division.';
+      setFormError(msg);
+      triggerPipMotion('cross', 'shake', msg, 'error');
+      divisionRef.current?.focus();
+      return false;
+    }
+    if (!selectedDistrict) {
+      const msg = lang === 'bn' ? 'অনুগ্রহ করে জেলা নির্বাচন করুন।' : 'Please select District.';
+      setFormError(msg);
+      triggerPipMotion('cross', 'shake', msg, 'error');
+      districtRef.current?.focus();
+      return false;
+    }
+    if (!selectedUpazila) {
+      const msg = lang === 'bn' ? 'অনুগ্রহ করে উপজেলা / থানা নির্বাচন করুন।' : 'Please select Upazila / Thana.';
+      setFormError(msg);
+      triggerPipMotion('cross', 'shake', msg, 'error');
+      upazilaRef.current?.focus();
+      return false;
     }
     if (!resolvedAreaLabel) {
-      setFormError(
+      const msg =
         lang === 'bn'
           ? 'আপনার এলাকা নির্বাচন করুন অথবা নিজে লিখুন।'
-          : 'Please select your Area or enter your custom locality.'
-      );
-      return;
+          : 'Please select your Area or enter your custom locality.';
+      setFormError(msg);
+      triggerPipMotion('cross', 'shake', msg, 'error');
+      if (areaId === CUSTOM_AREA_VALUE) {
+        customAreaRef.current?.focus();
+      } else {
+        areaRef.current?.focus();
+      }
+      return false;
     }
-    if (detailedAddress.trim().length < 4) {
-      setFormError(
-        lang === 'bn'
-          ? 'বিস্তারিত বাসা ও রোড নম্বর লিখুন।'
-          : 'Please enter your detailed house/road address.'
-      );
-      return;
+    if (!addressValidation.valid) {
+      setFormError(addressValidation.error);
+      triggerPipMotion('cross', 'shake', addressValidation.error, 'error');
+      addressRef.current?.focus();
+      return false;
     }
+    return true;
+  };
+
+  const handleProceedToReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    registerActivity();
+    setFormError('');
+    setSubmitError('');
+    if (!validateAllBeforeSubmit()) return;
+
+    triggerPipMotion(
+      'happy',
+      'nod',
+      lang === 'bn' ? 'সব তথ্য যাচাই সম্পন্ন! অর্ডার রিভিউ করুন।' : 'All details verified! Review your order.',
+      'success'
+    );
     setStep('review');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handlePlaceFinalOrder = async () => {
     if (isSubmitting || cart.length === 0) return;
+    registerActivity();
+    if (!validateAllBeforeSubmit()) {
+      setStep('form');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError('');
+    triggerPipMotion(
+      'loading',
+      'rise',
+      lang === 'bn' ? 'অর্ডার জমা হচ্ছে, একটু অপেক্ষা করুন...' : 'Submitting your order...',
+      'neutral'
+    );
+
     try {
-      const cleanPhone = phone.replace(/[^0-9]/g, '');
+      const cleanPhone = phoneValidation.normalized;
       const phoneLast4 = cleanPhone.slice(-4);
       const rand4 = Math.floor(1000 + Math.random() * 9000);
       const rand6 = Math.floor(100000 + Math.random() * 900000);
@@ -250,7 +503,7 @@ export const CartAndCheckoutPage: React.FC = () => {
         trackingId,
         userId: user?.uid,
         isGuest: !user,
-        customerName: customerName.trim(),
+        customerName: nameValidation.normalized,
         phone: cleanPhone,
         phoneLast4,
         country,
@@ -258,7 +511,7 @@ export const CartAndCheckoutPage: React.FC = () => {
         district: selectedDistrict?.nameEn || 'Dhaka',
         upazila: selectedUpazila?.nameEn || 'Savar',
         area: resolvedAreaLabel,
-        detailedAddress: detailedAddress.trim(),
+        detailedAddress: addressValidation.normalized,
         instructions: instructions.trim() || undefined,
         items: cart.map((c) => ({
           productId: c.productId,
@@ -279,15 +532,33 @@ export const CartAndCheckoutPage: React.FC = () => {
         paymentMethod: 'COD',
       });
 
+      // ONLY after Firestore confirms order creation -> Pip celebrates with Heart!
       sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
       try {
         sessionStorage.setItem('dhr_order_success_anim_id', savedOrder.id);
       } catch {
-        // Ignore storage errors; checkout proceeds normally
+        // Ignore storage errors
       }
       setLastConfirmedOrder(savedOrder);
-      clearCart();
-      navigate('/order-confirmation');
+      setConfirmedBeatOrder(savedOrder);
+      triggerPipMotion(
+        'heart',
+        'rise',
+        lang === 'bn'
+          ? `অর্ডার নিশ্চিত! (${savedOrder.id})`
+          : `Order confirmed! (${savedOrder.id})`,
+        'success'
+      );
+
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const delayMs = showPipCheckout && !prefersReduced ? 750 : 0;
+
+      navTimerRef.current = window.setTimeout(() => {
+        clearCart();
+        navigate('/order-confirmation');
+      }, delayMs);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -296,13 +567,14 @@ export const CartAndCheckoutPage: React.FC = () => {
           ? 'অর্ডার জমা দিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
           : 'Could not place your order. Please check your connection and try again.';
       setSubmitError(msg);
+      triggerPipMotion('cross', 'shake', msg, 'error');
       showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (cart.length === 0) {
+  if (cart.length === 0 && !confirmedBeatOrder) {
     return (
       <main className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <div className="flex justify-center">
@@ -323,6 +595,15 @@ export const CartAndCheckoutPage: React.FC = () => {
       </main>
     );
   }
+
+  const resolvedPipAntenna: 'neutral' | 'error' | 'success' | 'active' =
+    pipExpression === 'cross'
+      ? 'error'
+      : pipExpression === 'happy' || pipExpression === 'star' || pipExpression === 'heart'
+      ? 'success'
+      : pipExpression === 'read' || pipExpression === 'loading'
+      ? 'active'
+      : 'neutral';
 
   return (
     <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
@@ -353,11 +634,77 @@ export const CartAndCheckoutPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Compact Mobile Pip Bar (Never covers inputs or Place Order button) */}
+      {showPipCheckout && (
+        <div className="lg:hidden rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-white to-[#F8FAFC] border border-[#DCE8F5] px-4 py-3 flex items-center gap-3.5 shadow-xs">
+          <PipRobotCompanion
+            expression={pipExpression}
+            gazeX={pipGazeX}
+            antennaState={resolvedPipAntenna}
+            headMotion={pipMotion}
+            motionNonce={pipMotionNonce}
+            size="xs"
+            autoCycle={pipExpression === 'idle'}
+            trackCursor={false}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1677FF]">
+              <Sparkles className="w-3 h-3" />
+              <span>Pip · {lang === 'bn' ? 'স্মার্ট চেকআউট গাইড' : 'Smart Checkout Guide'}</span>
+            </div>
+            <p
+              className={`text-xs font-medium mt-0.5 leading-snug ${
+                pipTone === 'error'
+                  ? 'text-red-700'
+                  : pipTone === 'success'
+                  ? 'text-emerald-800'
+                  : 'text-[#334155]'
+              }`}
+            >
+              {pipMessage ||
+                (lang === 'bn'
+                  ? 'নাম, ১১ সংখ্যার মোবাইল নম্বর ও ঠিকানা দিলে আমি যাচাই করে দিচ্ছি।'
+                  : 'Enter your name, BD mobile number, and delivery address.')}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Brief post-creation confirmation beat before navigation */}
+      {confirmedBeatOrder && (
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 flex flex-wrap items-center justify-between gap-4 animate-pop-in">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+            <div>
+              <div className="text-sm font-bold text-emerald-950">
+                {lang === 'bn'
+                  ? `অর্ডার সফলভাবে গৃহীত হয়েছে! (${confirmedBeatOrder.id})`
+                  : `Order confirmed! (${confirmedBeatOrder.id})`}
+              </div>
+              <div className="text-xs text-emerald-800">
+                Tracking ID: <strong className="font-mono-tabular">{confirmedBeatOrder.trackingId}</strong>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current);
+              clearCart();
+              navigate('/order-confirmation');
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+          >
+            {lang === 'bn' ? 'অর্ডার বিবরণ দেখুন' : 'View Confirmation'}
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Address & Payment Form OR Review Panel */}
         <div className="lg:col-span-7 space-y-6">
           {step === 'form' ? (
-            <form onSubmit={handleProceedToReview} className="space-y-6">
+            <form onSubmit={handleProceedToReview} noValidate className="space-y-6">
               <div className="p-3.5 rounded-xl bg-[var(--dhr-surface)]/80 border border-[var(--dhr-border)] flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[var(--dhr-accent)]" />
@@ -371,26 +718,98 @@ export const CartAndCheckoutPage: React.FC = () => {
 
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Customer Name with Smart Validation */}
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold">{t.checkout.fullName} *</label>
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="chk-name" className="block text-xs font-semibold">
+                        {t.checkout.fullName} *
+                      </label>
+                      {nameTouched && nameValidation.valid && (
+                        <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>{lang === 'bn' ? 'সঠিক' : 'Valid'}</span>
+                        </span>
+                      )}
+                    </div>
                     <input
+                      id="chk-name"
+                      ref={nameInputRef}
                       type="text"
                       required
+                      aria-invalid={Boolean(nameError)}
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
+                      onFocus={() => {
+                        registerActivity();
+                        setPipExpression('read');
+                        setPipGazeX(computeTypingGazeX(customerName.length));
+                        setPipMessage(lang === 'bn' ? 'আপনার নাম লিখুন...' : 'Type your full name...');
+                        setPipTone('neutral');
+                      }}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      onBlur={handleNameBlur}
+                      placeholder={lang === 'bn' ? 'আপনার পূর্ণ নাম (যেমন: রাকিব হাসান)' : 'Your full name'}
+                      className={`w-full h-11 px-3.5 rounded-xl text-sm focus:outline-none transition-colors ${
+                        nameError
+                          ? 'bg-red-50/50 border-2 border-red-400 text-red-900 focus:border-red-500'
+                          : nameTouched && nameValidation.valid
+                          ? 'bg-[var(--dhr-canvas)] border border-emerald-400 focus:border-emerald-600'
+                          : 'bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] focus:border-[var(--dhr-accent)]'
+                      }`}
                     />
+                    {nameError && (
+                      <p role="alert" className="text-[11px] font-medium text-red-600 animate-page-enter">
+                        {nameError}
+                      </p>
+                    )}
                   </div>
+
+                  {/* Bangladesh Mobile Number with Smart Validation */}
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold">{t.checkout.mobile} *</label>
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="chk-phone" className="block text-xs font-semibold">
+                        {t.checkout.mobile} *
+                      </label>
+                      {phoneTouched && phoneValidation.valid && (
+                        <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>01XXX</span>
+                        </span>
+                      )}
+                    </div>
                     <input
+                      id="chk-phone"
+                      ref={phoneInputRef}
                       type="tel"
                       required
+                      aria-invalid={Boolean(phoneError)}
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onFocus={() => {
+                        registerActivity();
+                        setPipExpression('read');
+                        setPipGazeX(computeTypingGazeX(phone.length));
+                        setPipMessage(
+                          lang === 'bn'
+                            ? '01XXXXXXXXX বা +8801XXXXXXXXX ফরম্যাটে নম্বর দিন'
+                            : 'Accepts 01XXXXXXXXX or +8801XXXXXXXXX'
+                        );
+                        setPipTone('neutral');
+                      }}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onBlur={handlePhoneBlur}
                       placeholder={t.checkout.mobileHint}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm tabular-nums focus:outline-none focus:border-[var(--dhr-accent)]"
+                      className={`w-full h-11 px-3.5 rounded-xl text-sm tabular-nums focus:outline-none transition-colors ${
+                        phoneError
+                          ? 'bg-red-50/50 border-2 border-red-400 text-red-900 focus:border-red-500'
+                          : phoneTouched && phoneValidation.valid
+                          ? 'bg-[var(--dhr-canvas)] border border-emerald-400 focus:border-emerald-600'
+                          : 'bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] focus:border-[var(--dhr-accent)]'
+                      }`}
                     />
+                    {phoneError && (
+                      <p role="alert" className="text-[11px] font-medium text-red-600 animate-page-enter">
+                        {phoneError}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -410,6 +829,7 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold">{t.checkout.division} *</label>
                     <select
+                      ref={divisionRef}
                       value={divisionId}
                       onChange={(e) => handleDivisionChange(e.target.value)}
                       required
@@ -427,6 +847,7 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold">{t.checkout.district} *</label>
                     <select
+                      ref={districtRef}
                       value={districtId}
                       onChange={(e) => handleDistrictChange(e.target.value)}
                       required
@@ -445,6 +866,7 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold">{t.checkout.upazila} *</label>
                     <select
+                      ref={upazilaRef}
                       value={upazilaId}
                       onChange={(e) => handleUpazilaChange(e.target.value)}
                       required
@@ -463,8 +885,12 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <div className="sm:col-span-2 space-y-1.5">
                     <label className="block text-xs font-semibold">{t.checkout.area} *</label>
                     <select
+                      ref={areaRef}
                       value={areaId}
-                      onChange={(e) => setAreaId(e.target.value)}
+                      onChange={(e) => {
+                        registerActivity();
+                        setAreaId(e.target.value);
+                      }}
                       required
                       disabled={!selectedUpazila}
                       className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm disabled:opacity-50"
@@ -487,10 +913,19 @@ export const CartAndCheckoutPage: React.FC = () => {
                         {t.checkout.customAreaLabel} *
                       </label>
                       <input
+                        ref={customAreaRef}
                         type="text"
                         required
                         value={customArea}
-                        onChange={(e) => setCustomArea(e.target.value)}
+                        onFocus={() => {
+                          registerActivity();
+                          setPipExpression('read');
+                        }}
+                        onChange={(e) => {
+                          registerActivity();
+                          setCustomArea(e.target.value);
+                          setPipGazeX(computeTypingGazeX(e.target.value.length));
+                        }}
                         placeholder={t.checkout.customAreaPlaceholder}
                         className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-accent)] text-sm focus:outline-none"
                       />
@@ -499,14 +934,43 @@ export const CartAndCheckoutPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold">{t.checkout.detailedAddress} *</label>
+                  <label htmlFor="chk-address" className="block text-xs font-semibold">
+                    {t.checkout.detailedAddress} *
+                  </label>
                   <textarea
+                    id="chk-address"
+                    ref={addressRef}
                     rows={2}
                     required
+                    aria-invalid={Boolean(addressError)}
                     value={detailedAddress}
-                    onChange={(e) => setDetailedAddress(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
+                    onFocus={() => {
+                      registerActivity();
+                      setPipExpression('read');
+                      setPipGazeX(computeTypingGazeX(detailedAddress.length));
+                      setPipMessage(lang === 'bn' ? 'বাসা ও রোড নম্বর লিখুন...' : 'Enter house & road details...');
+                      setPipTone('neutral');
+                    }}
+                    onChange={(e) => handleAddressChange(e.target.value)}
+                    onBlur={handleAddressBlur}
+                    placeholder={
+                      lang === 'bn'
+                        ? 'বাসা নং, রোড নং, ব্লক বা পরিচিত ল্যান্ডমার্ক লিখুন...'
+                        : 'House no, Road no, Flat, Landmark...'
+                    }
+                    className={`w-full p-3 rounded-xl text-sm focus:outline-none transition-colors ${
+                      addressError
+                        ? 'bg-red-50/50 border-2 border-red-400 text-red-900 focus:border-red-500'
+                        : addressTouched && addressValidation.valid
+                        ? 'bg-[var(--dhr-canvas)] border border-emerald-400 focus:border-emerald-600'
+                        : 'bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] focus:border-[var(--dhr-accent)]'
+                    }`}
                   />
+                  {addressError && (
+                    <p role="alert" className="text-[11px] font-medium text-red-600 animate-page-enter">
+                      {addressError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -514,7 +978,11 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <input
                     type="text"
                     value={instructions}
-                    onChange={(e) => setInstructions(e.target.value)}
+                    onFocus={registerActivity}
+                    onChange={(e) => {
+                      registerActivity();
+                      setInstructions(e.target.value);
+                    }}
                     className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
                   />
                 </div>
@@ -563,13 +1031,32 @@ export const CartAndCheckoutPage: React.FC = () => {
               </div>
 
               {formError && (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 animate-page-enter"
+                >
                   {formError}
                 </div>
               )}
 
               <button
                 type="submit"
+                onMouseEnter={() => {
+                  if (nameValidation.valid && phoneValidation.valid && addressValidation.valid) {
+                    triggerPipMotion(
+                      'star',
+                      'rise',
+                      lang === 'bn' ? 'দারুণ! অর্ডার রিভিউয়ে যান ★' : 'Ready to review order ★',
+                      'success'
+                    );
+                  }
+                }}
+                onMouseLeave={() => {
+                  if (pipExpression === 'star') {
+                    setPipExpression('idle');
+                    setPipMotion('none');
+                  }
+                }}
                 className="w-full h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] font-semibold text-sm hover:opacity-95 transition-opacity cursor-pointer"
               >
                 {t.checkout.reviewOrderBtn}
@@ -584,7 +1071,11 @@ export const CartAndCheckoutPage: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setStep('form')}
+                  onClick={() => {
+                    registerActivity();
+                    setStep('form');
+                    setPipExpression('idle');
+                  }}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dhr-accent)] hover:underline cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -594,7 +1085,8 @@ export const CartAndCheckoutPage: React.FC = () => {
 
               <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/65 border border-[var(--dhr-border)] text-sm space-y-1">
                 <div className="font-semibold">
-                  {customerName} · <span className="tabular-nums">{phone}</span>
+                  {nameValidation.normalized || customerName} ·{' '}
+                  <span className="tabular-nums">{phoneValidation.normalized || phone}</span>
                 </div>
                 <div className="text-xs text-[var(--dhr-muted)]">
                   {detailedAddress}, {resolvedAreaLabel}, {selectedUpazila?.nameEn},{' '}
@@ -682,14 +1174,39 @@ export const CartAndCheckoutPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setStep('form')}
+                  onClick={() => {
+                    registerActivity();
+                    setStep('form');
+                    setPipExpression('idle');
+                  }}
                   className="sm:w-1/3 h-12 rounded-xl border border-[var(--dhr-border)] text-sm font-semibold hover:bg-[var(--dhr-surface)] cursor-pointer"
                 >
                   {t.checkout.backToEdit}
                 </button>
                 <button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || Boolean(confirmedBeatOrder)}
+                  onMouseEnter={() => {
+                    if (!isSubmitting && !confirmedBeatOrder) {
+                      triggerPipMotion(
+                        'star',
+                        'rise',
+                        lang === 'bn' ? 'অর্ডার কনফার্ম করতে প্রস্তুত ★' : 'Ready to confirm order ★',
+                        'success'
+                      );
+                    }
+                  }}
+                  onFocus={() => {
+                    if (!isSubmitting && !confirmedBeatOrder) {
+                      triggerPipMotion('star', 'rise');
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    if (!isSubmitting && !confirmedBeatOrder && pipExpression === 'star') {
+                      setPipExpression('idle');
+                      setPipMotion('none');
+                    }
+                  }}
                   onClick={() => {
                     setConfirmBtnKey((k) => k + 1);
                     handlePlaceFinalOrder();
@@ -712,98 +1229,135 @@ export const CartAndCheckoutPage: React.FC = () => {
           )}
         </div>
 
-        {/* Right Column: Live Order Summary */}
-        <aside className="lg:col-span-5 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 lg:sticky lg:top-24">
-          <div className="flex items-center gap-2">
-            <CartLottieAnim className="w-6 h-6 shrink-0" label={t.cart.title} />
-            <h2 className="font-display text-lg font-bold">{t.cart.title}</h2>
-          </div>
-          <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-            {cart.map((item) => {
-              const showSize = item.size && item.size !== 'Standard';
-              return (
-                <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={item.image}
-                      alt={item.nameEn}
-                      referrerPolicy="no-referrer"
-                      className="w-12 h-12 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <p className="font-semibold truncate">
-                        {lang === 'bn' ? item.nameBn : item.nameEn}
-                      </p>
-                      <p className="text-xs text-[var(--dhr-muted)]">
-                        {showSize ? `${item.size} · ` : ''}
-                        {item.color} × {item.quantity}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="font-semibold tabular-nums shrink-0">
-                    ৳{(item.unitPrice * item.quantity).toLocaleString()}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {!appliedCoupon ? (
-            <div className="flex gap-2 pt-2 border-t border-[var(--dhr-border)]">
-              <input
-                type="text"
-                value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value)}
-                placeholder={t.cart.couponPlaceholder}
-                className="flex-1 h-10 px-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-xs"
+        {/* Right Column: Sticky Pip Companion Card (Desktop) + Live Order Summary */}
+        <aside className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
+          {showPipCheckout && (
+            <div className="hidden lg:flex rounded-2xl bg-gradient-to-br from-[#F0F7FF] via-white to-[#EEF5FC] border border-[#D4E4F7] p-4 items-center gap-4 shadow-xs">
+              <PipRobotCompanion
+                expression={pipExpression}
+                gazeX={pipGazeX}
+                antennaState={resolvedPipAntenna}
+                headMotion={pipMotion}
+                motionNonce={pipMotionNonce}
+                size="sm"
+                autoCycle={pipExpression === 'idle'}
+                trackCursor
               />
-              <button
-                type="button"
-                onClick={() => {
-                  const res = applyCouponCode(couponInput);
-                  showToast(lang === 'bn' ? res.messageBn : res.messageEn, res.ok ? 'success' : 'error');
-                  if (res.ok) setCouponInput('');
-                }}
-                className="px-4 h-10 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold cursor-pointer"
-              >
-                {t.cart.applyCoupon}
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
-              <span>
-                {appliedCoupon.code} (-৳{cartDiscount.toLocaleString()})
-              </span>
-              <button type="button" onClick={removeCoupon} className="underline font-semibold cursor-pointer">
-                {t.cart.removeCoupon}
-              </button>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1677FF]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Pip · {lang === 'bn' ? 'স্মার্ট চেকআউট' : 'Smart Validation'}</span>
+                </div>
+                <p
+                  className={`text-xs font-medium leading-relaxed ${
+                    pipTone === 'error'
+                      ? 'text-red-700'
+                      : pipTone === 'success'
+                      ? 'text-emerald-800'
+                      : 'text-[#334155]'
+                  }`}
+                >
+                  {pipMessage ||
+                    (lang === 'bn'
+                      ? 'সঠিক নাম, বাংলাদেশী মোবাইল নম্বর ও ডেলিভারি ঠিকানা দিলে আমি যাচাই করে দিচ্ছি।'
+                      : 'Pip verifies your name, BD mobile number, and delivery address in real time.')}
+                </p>
+              </div>
             </div>
           )}
 
-          <div className="space-y-2 pt-3 border-t border-[var(--dhr-border)] text-sm tabular-nums">
-            <div className="flex justify-between">
-              <span className="text-[var(--dhr-muted)]">{t.cart.subtotal}</span>
-              <span>৳{cartSubtotal.toLocaleString()}</span>
+          <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <CartLottieAnim className="w-6 h-6 shrink-0" label={t.cart.title} />
+              <h2 className="font-display text-lg font-bold">{t.cart.title}</h2>
             </div>
-            {cartDiscount > 0 && (
-              <div className="flex justify-between text-emerald-700">
-                <span>{t.cart.discount}</span>
-                <span>-৳{cartDiscount.toLocaleString()}</span>
+            <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+              {cart.map((item) => {
+                const showSize = item.size && item.size !== 'Standard';
+                return (
+                  <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={item.image}
+                        alt={item.nameEn}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-lg object-cover bg-[var(--dhr-surface)] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-semibold truncate">
+                          {lang === 'bn' ? item.nameBn : item.nameEn}
+                        </p>
+                        <p className="text-xs text-[var(--dhr-muted)]">
+                          {showSize ? `${item.size} · ` : ''}
+                          {item.color} × {item.quantity}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-semibold tabular-nums shrink-0">
+                      ৳{(item.unitPrice * item.quantity).toLocaleString()}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {!appliedCoupon ? (
+              <div className="flex gap-2 pt-2 border-t border-[var(--dhr-border)]">
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value)}
+                  placeholder={t.cart.couponPlaceholder}
+                  className="flex-1 h-10 px-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = applyCouponCode(couponInput);
+                    showToast(lang === 'bn' ? res.messageBn : res.messageEn, res.ok ? 'success' : 'error');
+                    if (res.ok) setCouponInput('');
+                  }}
+                  className="px-4 h-10 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold cursor-pointer"
+                >
+                  {t.cart.applyCoupon}
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+                <span>
+                  {appliedCoupon.code} (-৳{cartDiscount.toLocaleString()})
+                </span>
+                <button type="button" onClick={removeCoupon} className="underline font-semibold cursor-pointer">
+                  {t.cart.removeCoupon}
+                </button>
               </div>
             )}
-            <div className="flex justify-between items-center">
-              <span className="text-[var(--dhr-muted)] inline-flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5" />
-                <span>
-                  {t.cart.deliveryCharge} (
-                  {isInsideDhaka ? t.checkout.insideDhakaLabel : t.checkout.outsideDhakaLabel})
+
+            <div className="space-y-2 pt-3 border-t border-[var(--dhr-border)] text-sm tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-[var(--dhr-muted)]">{t.cart.subtotal}</span>
+                <span>৳{cartSubtotal.toLocaleString()}</span>
+              </div>
+              {cartDiscount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>{t.cart.discount}</span>
+                  <span>-৳{cartDiscount.toLocaleString()}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-center">
+                <span className="text-[var(--dhr-muted)] inline-flex items-center gap-1.5">
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>
+                    {t.cart.deliveryCharge} (
+                    {isInsideDhaka ? t.checkout.insideDhakaLabel : t.checkout.outsideDhakaLabel})
+                  </span>
                 </span>
-              </span>
-              <span>৳{deliveryCharge.toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between text-base font-bold pt-2 border-t border-[var(--dhr-border)]">
-              <span>{t.cart.total}</span>
-              <span>৳{grandTotal.toLocaleString()}</span>
+                <span>৳{deliveryCharge.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-base font-bold pt-2 border-t border-[var(--dhr-border)]">
+                <span>{t.cart.total}</span>
+                <span>৳{grandTotal.toLocaleString()}</span>
+              </div>
             </div>
           </div>
         </aside>

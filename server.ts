@@ -113,25 +113,33 @@ async function startServer() {
 
   app.get('/sitemap.xml', async (req, res) => {
     try {
+      const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
       const host = req.get('host');
-      const origin = host ? `${req.protocol}://${host}` : undefined;
+      const origin = host ? `${proto}://${host}` : undefined;
       const xml = await generateSitemapXml(origin);
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=300');
       res.status(200).send(xml);
     } catch {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.status(500).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
     }
   });
 
   app.get('/robots.txt', async (req, res) => {
     try {
+      const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
       const host = req.get('host');
-      const origin = host ? `${req.protocol}://${host}` : undefined;
+      const origin = host ? `${proto}://${host}` : undefined;
       const txt = await generateRobotsTxt(origin);
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=300');
       res.status(200).send(txt);
     } catch {
-      res.status(200).send('User-agent: *\nAllow: /\nDisallow: /admin\n');
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res
+        .status(200)
+        .send('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /account\n\nSitemap: https://dhr-bazar.vercel.app/sitemap.xml\n');
     }
   });
 

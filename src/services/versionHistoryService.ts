@@ -66,6 +66,8 @@ export function extractVisualSnapshot(settings: AllSettings): SiteConfigSnapshot
     announcement: settings.announcement || DEFAULT_SETTINGS.announcement!,
     animations: settings.animations || DEFAULT_SETTINGS.animations,
     builderPublished: settings.builderPublished || DEFAULT_BUILDER_CONFIG,
+    menuDesign: settings.menuDesign || DEFAULT_SETTINGS.menuDesign!,
+    interactiveExperience: settings.interactiveExperience || DEFAULT_SETTINGS.interactiveExperience!,
   });
 }
 
@@ -220,6 +222,8 @@ export async function applySiteSnapshot(
     ['animations', cleanSnap.animations],
     ['builderPublished', cleanSnap.builderPublished],
     ['builderDraft', cleanSnap.builderPublished],
+    ['menuDesign', cleanSnap.menuDesign],
+    ['interactiveExperience', cleanSnap.interactiveExperience],
     ['visualDraft', {}],
   ];
 

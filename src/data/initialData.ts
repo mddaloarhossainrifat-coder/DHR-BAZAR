@@ -10,6 +10,9 @@ import {
   CustomerAuthSettings,
   FlashSaleSettings,
   HomeSectionConfig,
+  InteractiveExperienceSettings,
+  MenuDesignId,
+  MenuDesignSettings,
   NavigationSettings,
   PopupSettings,
   Product,
@@ -18,6 +21,79 @@ import {
   ThemeConfig,
   TrackingStatusTemplate,
 } from '../types';
+
+export interface MenuDesignCatalogItem {
+  id: MenuDesignId;
+  titleEn: string;
+  titleBn: string;
+  subtitleEn: string;
+  subtitleBn: string;
+  badgeEn: string;
+  badgeBn: string;
+  isComingSoon?: boolean;
+}
+
+export const MENU_DESIGN_CATALOG: MenuDesignCatalogItem[] = [
+  {
+    id: 'classic',
+    titleEn: 'Existing DHR Bazar Menu',
+    titleBn: 'বিদ্যমান DHR Bazar মেনু',
+    subtitleEn: 'Original crisp sticky bar with single-line navigation, category dropdown, and inline search.',
+    subtitleBn: 'অরিজিনাল স্টিকি হেডার, সিঙ্গেল-লাইন নেভিগেশন, ক্যাটাগরি ড্রপডাউন এবং সার্চ বার।',
+    badgeEn: 'Classic',
+    badgeBn: 'ক্ল্যাসিক',
+  },
+  {
+    id: 'glass_pill',
+    titleEn: 'Glass Pill Menu',
+    titleBn: 'গ্লাস পিল মেনু (Glass Pill)',
+    subtitleEn: 'Frosted glassmorphism capsule header with dot-matrix spotlight tracking hovered & active tabs.',
+    subtitleBn: 'গ্লাসমরফিজম ক্যাপসুল মেনু, অ্যানিমেটেড ডট-ম্যাট্রিক্স স্পটলাইট ও স্মুথ ট্যাব ট্রানজিশন।',
+    badgeEn: 'Interactive',
+    badgeBn: 'ইন্টারঅ্যাক্টিভ',
+  },
+  {
+    id: 'future_dock',
+    titleEn: 'Minimal Floating Dock (Preview)',
+    titleBn: 'মিনিমাল ফ্লোটিং ডক (ভবিষ্যৎ ডিজাইন)',
+    subtitleEn: 'Extensible future navigation slot with compact obsidian glass pill & quick command dock.',
+    subtitleBn: 'ভবিষ্যৎ মেনু ডিজাইনের জন্য এক্সটেন্সিবল স্লট — কমপ্যাক্ট অবসিডিয়ান গ্লাস ডক প্রিভিউ।',
+    badgeEn: 'Future Slot',
+    badgeBn: 'ফিউচার স্লট',
+    isComingSoon: true,
+  },
+];
+
+export const DEFAULT_MENU_DESIGN: MenuDesignSettings = {
+  activeDesignId: 'glass_pill',
+  previousDesignId: 'classic',
+  updatedAtIso: '2026-01-01T00:00:00.000Z',
+  history: [
+    {
+      id: 'mdh-initial-glass',
+      designId: 'glass_pill',
+      labelEn: 'Glass Pill Menu',
+      labelBn: 'গ্লাস পিল মেনু (Glass Pill)',
+      publishedAtIso: '2026-01-01T00:00:00.000Z',
+      publishedBy: 'System',
+    },
+  ],
+};
+
+export const DEFAULT_INTERACTIVE_EXPERIENCE: InteractiveExperienceSettings = {
+  pipEnabled: true,
+  glassPillMenuEnabled: true,
+  activeMenuDesign: 'glass_pill',
+  pageVisibility: {
+    homepage: true,
+    productPages: true,
+    cart: true,
+    checkout: true,
+    orderConfirmation: true,
+  },
+  idleSleepSeconds: 26,
+  updatedAtIso: '2026-01-01T00:00:00.000Z',
+};
 
 export const DEFAULT_TRACKING_STATUSES: TrackingStatusTemplate[] = [
   {
@@ -446,6 +522,8 @@ export const DEFAULT_SETTINGS: AllSettings = {
     versionIds: [],
   },
   customerAuth: DEFAULT_CUSTOMER_AUTH,
+  menuDesign: DEFAULT_MENU_DESIGN,
+  interactiveExperience: DEFAULT_INTERACTIVE_EXPERIENCE,
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

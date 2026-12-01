@@ -118,12 +118,69 @@ body {
   animation-play-state: paused;
 }
 
+/* Pip Robot Companion Tactile Motion */
+@keyframes pip-nod {
+  0% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(4px) rotate(2deg); }
+  55% { transform: translateY(-2px) rotate(-1deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+@keyframes pip-shake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-5px) rotate(-3deg); }
+  40% { transform: translateX(5px) rotate(3deg); }
+  60% { transform: translateX(-4px) rotate(-2deg); }
+  80% { transform: translateX(3px) rotate(1.5deg); }
+}
+
+@keyframes pip-rise {
+  0% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.03); }
+  100% { transform: translateY(-3px) scale(1.01); }
+}
+
+@keyframes pip-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+.animate-pip-nod {
+  animation: pip-nod 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pip-shake {
+  animation: pip-shake 0.46s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.animate-pip-rise {
+  animation: pip-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-pip-float {
+  animation: pip-float 3.2s ease-in-out infinite;
+}
+
+.glass-pill-dot-matrix {
+  background-image: radial-gradient(rgba(22, 119, 255, 0.24) 1px, transparent 1px);
+  background-size: 7px 7px;
+}
+
+.glass-pill-dot-matrix-dark {
+  background-image: radial-gradient(rgba(125, 211, 252, 0.32) 1px, transparent 1px);
+  background-size: 7px 7px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-truck-drive,
   .animate-bag-bounce,
   .animate-pop-in,
   .animate-page-enter,
   .animate-float-gentle,
+  .animate-pip-nod,
+  .animate-pip-shake,
+  .animate-pip-rise,
+  .animate-pip-float,
   .skeleton-shimmer,
   .animate-marquee,
   .dhr-overlay-fade,

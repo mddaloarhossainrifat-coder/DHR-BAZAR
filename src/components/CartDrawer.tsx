@@ -3,6 +3,7 @@ import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { CartLottieAnim } from './Animations';
+import { PipRobotCompanion } from './PipRobotCompanion';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -19,6 +20,7 @@ export const CartDrawer: React.FC = () => {
     removeCoupon,
     navigate,
     showToast,
+    interactiveExperience,
   } = useStore();
   const t = useT(lang);
   const [couponInput, setCouponInput] = useState('');
@@ -54,6 +56,27 @@ export const CartDrawer: React.FC = () => {
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Optional Pip Cart Companion Strip */}
+        {interactiveExperience.pipEnabled && interactiveExperience.pageVisibility.cart && (
+          <div className="px-5 py-2.5 bg-gradient-to-r from-[#F0F7FF] to-[#F8FAFC] border-b border-[var(--dhr-border)] flex items-center gap-3">
+            <PipRobotCompanion
+              expression={cart.length > 0 ? 'happy' : 'idle'}
+              size="xs"
+              autoCycle
+              trackCursor={false}
+            />
+            <div className="text-xs leading-snug text-[#334155]">
+              {cart.length > 0
+                ? lang === 'bn'
+                  ? 'দারুণ পছন্দ! দ্রুত ক্যাশ অন ডেলিভারিতে অর্ডার করতে চেকআউট করুন।'
+                  : 'Great pick! Proceed to checkout for nationwide Cash on Delivery.'
+                : lang === 'bn'
+                ? 'আপনার পছন্দের পণ্য কার্টে যোগ করুন।'
+                : 'Add your favorite items to your bag.'}
+            </div>
+          </div>
+        )}
 
         {/* Cart Items */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">

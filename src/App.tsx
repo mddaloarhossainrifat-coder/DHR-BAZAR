@@ -8,6 +8,7 @@ import { WhatsAppButton } from './components/WhatsAppButton';
 import { PromoPopupModal } from './components/PromoPopupModal';
 import { SearchOverlayModal } from './components/SearchOverlayModal';
 import { SeoManager } from './components/SeoManager';
+import { PipPageDock } from './components/PipPageDock';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -73,6 +74,7 @@ const AppRouter: React.FC = () => {
       {!isAdminDashboard && <CartDrawer />}
       {!isAdminDashboard && <SearchOverlayModal />}
       {!isAdminDashboard && !isAdminLogin && <PromoPopupModal />}
+      {!isAdminDashboard && !isAdminLogin && <PipPageDock />}
 
       {toast && (
         <div

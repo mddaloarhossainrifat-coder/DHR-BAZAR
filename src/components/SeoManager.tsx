@@ -42,7 +42,14 @@ export const SeoManager: React.FC = () => {
     let title = (lang === 'bn' ? seo.siteTitleBn : seo.siteTitleEn) || storeName;
     let description = (lang === 'bn' ? seo.metaDescriptionBn : seo.metaDescriptionEn) || '';
     let ogImage = seo.ogImageUrl || settings.logo.desktopLogoUrl || '';
-    let noIndex = !seo.robotsAllowIndexing || currentPath.startsWith('/admin') || currentPath === '/checkout' || currentPath === '/order-confirmation';
+    let noIndex =
+      !seo.robotsAllowIndexing ||
+      currentPath.startsWith('/admin') ||
+      currentPath === '/cart' ||
+      currentPath === '/checkout' ||
+      currentPath === '/order-confirmation' ||
+      currentPath === '/account' ||
+      currentPath === '/wishlist';
 
     // Page-specific overrides
     const override = (seo.pageOverrides || []).find((o) => o.path === currentPath);

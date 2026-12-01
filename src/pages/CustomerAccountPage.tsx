@@ -30,10 +30,11 @@ import {
   sanitizeAuthErrorMessage,
 } from '../services/authService';
 import { isSuperAdminEmail } from '../firebase';
-import { Order } from '../types';
+import { Order, PipExpression } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
+import { PipRobotCompanion } from '../components/PipRobotCompanion';
 
 type AuthViewMode = 'login' | 'signup' | 'forgot';
 
@@ -91,6 +92,7 @@ export const CustomerAccountPage: React.FC = () => {
     navigate,
     showToast,
     settings,
+    interactiveExperience,
   } = useStore();
   const t = useT(lang);
   const authCfg = settings.customerAuth || DEFAULT_CUSTOMER_AUTH;
@@ -120,6 +122,12 @@ export const CustomerAccountPage: React.FC = () => {
   // Forgot Password Form State
   const [recoveryInput, setRecoveryInput] = useState('');
   const [recoveryReady, setRecoveryReady] = useState(false);
+
+  // Pip Login Companion State (Zero password values stored)
+  const [loginPipExpr, setLoginPipExpr] = useState<PipExpression>('idle');
+  const [loginPipGazeX, setLoginPipGazeX] = useState(0);
+  const [loginPipMotion, setLoginPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
+  const [loginPipNonce, setLoginPipNonce] = useState(0);
 
   // Signed-in Dashboard State
   const [tab, setTab] = useState<'orders' | 'wishlist' | 'addresses' | 'benefits'>('orders');
@@ -308,6 +316,12 @@ export const CustomerAccountPage: React.FC = () => {
     showToast(lang === 'bn' ? 'ঠিকানা সংরক্ষিত হয়েছে' : 'Address saved', 'success');
   };
 
+  const resolvedLoginPipExpr: PipExpression = authBusy
+    ? 'loading'
+    : authError
+    ? 'cross'
+    : loginPipExpr;
+
   // Logged-Out Authentication Views (Login, Sign Up, Forgot Password)
   if (isCustomerPreview || !user) {
     const hasAnySocial =
@@ -323,21 +337,36 @@ export const CustomerAccountPage: React.FC = () => {
           <Breadcrumbs items={[{ label: t.account.title }]} />
 
           {authView === 'login' && (
-            <section className="rounded-3xl bg-white border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] overflow-hidden">
+            <section className="rounded-3xl bg-white/88 backdrop-blur-xl border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] overflow-hidden">
               <div className="grid grid-cols-1 lg:grid-cols-12">
-                {/* Left Column: Mobile Number + Password */}
-                <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 space-y-6">
-                  <div className="space-y-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#1677FF]">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>DHR Bazar</span>
-                    </span>
-                    <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[#0F1E33] leading-snug">
-                      আপনার অ্যাকাউন্টে প্রবেশ করুন
-                    </h1>
-                    <p className="text-xs sm:text-sm text-[#5A6B82]">
-                      অর্ডার ট্র্যাকিং, সেভড ঠিকানা ও উইশলিস্ট সিঙ্ক করতে সাইন ইন করুন।
-                    </p>
+                {/* Left Column: Mobile Number + Password + Pip Login Companion */}
+                <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 space-y-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#1677FF]">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>DHR Bazar</span>
+                      </span>
+                      <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[#0F1E33] leading-snug">
+                        আপনার অ্যাকাউন্টে প্রবেশ করুন
+                      </h1>
+                      <p className="text-xs sm:text-sm text-[#5A6B82]">
+                        অর্ডার ট্র্যাকিং, সেভড ঠিকানা ও উইশলিস্ট সিঙ্ক করতে সাইন ইন করুন।
+                      </p>
+                    </div>
+                    {interactiveExperience.pipEnabled && (
+                      <div className="shrink-0">
+                        <PipRobotCompanion
+                          expression={resolvedLoginPipExpr}
+                          gazeX={loginPipGazeX}
+                          headMotion={authError ? 'shake' : loginPipMotion}
+                          motionNonce={loginPipNonce}
+                          size="xs"
+                          autoCycle={resolvedLoginPipExpr === 'idle'}
+                          trackCursor
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {authError && (
@@ -367,7 +396,25 @@ export const CustomerAccountPage: React.FC = () => {
                             autoComplete="tel"
                             required
                             value={loginPhone}
-                            onChange={(e) => setLoginPhone(e.target.value)}
+                            onFocus={() => {
+                              setLoginPipExpr('read');
+                              setLoginPipMotion('none');
+                            }}
+                            onChange={(e) => {
+                              setLoginPhone(e.target.value);
+                              setLoginPipExpr(
+                                isValidBdPhoneClient(normalizeBdPhoneClient(e.target.value))
+                                  ? 'happy'
+                                  : 'read'
+                              );
+                              setLoginPipGazeX(
+                                Math.max(-0.9, Math.min(0.9, (e.target.value.length / 14) * 1.8 - 0.9))
+                              );
+                            }}
+                            onBlur={() => {
+                              setLoginPipExpr('idle');
+                              setLoginPipGazeX(0);
+                            }}
                             placeholder="01XXXXXXXXX"
                             className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors tabular-nums"
                           />
@@ -389,6 +436,13 @@ export const CustomerAccountPage: React.FC = () => {
                             autoComplete="current-password"
                             required
                             value={loginPassword}
+                            onFocus={() => {
+                              setLoginPipExpr('shy');
+                              setLoginPipGazeX(0);
+                            }}
+                            onBlur={() => {
+                              setLoginPipExpr('idle');
+                            }}
                             onChange={(e) => setLoginPassword(e.target.value)}
                             placeholder="আপনার পাসওয়ার্ড লিখুন"
                             className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors"
@@ -521,7 +575,7 @@ export const CustomerAccountPage: React.FC = () => {
           )}
 
           {authView === 'signup' && (
-            <section className="max-w-lg mx-auto rounded-3xl bg-white border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] p-6 sm:p-8 space-y-5">
+            <section className="max-w-lg mx-auto rounded-3xl bg-white/90 backdrop-blur-xl border border-[#DCE8F5] shadow-[0_14px_42px_rgba(14,34,61,0.08)] p-6 sm:p-8 space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -534,13 +588,28 @@ export const CustomerAccountPage: React.FC = () => {
                 <span className="text-[11px] font-semibold text-[#64748B]">DHR Bazar</span>
               </div>
 
-              <div className="space-y-1">
-                <h1 className="font-display text-2xl font-bold text-[#0F1E33]">
-                  নতুন অ্যাকাউন্ট তৈরি করুন
-                </h1>
-                <p className="text-xs sm:text-sm text-[#5A6B82]">
-                  দ্রুত চেকআউট ও অর্ডার আপডেট পেতে আপনার তথ্য দিয়ে অ্যাকাউন্ট খুলুন।
-                </p>
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="font-display text-2xl font-bold text-[#0F1E33]">
+                    নতুন অ্যাকাউন্ট তৈরি করুন
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#5A6B82]">
+                    দ্রুত চেকআউট ও অর্ডার আপডেট পেতে আপনার তথ্য দিয়ে অ্যাকাউন্ট খুলুন।
+                  </p>
+                </div>
+                {interactiveExperience.pipEnabled && (
+                  <div className="shrink-0">
+                    <PipRobotCompanion
+                      expression={resolvedLoginPipExpr}
+                      gazeX={loginPipGazeX}
+                      headMotion={authError ? 'shake' : loginPipMotion}
+                      motionNonce={loginPipNonce}
+                      size="xs"
+                      autoCycle={resolvedLoginPipExpr === 'idle'}
+                      trackCursor
+                    />
+                  </div>
+                )}
               </div>
 
               {authError && (
@@ -569,7 +638,14 @@ export const CustomerAccountPage: React.FC = () => {
                         type="text"
                         required
                         value={signupName}
-                        onChange={(e) => setSignupName(e.target.value)}
+                        onFocus={() => setLoginPipExpr('read')}
+                        onBlur={() => setLoginPipExpr('idle')}
+                        onChange={(e) => {
+                          setSignupName(e.target.value);
+                          setLoginPipGazeX(
+                            Math.max(-0.9, Math.min(0.9, (e.target.value.length / 20) * 1.8 - 0.9))
+                          );
+                        }}
                         placeholder="আপনার সম্পূর্ণ নাম লিখুন"
                         className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
                       />
@@ -590,7 +666,16 @@ export const CustomerAccountPage: React.FC = () => {
                         type="tel"
                         required
                         value={signupPhone}
-                        onChange={(e) => setSignupPhone(e.target.value)}
+                        onFocus={() => setLoginPipExpr('read')}
+                        onBlur={() => setLoginPipExpr('idle')}
+                        onChange={(e) => {
+                          setSignupPhone(e.target.value);
+                          setLoginPipExpr(
+                            isValidBdPhoneClient(normalizeBdPhoneClient(e.target.value))
+                              ? 'happy'
+                              : 'read'
+                          );
+                        }}
                         placeholder="01XXXXXXXXX"
                         className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] tabular-nums focus:bg-white focus:outline-none focus:border-[#1677FF]"
                       />
@@ -611,6 +696,8 @@ export const CustomerAccountPage: React.FC = () => {
                         type="text"
                         required
                         value={signupUsername}
+                        onFocus={() => setLoginPipExpr('read')}
+                        onBlur={() => setLoginPipExpr('idle')}
                         onChange={(e) => setSignupUsername(e.target.value)}
                         placeholder="যেমন: rifat.bd"
                         className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
@@ -633,6 +720,8 @@ export const CustomerAccountPage: React.FC = () => {
                         required
                         minLength={6}
                         value={signupPassword}
+                        onFocus={() => setLoginPipExpr('shy')}
+                        onBlur={() => setLoginPipExpr('idle')}
                         onChange={(e) => setSignupPassword(e.target.value)}
                         placeholder="কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড"
                         className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
@@ -667,6 +756,8 @@ export const CustomerAccountPage: React.FC = () => {
                         required
                         minLength={6}
                         value={signupConfirmPassword}
+                        onFocus={() => setLoginPipExpr('shy')}
+                        onBlur={() => setLoginPipExpr('idle')}
                         onChange={(e) => setSignupConfirmPassword(e.target.value)}
                         placeholder="পুনরায় পাসওয়ার্ডটি লিখুন"
                         className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"

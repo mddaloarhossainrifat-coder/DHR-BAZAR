@@ -641,6 +641,52 @@ export interface VisualDraftOverrides {
   updatedAtIso?: string;
 }
 
+export type MenuDesignId = 'classic' | 'glass_pill' | 'future_dock';
+
+export interface MenuDesignHistoryEntry {
+  id: string;
+  designId: MenuDesignId;
+  labelEn: string;
+  labelBn: string;
+  publishedAtIso: string;
+  publishedBy: string;
+}
+
+export interface MenuDesignSettings {
+  activeDesignId: MenuDesignId;
+  previousDesignId?: MenuDesignId;
+  updatedAtIso?: string;
+  history: MenuDesignHistoryEntry[];
+}
+
+export type PipExpression =
+  | 'idle'
+  | 'blink'
+  | 'read'
+  | 'happy'
+  | 'cross'
+  | 'shy'
+  | 'star'
+  | 'heart'
+  | 'loading'
+  | 'sleepy';
+
+export type InteractivePageKey =
+  | 'homepage'
+  | 'productPages'
+  | 'cart'
+  | 'checkout'
+  | 'orderConfirmation';
+
+export interface InteractiveExperienceSettings {
+  pipEnabled: boolean;
+  glassPillMenuEnabled: boolean;
+  activeMenuDesign: MenuDesignId;
+  pageVisibility: Record<InteractivePageKey, boolean>;
+  idleSleepSeconds: number;
+  updatedAtIso?: string;
+}
+
 export interface SiteConfigSnapshot {
   logo: LogoSettings;
   website: WebsiteSettings;
@@ -653,6 +699,8 @@ export interface SiteConfigSnapshot {
   announcement: AnnouncementSettings;
   animations: AnimationSettings;
   builderPublished: BuilderConfig;
+  menuDesign?: MenuDesignSettings;
+  interactiveExperience?: InteractiveExperienceSettings;
 }
 
 export interface SiteVersionSnapshot {
@@ -718,6 +766,8 @@ export interface AllSettings {
   builderHistory?: BuilderHistorySettings;
   visualDraft?: VisualDraftOverrides;
   versionControl?: VersionControlState;
+  menuDesign?: MenuDesignSettings;
+  interactiveExperience?: InteractiveExperienceSettings;
 }
 
 export type AdminRole = 'super_admin' | 'admin' | 'manager' | 'staff';
@@ -727,6 +777,8 @@ export type AdminModuleKey =
   | 'reports'
   | 'preview'
   | 'builder'
+  | 'menuDesign'
+  | 'interactiveExperience'
   | 'popups'
   | 'flashSale'
   | 'seo'
