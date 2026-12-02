@@ -94,6 +94,8 @@ export const CustomerAccountPage: React.FC = () => {
     showToast,
     settings,
     interactiveExperience,
+    setPipLiveReaction,
+    clearPipLiveReaction,
   } = useStore();
   const t = useT(lang);
   const authCfg = settings.customerAuth || DEFAULT_CUSTOMER_AUTH;
@@ -129,6 +131,24 @@ export const CustomerAccountPage: React.FC = () => {
   const [loginPipGazeX, setLoginPipGazeX] = useState(0);
   const [loginPipMotion, setLoginPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
   const [loginPipNonce, setLoginPipNonce] = useState(0);
+  const [loginPipMsgEn, setLoginPipMsgEn] = useState('');
+  const [loginPipMsgBn, setLoginPipMsgBn] = useState('');
+  const [loginPipTone, setLoginPipTone] = useState<'neutral' | 'error' | 'success'>('neutral');
+
+  const triggerAuthPip = (
+    expr: PipExpression,
+    motion: 'none' | 'nod' | 'shake' | 'rise' = 'none',
+    msgBn = '',
+    msgEn = '',
+    tone: 'neutral' | 'error' | 'success' = 'neutral'
+  ) => {
+    setLoginPipExpr(expr);
+    setLoginPipMotion(motion);
+    setLoginPipNonce((n) => n + 1);
+    setLoginPipMsgBn(msgBn);
+    setLoginPipMsgEn(msgEn);
+    setLoginPipTone(tone);
+  };
 
   // Signed-in Dashboard State
   const [tab, setTab] = useState<'orders' | 'wishlist' | 'addresses' | 'benefits'>('orders');
@@ -161,12 +181,20 @@ export const CustomerAccountPage: React.FC = () => {
     setAuthView(next);
     setAuthError('');
     setRecoveryReady(false);
+    triggerAuthPip('idle', 'none', '', '', 'neutral');
   };
 
   const handleGoogleSignIn = async () => {
     if (!authCfg.googleLoginEnabled || authBusy) return;
     setAuthError('');
     setAuthBusy(true);
+    triggerAuthPip(
+      'loading',
+      'rise',
+      'Google অ্যাকাউন্ট যাচাই হচ্ছে...',
+      'Verifying Google sign in...',
+      'neutral'
+    );
     try {
       const signedUser = await signInCustomerGoogle();
       if (signedUser && isSuperAdminEmail(signedUser.email) && !isCustomerPreview) {
@@ -176,6 +204,13 @@ export const CustomerAccountPage: React.FC = () => {
       }
       if (signedUser) {
         await refreshCustomerProfile(signedUser);
+        triggerAuthPip(
+          'love',
+          'rise',
+          'স্বাগতম! সাইন ইন সফল হয়েছে ♥',
+          'Welcome! Signed in successfully ♥',
+          'success'
+        );
         showToast('সফলভাবে সাইন ইন সম্পন্ন হয়েছে।', 'success');
         if (safeRedirect) {
           navigate(safeRedirect);
@@ -188,7 +223,10 @@ export const CustomerAccountPage: React.FC = () => {
       );
       if (cleanMsg) {
         setAuthError(cleanMsg);
+        triggerAuthPip('cross', 'shake', cleanMsg, cleanMsg, 'error');
         showToast(cleanMsg, 'error');
+      } else {
+        triggerAuthPip('worried', 'none', 'সাইন ইন বাতিল হয়েছে', 'Sign in cancelled', 'neutral');
       }
     } finally {
       setAuthBusy(false);
@@ -202,18 +240,36 @@ export const CustomerAccountPage: React.FC = () => {
 
     const normalizedPhone = normalizeBdPhoneClient(loginPhone);
     if (!isValidBdPhoneClient(normalizedPhone)) {
-      setAuthError('সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।');
+      const msg = 'সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Invalid BD mobile number.', 'error');
       return;
     }
     if (!loginPassword) {
-      setAuthError('অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন।');
+      const msg = 'অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Please enter your password.', 'error');
       return;
     }
 
     setAuthBusy(true);
+    triggerAuthPip(
+      'loading',
+      'rise',
+      'অ্যাকাউন্টে প্রবেশ করা হচ্ছে...',
+      'Signing into your account...',
+      'neutral'
+    );
     try {
       await loginCustomerWithMobile(normalizedPhone, loginPassword);
       await refreshCustomerProfile();
+      triggerAuthPip(
+        'love',
+        'rise',
+        'স্বাগতম! সাইন ইন সফল হয়েছে ♥',
+        'Welcome back! Signed in ♥',
+        'success'
+      );
       showToast('স্বাগতম! আপনার অ্যাকাউন্টে প্রবেশ সম্পন্ন হয়েছে।', 'success');
       if (safeRedirect) {
         navigate(safeRedirect);
@@ -221,6 +277,7 @@ export const CustomerAccountPage: React.FC = () => {
     } catch (err) {
       const cleanMsg = sanitizeAuthErrorMessage(err, 'মোবাইল নম্বর অথবা পাসওয়ার্ড সঠিক নয়।');
       setAuthError(cleanMsg);
+      triggerAuthPip('cross', 'shake', cleanMsg, 'Invalid mobile or password.', 'error');
     } finally {
       setAuthBusy(false);
     }
@@ -236,27 +293,44 @@ export const CustomerAccountPage: React.FC = () => {
     const cleanUsername = signupUsername.trim().toLowerCase();
 
     if (fullName.length < 2) {
-      setAuthError('অনুগ্রহ করে আপনার সম্পূর্ণ নাম লিখুন।');
+      const msg = 'অনুগ্রহ করে আপনার সম্পূর্ণ নাম লিখুন।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Please enter your full name.', 'error');
       return;
     }
     if (!isValidBdPhoneClient(normalizedPhone)) {
-      setAuthError('সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।');
+      const msg = 'সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Enter a valid 11-digit BD number.', 'error');
       return;
     }
     if (!isValidUsernameClient(cleanUsername)) {
-      setAuthError('ইউজারনেমে ৩–৩০ অক্ষরের ইংরেজি বর্ণ, সংখ্যা, ডট বা আন্ডারস্কোর দিন।');
+      const msg = 'ইউজারনেমে ৩–৩০ অক্ষরের ইংরেজি বর্ণ, সংখ্যা, ডট বা আন্ডারস্কোর দিন।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Invalid username format.', 'error');
       return;
     }
     if (signupPassword.length < 6) {
-      setAuthError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      const msg = 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Password must be at least 6 characters.', 'error');
       return;
     }
     if (signupPassword !== signupConfirmPassword) {
-      setAuthError('পাসওয়ার্ড এবং নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।');
+      const msg = 'পাসওয়ার্ড এবং নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Passwords do not match.', 'error');
       return;
     }
 
     setAuthBusy(true);
+    triggerAuthPip(
+      'loading',
+      'rise',
+      'নতুন অ্যাকাউন্ট তৈরি হচ্ছে...',
+      'Creating your DHR Bazar account...',
+      'neutral'
+    );
     try {
       await registerCustomerAccount({
         fullName,
@@ -266,6 +340,13 @@ export const CustomerAccountPage: React.FC = () => {
         confirmPassword: signupConfirmPassword,
       });
       await refreshCustomerProfile();
+      triggerAuthPip(
+        'love',
+        'rise',
+        'অভিনন্দন! অ্যাকাউন্ট তৈরি সফল হয়েছে ♥',
+        'Congratulations! Account created ♥',
+        'success'
+      );
       showToast('অভিনন্দন! আপনার নতুন DHR Bazar অ্যাকাউন্ট তৈরি হয়েছে।', 'success');
       if (safeRedirect) {
         navigate(safeRedirect);
@@ -276,6 +357,7 @@ export const CustomerAccountPage: React.FC = () => {
         'অ্যাকাউন্ট তৈরি করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করে আবার চেষ্টা করুন।'
       );
       setAuthError(cleanMsg);
+      triggerAuthPip('cross', 'shake', cleanMsg, 'Registration failed. Check inputs.', 'error');
     } finally {
       setAuthBusy(false);
     }
@@ -285,10 +367,19 @@ export const CustomerAccountPage: React.FC = () => {
     e.preventDefault();
     setAuthError('');
     if (recoveryInput.trim().length < 3) {
-      setAuthError('অনুগ্রহ করে আপনার ইউজারনেম অথবা মোবাইল নম্বর লিখুন।');
+      const msg = 'অনুগ্রহ করে আপনার ইউজারনেম অথবা মোবাইল নম্বর লিখুন।';
+      setAuthError(msg);
+      triggerAuthPip('cross', 'shake', msg, 'Enter username or mobile number.', 'error');
       return;
     }
     setRecoveryReady(true);
+    triggerAuthPip(
+      'thinking',
+      'nod',
+      'WhatsApp-এ আমাদের সাথে যোগাযোগ করুন!',
+      'Reach us on WhatsApp for recovery!',
+      'neutral'
+    );
   };
 
   const handleSaveAddress = async (e: React.FormEvent) => {
@@ -322,6 +413,60 @@ export const CustomerAccountPage: React.FC = () => {
     : authError
     ? 'cross'
     : loginPipExpr;
+
+  useEffect(() => {
+    if (!interactiveExperience.pipEnabled) {
+      clearPipLiveReaction('auth');
+      return;
+    }
+    if (user && !isCustomerPreview) {
+      // Keep brief welcome beat if love was triggered, otherwise clear
+      if (loginPipExpr !== 'love') {
+        clearPipLiveReaction('auth');
+      }
+      return;
+    }
+    setPipLiveReaction({
+      source: 'auth',
+      expression: resolvedLoginPipExpr,
+      gazeX: loginPipGazeX,
+      headMotion: authError ? 'shake' : loginPipMotion,
+      motionNonce: loginPipNonce,
+      messageBn:
+        authError ||
+        loginPipMsgBn ||
+        (authView === 'signup'
+          ? 'তথ্য দিয়ে নতুন অ্যাকাউন্ট তৈরি করুন।'
+          : 'সঠিক মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে প্রবেশ করুন।'),
+      messageEn:
+        authError ||
+        loginPipMsgEn ||
+        (authView === 'signup'
+          ? 'Fill in your details to create an account.'
+          : 'Enter your BD phone and password to sign in.'),
+      tone: authError ? 'error' : loginPipTone,
+    });
+  }, [
+    interactiveExperience.pipEnabled,
+    user,
+    isCustomerPreview,
+    resolvedLoginPipExpr,
+    loginPipGazeX,
+    authError,
+    loginPipMotion,
+    loginPipNonce,
+    loginPipMsgBn,
+    loginPipMsgEn,
+    loginPipTone,
+    authView,
+    loginPipExpr,
+    setPipLiveReaction,
+    clearPipLiveReaction,
+  ]);
+
+  useEffect(() => {
+    return () => clearPipLiveReaction('auth');
+  }, [clearPipLiveReaction]);
 
   // Logged-Out Authentication Views (Login, Sign Up, Forgot Password)
   if (isCustomerPreview || !user) {
@@ -398,23 +543,63 @@ export const CustomerAccountPage: React.FC = () => {
                             required
                             value={loginPhone}
                             onFocus={() => {
-                              setLoginPipExpr('read');
-                              setLoginPipMotion('none');
+                              setAuthError('');
+                              triggerAuthPip(
+                                'read',
+                                'none',
+                                '১১ সংখ্যার মোবাইল নম্বর দিন...',
+                                'Checking your BD mobile number...',
+                                'neutral'
+                              );
                             }}
                             onChange={(e) => {
-                              setLoginPhone(e.target.value);
-                              setLoginPipExpr(
-                                isValidBdPhoneClient(normalizeBdPhoneClient(e.target.value))
-                                  ? 'happy'
-                                  : 'read'
-                              );
+                              const v = e.target.value;
+                              setLoginPhone(v);
+                              setAuthError('');
+                              const normalized = normalizeBdPhoneClient(v);
+                              if (isValidBdPhoneClient(normalized)) {
+                                triggerAuthPip(
+                                  'happy',
+                                  'nod',
+                                  'সঠিক বাংলাদেশি নম্বর ✓',
+                                  'Valid BD mobile number ✓',
+                                  'success'
+                                );
+                              } else if (v.trim().length >= 11 || /[a-zA-Z]/.test(v)) {
+                                triggerAuthPip(
+                                  'cross',
+                                  'shake',
+                                  'সঠিক 01XXXXXXXXX নম্বর দিন!',
+                                  'Enter valid 01XXXXXXXXX number!',
+                                  'error'
+                                );
+                              } else {
+                                triggerAuthPip(
+                                  'read',
+                                  'none',
+                                  'নম্বর পড়া হচ্ছে...',
+                                  'Reading mobile number...',
+                                  'neutral'
+                                );
+                              }
                               setLoginPipGazeX(
-                                Math.max(-0.9, Math.min(0.9, (e.target.value.length / 14) * 1.8 - 0.9))
+                                Math.max(-0.9, Math.min(0.9, (v.length / 14) * 1.8 - 0.9))
                               );
                             }}
                             onBlur={() => {
-                              setLoginPipExpr('idle');
                               setLoginPipGazeX(0);
+                              const trimmed = loginPhone.trim();
+                              if (trimmed && !isValidBdPhoneClient(normalizeBdPhoneClient(trimmed))) {
+                                triggerAuthPip(
+                                  'cross',
+                                  'shake',
+                                  'সঠিক 01XXXXXXXXX নম্বর দিন!',
+                                  'Enter valid 01XXXXXXXXX number!',
+                                  'error'
+                                );
+                              } else if (!trimmed) {
+                                triggerAuthPip('idle', 'none', '', '', 'neutral');
+                              }
                             }}
                             placeholder="01XXXXXXXXX"
                             className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors tabular-nums"
@@ -438,13 +623,23 @@ export const CustomerAccountPage: React.FC = () => {
                             required
                             value={loginPassword}
                             onFocus={() => {
-                              setLoginPipExpr('shy');
+                              setAuthError('');
+                              triggerAuthPip(
+                                'shy',
+                                'none',
+                                'চোখ ঢেকে রাখছি, নিশ্চিন্তে পাসওয়ার্ড দিন!',
+                                'Covering eyes for your password!',
+                                'neutral'
+                              );
                               setLoginPipGazeX(0);
                             }}
                             onBlur={() => {
-                              setLoginPipExpr('idle');
+                              triggerAuthPip('idle', 'none', '', '', 'neutral');
                             }}
-                            onChange={(e) => setLoginPassword(e.target.value)}
+                            onChange={(e) => {
+                              setLoginPassword(e.target.value);
+                              setAuthError('');
+                            }}
                             placeholder="আপনার পাসওয়ার্ড লিখুন"
                             className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors"
                           />
@@ -477,6 +672,22 @@ export const CustomerAccountPage: React.FC = () => {
                         <button
                           type="submit"
                           disabled={authBusy || isCustomerPreview}
+                          onMouseEnter={() => {
+                            if (!authBusy && !authError) {
+                              triggerAuthPip(
+                                'star',
+                                'rise',
+                                'সাইন ইন করতে প্রস্তুত ★',
+                                'Ready to sign in ★',
+                                'success'
+                              );
+                            }
+                          }}
+                          onMouseLeave={() => {
+                            if (!authBusy && loginPipExpr === 'star') {
+                              triggerAuthPip('idle', 'none', '', '', 'neutral');
+                            }
+                          }}
                           className="w-full h-11 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                         >
                           {authBusy ? 'প্রবেশ করা হচ্ছে...' : 'সাইন ইন'}
@@ -639,13 +850,29 @@ export const CustomerAccountPage: React.FC = () => {
                         type="text"
                         required
                         value={signupName}
-                        onFocus={() => setLoginPipExpr('read')}
-                        onBlur={() => setLoginPipExpr('idle')}
+                        onFocus={() =>
+                          triggerAuthPip('read', 'none', 'সম্পূর্ণ নাম দিন...', 'Typing your full name...', 'neutral')
+                        }
+                        onBlur={() => {
+                          setLoginPipGazeX(0);
+                          if (signupName.trim() && signupName.trim().length < 2) {
+                            triggerAuthPip('cross', 'shake', 'নাম আরও পরিষ্কারভাবে দিন!', 'Name is too short!', 'error');
+                          } else if (signupName.trim().length >= 2) {
+                            triggerAuthPip('happy', 'nod', 'নাম সুন্দর ✓', 'Looks great ✓', 'success');
+                          } else {
+                            triggerAuthPip('idle', 'none', '', '', 'neutral');
+                          }
+                        }}
                         onChange={(e) => {
-                          setSignupName(e.target.value);
+                          const v = e.target.value;
+                          setSignupName(v);
+                          setAuthError('');
                           setLoginPipGazeX(
-                            Math.max(-0.9, Math.min(0.9, (e.target.value.length / 20) * 1.8 - 0.9))
+                            Math.max(-0.9, Math.min(0.9, (v.length / 20) * 1.8 - 0.9))
                           );
+                          if (v.trim().length >= 3) {
+                            triggerAuthPip('happy', 'none', 'নাম সঠিক ✓', 'Name looks good ✓', 'success');
+                          }
                         }}
                         placeholder="আপনার সম্পূর্ণ নাম লিখুন"
                         className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
@@ -667,15 +894,35 @@ export const CustomerAccountPage: React.FC = () => {
                         type="tel"
                         required
                         value={signupPhone}
-                        onFocus={() => setLoginPipExpr('read')}
-                        onBlur={() => setLoginPipExpr('idle')}
+                        onFocus={() =>
+                          triggerAuthPip(
+                            'read',
+                            'none',
+                            '১১ সংখ্যার মোবাইল নম্বর দিন...',
+                            'Checking mobile format...',
+                            'neutral'
+                          )
+                        }
+                        onBlur={() => {
+                          setLoginPipGazeX(0);
+                          if (signupPhone.trim() && !isValidBdPhoneClient(normalizeBdPhoneClient(signupPhone))) {
+                            triggerAuthPip('cross', 'shake', 'সঠিক 01XXXXXXXXX নম্বর দিন!', 'Invalid mobile format!', 'error');
+                          } else if (!signupPhone.trim()) {
+                            triggerAuthPip('idle', 'none', '', '', 'neutral');
+                          }
+                        }}
                         onChange={(e) => {
-                          setSignupPhone(e.target.value);
-                          setLoginPipExpr(
-                            isValidBdPhoneClient(normalizeBdPhoneClient(e.target.value))
-                              ? 'happy'
-                              : 'read'
-                          );
+                          const v = e.target.value;
+                          setSignupPhone(v);
+                          setAuthError('');
+                          setLoginPipGazeX(Math.max(-0.9, Math.min(0.9, (v.length / 14) * 1.8 - 0.9)));
+                          if (isValidBdPhoneClient(normalizeBdPhoneClient(v))) {
+                            triggerAuthPip('happy', 'nod', 'সঠিক নম্বর ✓', 'Valid mobile number ✓', 'success');
+                          } else if (v.trim().length >= 11 || /[a-zA-Z]/.test(v)) {
+                            triggerAuthPip('cross', 'shake', 'সঠিক 01XXXXXXXXX নম্বর দিন!', 'Invalid BD phone!', 'error');
+                          } else {
+                            triggerAuthPip('read', 'none', 'নম্বর পড়া হচ্ছে...', 'Reading phone...', 'neutral');
+                          }
                         }}
                         placeholder="01XXXXXXXXX"
                         className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] tabular-nums focus:bg-white focus:outline-none focus:border-[#1677FF]"
@@ -697,9 +944,38 @@ export const CustomerAccountPage: React.FC = () => {
                         type="text"
                         required
                         value={signupUsername}
-                        onFocus={() => setLoginPipExpr('read')}
-                        onBlur={() => setLoginPipExpr('idle')}
-                        onChange={(e) => setSignupUsername(e.target.value)}
+                        onFocus={() =>
+                          triggerAuthPip(
+                            'read',
+                            'none',
+                            'ছোট ইউজারনেম লিখুন (যেমন: rifat.bd)',
+                            'Choose a clean username...',
+                            'neutral'
+                          )
+                        }
+                        onBlur={() => {
+                          const clean = signupUsername.trim().toLowerCase();
+                          if (clean && !isValidUsernameClient(clean)) {
+                            triggerAuthPip('cross', 'shake', 'ইউজারনেম সঠিক ফরম্যাটে নেই!', 'Invalid username format!', 'error');
+                          } else if (clean) {
+                            triggerAuthPip('happy', 'nod', 'ইউজারনেম চমৎকার ✓', 'Username looks good ✓', 'success');
+                          } else {
+                            triggerAuthPip('idle', 'none', '', '', 'neutral');
+                          }
+                        }}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setSignupUsername(v);
+                          setAuthError('');
+                          const clean = v.trim().toLowerCase();
+                          if (clean.length >= 3) {
+                            if (isValidUsernameClient(clean)) {
+                              triggerAuthPip('happy', 'none', 'ইউজারনেম গ্রহণযোগ্য ✓', 'Username accepted ✓', 'success');
+                            } else {
+                              triggerAuthPip('cross', 'shake', 'শুধু ইংরেজি অক্ষর, সংখ্যা বা ডট ব্যবহার করুন', 'Letters, numbers or dots only', 'error');
+                            }
+                          }
+                        }}
                         placeholder="যেমন: rifat.bd"
                         className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
                       />
@@ -721,9 +997,26 @@ export const CustomerAccountPage: React.FC = () => {
                         required
                         minLength={6}
                         value={signupPassword}
-                        onFocus={() => setLoginPipExpr('shy')}
-                        onBlur={() => setLoginPipExpr('idle')}
-                        onChange={(e) => setSignupPassword(e.target.value)}
+                        onFocus={() =>
+                          triggerAuthPip(
+                            'shy',
+                            'none',
+                            'চোখ ঢেকে আছি — কমপক্ষে ৬ অক্ষর দিন!',
+                            'Looking away — min 6 chars!',
+                            'neutral'
+                          )
+                        }
+                        onBlur={() => {
+                          if (signupPassword && signupPassword.length < 6) {
+                            triggerAuthPip('cross', 'shake', 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে!', 'Password too short!', 'error');
+                          } else {
+                            triggerAuthPip('idle', 'none', '', '', 'neutral');
+                          }
+                        }}
+                        onChange={(e) => {
+                          setSignupPassword(e.target.value);
+                          setAuthError('');
+                        }}
                         placeholder="কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড"
                         className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
                       />
@@ -757,9 +1050,32 @@ export const CustomerAccountPage: React.FC = () => {
                         required
                         minLength={6}
                         value={signupConfirmPassword}
-                        onFocus={() => setLoginPipExpr('shy')}
-                        onBlur={() => setLoginPipExpr('idle')}
-                        onChange={(e) => setSignupConfirmPassword(e.target.value)}
+                        onFocus={() =>
+                          triggerAuthPip(
+                            'shy',
+                            'none',
+                            'পাসওয়ার্ড আবার মিলিয়ে দিন!',
+                            'Confirm your password!',
+                            'neutral'
+                          )
+                        }
+                        onBlur={() => {
+                          if (signupConfirmPassword && signupConfirmPassword !== signupPassword) {
+                            triggerAuthPip('cross', 'shake', 'দুটি পাসওয়ার্ড মিলছে না!', 'Passwords do not match!', 'error');
+                          } else if (signupConfirmPassword && signupConfirmPassword === signupPassword) {
+                            triggerAuthPip('happy', 'nod', 'পাসওয়ার্ড মিলেছে ✓', 'Passwords match ✓', 'success');
+                          } else {
+                            triggerAuthPip('idle', 'none', '', '', 'neutral');
+                          }
+                        }}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setSignupConfirmPassword(v);
+                          setAuthError('');
+                          if (v.length >= signupPassword.length && v !== signupPassword) {
+                            triggerAuthPip('cross', 'shake', 'পাসওয়ার্ড মিলছে না!', 'Passwords mismatch!', 'error');
+                          }
+                        }}
                         placeholder="পুনরায় পাসওয়ার্ডটি লিখুন"
                         className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
                       />
@@ -781,6 +1097,22 @@ export const CustomerAccountPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={authBusy || isCustomerPreview}
+                    onMouseEnter={() => {
+                      if (!authBusy && !authError) {
+                        triggerAuthPip(
+                          'star',
+                          'rise',
+                          'অ্যাকাউন্ট তৈরি করতে প্রস্তুত ★',
+                          'Ready to create account ★',
+                          'success'
+                        );
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      if (!authBusy && loginPipExpr === 'star') {
+                        triggerAuthPip('idle', 'none', '', '', 'neutral');
+                      }
+                    }}
                     className="w-full h-11 mt-2 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                   >
                     {authBusy ? 'অ্যাকাউন্ট তৈরি হচ্ছে...' : 'অ্যাকাউন্ট তৈরি করুন'}

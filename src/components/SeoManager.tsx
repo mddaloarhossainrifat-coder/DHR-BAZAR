@@ -157,9 +157,13 @@ export const SeoManager: React.FC = () => {
     const graphNodes: Record<string, unknown>[] = [
       {
         '@type': 'WebSite',
+        '@id': `${baseOrigin}/#website`,
         name: brandNameEn,
         alternateName: `${brandNameEn} Online Store`,
         url: `${baseOrigin}/`,
+        publisher: {
+          '@id': `${baseOrigin}/#organization`,
+        },
         potentialAction: {
           '@type': 'SearchAction',
           target: `${baseOrigin}/shop?q={search_term_string}`,
@@ -168,9 +172,13 @@ export const SeoManager: React.FC = () => {
       },
       {
         '@type': 'Organization',
+        '@id': `${baseOrigin}/#organization`,
         name: brandNameEn,
         url: `${baseOrigin}/`,
-        logo: orgLogoUrl,
+        logo: {
+          '@type': 'ImageObject',
+          url: orgLogoUrl,
+        },
         email: settings.contact.email,
         telephone: settings.contact.phone,
         address: {

@@ -60,11 +60,15 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   return (
     <RevealSection className="h-full min-w-0">
       <article
+        data-dhr-size-target="productCards"
         onClick={() => navigate(`/product/${product.slug || product.id}`)}
         className="h-full min-w-0 w-full group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
       >
       {/* 4:3 Image Container */}
-      <div className="relative aspect-[4/3] bg-[var(--dhr-surface)] overflow-hidden">
+      <div
+        data-dhr-size-img="productCards"
+        className="relative aspect-[4/3] bg-[var(--dhr-surface)] overflow-hidden"
+      >
         {!imgError && product.images[0] ? (
           <FadeImage
             src={product.images[0]}

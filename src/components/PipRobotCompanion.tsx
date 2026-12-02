@@ -23,27 +23,30 @@ export interface PipRobotCompanionProps {
   onClick?: () => void;
 }
 
-const COLS = 19;
-const ROWS = 14;
+const COLS = 21;
+const ROWS = 15;
 
 type LedColor = string;
 
 interface DotGridCell {
   color: LedColor;
   glow?: boolean;
+  dim?: boolean;
 }
 
 const EYE_CYAN = '#67E8F9';
 const EYE_SOFT = '#BAE6FD';
+const EYE_WHITE = '#FFFFFF';
 const EYE_GREEN = '#34D399';
 const EYE_RED = '#FF4D4F';
+const EYE_AMBER = '#FBBF24';
 const EYE_ROSE = '#FB7185';
-const EYE_GOLD = '#FBBF24';
 const EYE_SLEEP = '#93C5FD';
+const EYE_PUPIL = '#0B1324';
 
 const STAR_5X5: [number, number][] = [
   [0, 2],
-  [1, 2],
+  [1, 1], [1, 2], [1, 3],
   [2, 0], [2, 1], [2, 2], [2, 3], [2, 4],
   [3, 1], [3, 2], [3, 3],
   [4, 0], [4, 4],
@@ -57,17 +60,10 @@ const HEART_5X5: [number, number][] = [
   [4, 2],
 ];
 
-const CROSS_5X5: [number, number][] = [
-  [0, 0], [0, 4],
-  [1, 1], [1, 3],
-  [2, 2],
-  [3, 1], [3, 3],
-  [4, 0], [4, 4],
-];
-
 const RING_8: [number, number][] = [
-  [-2, 0], [-1, 1], [0, 2], [1, 1],
-  [2, 0], [1, -1], [0, -2], [-1, -1],
+  [-2, 0], [-2, 1], [-1, 2], [0, 2],
+  [1, 2], [2, 1], [2, 0], [2, -1],
+  [1, -2], [0, -2], [-1, -2], [-2, -1],
 ];
 
 function buildDotMatrix(
@@ -81,162 +77,402 @@ function buildDotMatrix(
     Array.from({ length: COLS }, () => null)
   );
 
-  const setDot = (r: number, c: number, color: LedColor, glow = true) => {
+  const setDot = (r: number, c: number, color: LedColor, glow = true, dim = false) => {
     if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
-      grid[r][c] = { color, glow };
+      grid[r][c] = { color, glow, dim };
     }
   };
 
   const dx = reducedMotion ? 0 : Math.max(-2, Math.min(2, Math.round(gazeX * 1.6)));
   const dy = reducedMotion ? 0 : Math.max(-1, Math.min(1, Math.round(gazeY * 1.1)));
 
-  const leftCx = 5 + dx;
-  const rightCx = 13 + dx;
+  // Symmetric center columns on 21-col grid (center col = 10)
+  const leftBase = 5;
+  const rightBase = 15;
+  const leftCx = leftBase + dx;
+  const rightCx = rightBase + dx;
   const cy = 6 + dy;
 
+  const drawCuteSmile = (row: number, color: LedColor, wide = false, open = false) => {
+    if (wide) {
+      setDot(row - 1, 7, color, true);
+      setDot(row, 8, color, true);
+      setDot(row, 9, color, true);
+      setDot(row, 10, color, true);
+      setDot(row, 11, color, true);
+      setDot(row, 12, color, true);
+      setDot(row - 1, 13, color, true);
+      if (open) {
+        setDot(row + 1, 9, EYE_ROSE, false);
+        setDot(row + 1, 10, EYE_ROSE, false);
+        setDot(row + 1, 11, EYE_ROSE, false);
+      }
+    } else {
+      setDot(row - 1, 8, color, false);
+      setDot(row, 9, color, true);
+      setDot(row, 10, color, true);
+      setDot(row, 11, color, true);
+      setDot(row - 1, 12, color, false);
+    }
+  };
+
+  // BLINK
   if (expr === 'blink') {
-    for (let c = leftCx - 2; c <= leftCx + 2; c++) setDot(6, c, EYE_SOFT);
-    for (let c = rightCx - 2; c <= rightCx + 2; c++) setDot(6, c, EYE_SOFT);
+    [leftCx, rightCx].forEach((cx) => {
+      setDot(6, cx - 2, EYE_SOFT, false);
+      setDot(6, cx - 1, EYE_CYAN, true);
+      setDot(6, cx, EYE_CYAN, true);
+      setDot(6, cx + 1, EYE_CYAN, true);
+      setDot(6, cx + 2, EYE_SOFT, false);
+    });
+    drawCuteSmile(11, EYE_SOFT);
     return grid;
   }
 
+  // IDLE & READ (Expressive luminous eyes + cute gentle mouth)
   if (expr === 'idle' || expr === 'read') {
     const color = expr === 'read' ? '#38BDF8' : EYE_CYAN;
-    // Rounded 3x5 / 3x4 robot eyes
     const eyeRows = expr === 'read' ? [-1, 0, 1] : [-2, -1, 0, 1, 2];
     [leftCx, rightCx].forEach((cx) => {
       eyeRows.forEach((dr) => {
         [-1, 0, 1].forEach((dc) => {
-          // Round corners slightly for 5-row tall eye
           if (Math.abs(dr) === 2 && Math.abs(dc) === 1) return;
-          setDot(cy + dr, cx + dc, color);
+          setDot(cy + dr, cx + dc, color, true);
         });
       });
-      // Highlight sparkle pixel
-      setDot(cy - 1, cx - 1, '#FFFFFF', true);
+      // Soft side glow on middle rows
+      setDot(cy, cx - 2, EYE_SOFT, false, true);
+      setDot(cy, cx + 2, EYE_SOFT, false, true);
+      // Specular sparkle highlight
+      setDot(cy - 1, cx - 1, EYE_WHITE, true);
     });
+
     if (expr === 'read') {
-      // Subtle scanning indicator bar under screen
-      const scanC = 6 + (tick % 7);
-      setDot(11, scanC, '#38BDF8', true);
-      setDot(11, scanC + 1, EYE_SOFT, false);
-    }
-    return grid;
-  }
-
-  if (expr === 'happy') {
-    // Cheerful ^^ arches + emerald cheek accents
-    [5, 13].forEach((cx) => {
-      setDot(4, cx, EYE_GREEN);
-      setDot(5, cx - 1, EYE_GREEN);
-      setDot(5, cx + 1, EYE_GREEN);
-      setDot(6, cx - 2, EYE_GREEN);
-      setDot(6, cx + 2, EYE_GREEN);
-    });
-    // Happy rosy/mint cheeks
-    setDot(9, 2, EYE_CYAN, false);
-    setDot(9, 3, EYE_CYAN, false);
-    setDot(9, 15, EYE_CYAN, false);
-    setDot(9, 16, EYE_CYAN, false);
-    // Cute tiny smile curve
-    setDot(10, 8, EYE_GREEN);
-    setDot(10, 9, EYE_GREEN);
-    setDot(10, 10, EYE_GREEN);
-    return grid;
-  }
-
-  if (expr === 'cross') {
-    CROSS_5X5.forEach(([dr, dc]) => {
-      setDot(4 + dr, 3 + dc, EYE_RED);
-      setDot(4 + dr, 11 + dc, EYE_RED);
-    });
-    // Frown dots
-    setDot(11, 8, EYE_RED, false);
-    setDot(10, 9, EYE_RED, false);
-    setDot(11, 10, EYE_RED, false);
-    return grid;
-  }
-
-  if (expr === 'shy') {
-    // Shy curved eyes peeking + warm blush cheeks
-    [5, 13].forEach((cx) => {
-      setDot(5, cx - 1, EYE_GOLD);
-      setDot(5, cx, EYE_GOLD);
-      setDot(5, cx + 1, EYE_GOLD);
-      setDot(6, cx - 2, EYE_GOLD);
-      setDot(6, cx + 2, EYE_GOLD);
-    });
-    setDot(8, 2, EYE_ROSE);
-    setDot(8, 3, EYE_ROSE);
-    setDot(9, 2, EYE_ROSE, false);
-    setDot(8, 15, EYE_ROSE);
-    setDot(8, 16, EYE_ROSE);
-    setDot(9, 16, EYE_ROSE, false);
-    return grid;
-  }
-
-  if (expr === 'star') {
-    const pulse = tick % 2 === 0 ? EYE_GOLD : '#FDE68A';
-    STAR_5X5.forEach(([dr, dc]) => {
-      setDot(4 + dr, 3 + dc, pulse);
-      setDot(4 + dr, 11 + dc, pulse);
-    });
-    setDot(11, 9, EYE_CYAN, false);
-    return grid;
-  }
-
-  if (expr === 'heart') {
-    const pulse = tick % 2 === 0 ? EYE_ROSE : '#F43F5E';
-    HEART_5X5.forEach(([dr, dc]) => {
-      setDot(4 + dr, 3 + dc, pulse);
-      setDot(4 + dr, 11 + dc, pulse);
-    });
-    // Tiny corner sparkles
-    if (tick % 2 === 0) {
-      setDot(2, 9, EYE_GOLD, true);
-      setDot(11, 1, EYE_ROSE, false);
-      setDot(11, 17, EYE_ROSE, false);
+      // Focused tiny mouth + reading progress cue
+      setDot(11, 9, EYE_SOFT, false);
+      setDot(11, 10, '#38BDF8', true);
+      setDot(11, 11, EYE_SOFT, false);
+      const scanC = 6 + (tick % 9);
+      setDot(13, scanC, '#38BDF8', true);
+      setDot(13, Math.min(14, scanC + 1), EYE_SOFT, false);
     } else {
-      setDot(3, 9, EYE_GOLD, true);
+      const smilePulse = tick % 8 === 0;
+      drawCuteSmile(11, smilePulse ? EYE_GREEN : EYE_CYAN);
     }
     return grid;
   }
 
+  // HAPPY (Warm joyful curved eyes + rosy cheeks + animated cheerful smile)
+  if (expr === 'happy') {
+    const bounce = !reducedMotion && tick % 4 === 0 ? -1 : 0;
+    [leftBase, rightBase].forEach((cx) => {
+      setDot(4 + bounce, cx - 1, EYE_GREEN, true);
+      setDot(4 + bounce, cx, EYE_GREEN, true);
+      setDot(4 + bounce, cx + 1, EYE_GREEN, true);
+      setDot(5 + bounce, cx - 2, EYE_GREEN, true);
+      setDot(5 + bounce, cx + 2, EYE_GREEN, true);
+      setDot(6 + bounce, cx - 3, EYE_CYAN, false);
+      setDot(6 + bounce, cx + 3, EYE_CYAN, false);
+    });
+    // Soft rosy cheeks
+    setDot(8, 2, EYE_ROSE, false);
+    setDot(8, 3, EYE_ROSE, false);
+    setDot(8, 17, EYE_ROSE, false);
+    setDot(8, 18, EYE_ROSE, false);
+    // Joyful smile
+    drawCuteSmile(11, EYE_GREEN, true, tick % 3 !== 0);
+    return grid;
+  }
+
+  // LOVE / HEART (Vibrant pulsing heart eyes + sweet blushing mouth + floating sparkles)
+  if (expr === 'love' || expr === 'heart') {
+    const pulse = !reducedMotion && tick % 2 === 0 ? EYE_ROSE : '#F43F5E';
+    HEART_5X5.forEach(([dr, dc]) => {
+      setDot(3 + dr, 3 + dc, pulse, true);
+      setDot(3 + dr, 13 + dc, pulse, true);
+    });
+    // Tiny specular twinkle inside hearts
+    setDot(4, 4, EYE_WHITE, true);
+    setDot(4, 14, EYE_WHITE, true);
+    // Floating sparkles
+    if (reducedMotion || tick % 2 === 0) {
+      setDot(2, 10, EYE_AMBER, true);
+      setDot(9, 1, EYE_ROSE, false);
+      setDot(9, 19, EYE_ROSE, false);
+    } else {
+      setDot(1, 10, EYE_AMBER, true);
+      setDot(10, 1, EYE_AMBER, false);
+      setDot(10, 19, EYE_AMBER, false);
+    }
+    drawCuteSmile(11, EYE_ROSE, true, true);
+    return grid;
+  }
+
+  // SURPRISED (Wide expressive O-shaped eyes + raised eyebrows + cute O-mouth)
+  if (expr === 'surprised') {
+    // Raised eyebrows
+    [leftBase, rightBase].forEach((cx) => {
+      setDot(2, cx - 1, EYE_AMBER, true);
+      setDot(2, cx, EYE_AMBER, true);
+      setDot(2, cx + 1, EYE_AMBER, true);
+    });
+    // Wide round O eyes
+    [leftBase, rightBase].forEach((cx) => {
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const dist = Math.abs(dr) + Math.abs(dc);
+          if (dist === 2 || dist === 3) {
+            setDot(6 + dr, cx + dc, EYE_CYAN, true);
+          } else if (dr === 0 && dc === 0) {
+            setDot(6, cx, EYE_WHITE, true);
+          }
+        }
+      }
+    });
+    // Cute small O mouth
+    const oPulse = !reducedMotion && tick % 2 === 0;
+    setDot(10, 10, EYE_AMBER, true);
+    setDot(11, 9, EYE_AMBER, true);
+    setDot(11, 11, EYE_AMBER, true);
+    setDot(12, 10, EYE_AMBER, true);
+    if (oPulse) {
+      setDot(11, 10, EYE_ROSE, false);
+    }
+    return grid;
+  }
+
+  // THINKING (Upward-looking thoughtful eyes + tilted brow + pondering mouth + glowing thought dot)
+  if (expr === 'thinking') {
+    const lookUp = -1;
+    // Left eye relaxed, right eyebrow lifted inquisitively
+    setDot(2, 13, EYE_AMBER, false);
+    setDot(2, 14, EYE_AMBER, true);
+    setDot(2, 15, EYE_AMBER, true);
+    setDot(3, 16, EYE_AMBER, false);
+
+    [leftBase + 1, rightBase + 1].forEach((cx) => {
+      [-1, 0, 1].forEach((dr) => {
+        [-1, 0, 1].forEach((dc) => {
+          setDot(5 + lookUp + dr, cx + dc, EYE_CYAN, true);
+        });
+      });
+      setDot(4 + lookUp, cx + 1, EYE_WHITE, true);
+    });
+
+    // Small offset flat/pondering mouth
+    setDot(11, 8, EYE_SOFT, false);
+    setDot(11, 9, EYE_CYAN, true);
+    setDot(11, 10, EYE_CYAN, true);
+    setDot(11, 11, EYE_SOFT, false);
+
+    // Animated thinking sparkles at top right
+    const phase = reducedMotion ? 0 : tick % 3;
+    setDot(1, 18, phase === 2 ? EYE_AMBER : EYE_SOFT, phase === 2);
+    setDot(2, 19, phase === 1 ? EYE_AMBER : EYE_CYAN, phase === 1);
+    return grid;
+  }
+
+  // CONFUSED (Asymmetrical eyes — one wide, one squinted — + slanted brows + crooked wavy mouth)
+  if (expr === 'confused') {
+    // Left brow raised, right brow lowered/tilted
+    setDot(2, 4, EYE_AMBER, true);
+    setDot(2, 5, EYE_AMBER, true);
+    setDot(3, 6, EYE_AMBER, false);
+    setDot(4, 14, EYE_AMBER, false);
+    setDot(4, 15, EYE_AMBER, true);
+    setDot(4, 16, EYE_AMBER, true);
+
+    // Left eye wide
+    for (let dr = -1; dr <= 2; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        setDot(5 + dr, leftBase + dc, EYE_CYAN, true);
+      }
+    }
+    setDot(5, leftBase - 1, EYE_WHITE, true);
+
+    // Right eye half-squinted
+    for (let dc = -2; dc <= 2; dc++) {
+      setDot(6, rightBase + dc, EYE_CYAN, true);
+      if (Math.abs(dc) <= 1) setDot(7, rightBase + dc, EYE_SOFT, false);
+    }
+
+    // Crooked wavy mouth
+    setDot(11, 7, EYE_AMBER, false);
+    setDot(10, 8, EYE_AMBER, true);
+    setDot(11, 9, EYE_AMBER, true);
+    setDot(12, 10, EYE_AMBER, true);
+    setDot(11, 11, EYE_AMBER, true);
+    setDot(10, 12, EYE_AMBER, false);
+    return grid;
+  }
+
+  // WORRIED (Lowered gentle eyes with upturned inner worried brows + small sad/worried mouth)
+  if (expr === 'worried') {
+    // Upturned inner worried brows
+    setDot(3, 3, EYE_SOFT, false);
+    setDot(3, 4, EYE_AMBER, true);
+    setDot(2, 5, EYE_AMBER, true);
+    setDot(2, 15, EYE_AMBER, true);
+    setDot(3, 16, EYE_AMBER, true);
+    setDot(3, 17, EYE_SOFT, false);
+
+    [leftBase, rightBase].forEach((cx) => {
+      for (let dr = 0; dr <= 2; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          setDot(6 + dr, cx + dc, EYE_SLEEP, true);
+        }
+      }
+      setDot(6, cx - 1, EYE_WHITE, true);
+    });
+
+    // Subtle worried downward curve
+    setDot(12, 8, EYE_AMBER, false);
+    setDot(11, 9, EYE_AMBER, true);
+    setDot(11, 10, EYE_AMBER, true);
+    setDot(11, 11, EYE_AMBER, true);
+    setDot(12, 12, EYE_AMBER, false);
+    return grid;
+  }
+
+  // CROSS — TRUE INWARD CROSSED EYES (Universal Wrong-Information Reaction)
+  // Both eyes show actual sclera + pupils visibly pulled sharply inward toward center nose bridge,
+  // paired with worried tilted brows and a crooked error mouth (NO generic X icons!).
+  if (expr === 'cross') {
+    const jitter = !reducedMotion && tick % 2 === 0 ? 0 : 0;
+    // Worried inward-slanted eyebrows
+    setDot(2, 3, EYE_RED, true);
+    setDot(2, 4, EYE_RED, true);
+    setDot(3, 5, EYE_RED, true);
+    setDot(3, 6, EYE_AMBER, false);
+
+    setDot(3, 14, EYE_AMBER, false);
+    setDot(3, 15, EYE_RED, true);
+    setDot(2, 16, EYE_RED, true);
+    setDot(2, 17, EYE_RED, true);
+
+    // Left eye outer whites/glowing ring (cols 3..7, rows 4..8) with pupil pulled RIGHT (cols 6..7)
+    for (let r = 4; r <= 8; r++) {
+      for (let c = 3; c <= 7; c++) {
+        const isCorner = (r === 4 || r === 8) && (c === 3 || c === 7);
+        if (isCorner) continue;
+        // Pupil visibly anchored inward on right edge of left eye
+        const isPupil = r >= 5 && r <= 7 && c >= 6 && c <= 7;
+        if (isPupil) {
+          setDot(r + jitter, c, c === 6 && r === 5 ? EYE_RED : EYE_PUPIL, false);
+        } else {
+          setDot(r + jitter, c, EYE_WHITE, true);
+        }
+      }
+    }
+    // Sharp inward iris rim dot so cross-eyed convergence reads instantly at any size
+    setDot(6, 7, EYE_RED, true);
+
+    // Right eye outer whites/glowing ring (cols 13..17, rows 4..8) with pupil pulled LEFT (cols 13..14)
+    for (let r = 4; r <= 8; r++) {
+      for (let c = 13; c <= 17; c++) {
+        const isCorner = (r === 4 || r === 8) && (c === 13 || c === 17);
+        if (isCorner) continue;
+        // Pupil visibly anchored inward on left edge of right eye
+        const isPupil = r >= 5 && r <= 7 && c >= 13 && c <= 14;
+        if (isPupil) {
+          setDot(r + jitter, c, c === 14 && r === 5 ? EYE_RED : EYE_PUPIL, false);
+        } else {
+          setDot(r + jitter, c, EYE_WHITE, true);
+        }
+      }
+    }
+    setDot(6, 13, EYE_RED, true);
+
+    // Crooked dizzy error mouth
+    setDot(11, 7, EYE_RED, false);
+    setDot(12, 8, EYE_RED, true);
+    setDot(11, 9, EYE_RED, true);
+    setDot(12, 10, EYE_RED, true);
+    setDot(11, 11, EYE_RED, true);
+    setDot(12, 12, EYE_RED, true);
+    setDot(11, 13, EYE_RED, false);
+    return grid;
+  }
+
+  // SHY (Peeking curved eyes + warm rose blush + tiny bashful mouth)
+  if (expr === 'shy') {
+    [leftBase, rightBase].forEach((cx) => {
+      setDot(5, cx - 1, EYE_AMBER, true);
+      setDot(5, cx, EYE_AMBER, true);
+      setDot(5, cx + 1, EYE_AMBER, true);
+      setDot(6, cx - 2, EYE_AMBER, true);
+      setDot(6, cx + 2, EYE_AMBER, true);
+    });
+    // Warm blush cheeks
+    setDot(8, 2, EYE_ROSE, true);
+    setDot(8, 3, EYE_ROSE, true);
+    setDot(9, 2, EYE_ROSE, false);
+    setDot(8, 17, EYE_ROSE, true);
+    setDot(8, 18, EYE_ROSE, true);
+    setDot(9, 18, EYE_ROSE, false);
+    // Tiny bashful `w` mouth
+    setDot(11, 8, EYE_AMBER, false);
+    setDot(12, 9, EYE_AMBER, true);
+    setDot(11, 10, EYE_AMBER, true);
+    setDot(12, 11, EYE_AMBER, true);
+    setDot(11, 12, EYE_AMBER, false);
+    return grid;
+  }
+
+  // STAR (Sparkling golden star eyes + excited smile)
+  if (expr === 'star') {
+    const pulse = !reducedMotion && tick % 2 === 0 ? EYE_AMBER : '#FDE68A';
+    STAR_5X5.forEach(([dr, dc]) => {
+      setDot(3 + dr, 3 + dc, pulse, true);
+      setDot(3 + dr, 13 + dc, pulse, true);
+    });
+    setDot(5, 5, EYE_WHITE, true);
+    setDot(5, 15, EYE_WHITE, true);
+    drawCuteSmile(11, EYE_AMBER, true, true);
+    return grid;
+  }
+
+  // LOADING (Synchronized animated rotating rings + attentive dot mouth)
   if (expr === 'loading') {
     const headIdx = reducedMotion ? 0 : tick % RING_8.length;
-    [5, 13].forEach((cx) => {
+    [leftBase, rightBase].forEach((cx) => {
       RING_8.forEach(([dr, dc], idx) => {
         const dist = (idx - headIdx + RING_8.length) % RING_8.length;
-        if (dist === 0) setDot(6 + dr, cx + dc, '#FFFFFF', true);
-        else if (dist === 1 || dist === 7) setDot(6 + dr, cx + dc, '#38BDF8', true);
-        else if (dist === 2 || dist === 6) setDot(6 + dr, cx + dc, '#0284C7', false);
+        if (dist === 0) setDot(6 + dr, cx + dc, EYE_WHITE, true);
+        else if (dist === 1 || dist === 11) setDot(6 + dr, cx + dc, '#38BDF8', true);
+        else if (dist === 2 || dist === 10) setDot(6 + dr, cx + dc, '#0284C7', false);
       });
     });
+    const dotCol = 9 + (reducedMotion ? 1 : tick % 3);
+    setDot(11, dotCol, EYE_CYAN, true);
     return grid;
   }
 
-  // sleepy
-  for (let c = 3; c <= 7; c++) setDot(7, c, EYE_SLEEP, false);
-  for (let c = 11; c <= 15; c++) setDot(7, c, EYE_SLEEP, false);
-  setDot(8, 4, EYE_SLEEP, false);
-  setDot(8, 5, EYE_SLEEP, false);
-  setDot(8, 6, EYE_SLEEP, false);
-  setDot(8, 12, EYE_SLEEP, false);
-  setDot(8, 13, EYE_SLEEP, false);
-  setDot(8, 14, EYE_SLEEP, false);
-  // Floating Z dot cue
+  // SLEEPY (Peaceful closed curved eyes + calm tiny mouth + animated Z)
+  [leftBase, rightBase].forEach((cx) => {
+    setDot(6, cx - 2, EYE_SLEEP, false);
+    setDot(7, cx - 1, EYE_SLEEP, true);
+    setDot(7, cx, EYE_SLEEP, true);
+    setDot(7, cx + 1, EYE_SLEEP, true);
+    setDot(6, cx + 2, EYE_SLEEP, false);
+  });
+  setDot(11, 9, EYE_SLEEP, false);
+  setDot(11, 10, EYE_SLEEP, true);
+  setDot(11, 11, EYE_SLEEP, false);
   const zOffset = reducedMotion ? 0 : tick % 2;
-  setDot(2 - zOffset, 16, EYE_SOFT, true);
   setDot(2 - zOffset, 17, EYE_SOFT, true);
-  setDot(3 - zOffset, 16, EYE_SOFT, false);
+  setDot(2 - zOffset, 18, EYE_SOFT, true);
+  setDot(3 - zOffset, 17, EYE_SOFT, false);
+  setDot(4 - zOffset, 17, EYE_SOFT, true);
+  setDot(4 - zOffset, 18, EYE_SOFT, true);
   return grid;
 }
 
 const SIZE_MAP = {
   xs: { headW: 72, headH: 56, scale: 'text-[10px]' },
   sm: { headW: 96, headH: 74, scale: 'text-[11px]' },
-  md: { headW: 124, headH: 94, scale: 'text-xs' },
-  lg: { headW: 152, headH: 114, scale: 'text-xs' },
+  md: { headW: 126, headH: 96, scale: 'text-xs' },
+  lg: { headW: 156, headH: 118, scale: 'text-xs' },
 };
 
 export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
@@ -269,31 +505,36 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Single lightweight interval driving loading spinner, natural blink, and 14-second idle cycle
+  // Single lightweight interval driving loading spinner, gentle animations, and 14-second idle choreography
   useEffect(() => {
     if (reducedMotion) return;
-    const intervalMs = expression === 'loading' ? 110 : 420;
+    const intervalMs = expression === 'loading' ? 95 : 420;
     const timer = window.setInterval(() => {
-      setCycleTick((t) => (t + 1) % 34); // ~14.28s loop at 420ms/tick
+      setCycleTick((t) => (t + 1) % 34);
     }, intervalMs);
     return () => window.clearInterval(timer);
   }, [expression, reducedMotion]);
 
-  // Natural automatic blink every ~4.5s when idle/happy
+  // Natural blinking across awake expressions
   useEffect(() => {
     if (reducedMotion) return;
-    if (expression !== 'idle' && expression !== 'happy') {
+    const blinkEligible =
+      expression === 'idle' ||
+      expression === 'happy' ||
+      expression === 'thinking' ||
+      expression === 'read';
+    if (!blinkEligible) {
       setBlinkActive(false);
       return;
     }
     const blinkInterval = window.setInterval(() => {
       setBlinkActive(true);
-      window.setTimeout(() => setBlinkActive(false), 180);
-    }, 4600);
+      window.setTimeout(() => setBlinkActive(false), 165);
+    }, 4400);
     return () => window.clearInterval(blinkInterval);
   }, [expression, reducedMotion]);
 
-  // Subtle lightweight cursor gaze tracking
+  // Subtle cursor gaze tracking
   useEffect(() => {
     if (!trackCursor || reducedMotion) return;
     let rafId: number | null = null;
@@ -324,17 +565,17 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
     };
   }, [trackCursor, reducedMotion]);
 
-  // Resolve active visual expression (incorporating 14-second idle choreography when idle)
   const resolvedExpression: PipExpression = useMemo(() => {
-    if (blinkActive && expression === 'idle') return 'blink';
+    if (blinkActive && (expression === 'idle' || expression === 'thinking' || expression === 'read')) {
+      return 'blink';
+    }
     if (!autoCycle || reducedMotion || expression !== 'idle') return expression;
 
-    // 14-second choreography across 34 ticks (~420ms each)
-    if (cycleTick >= 10 && cycleTick <= 15) return 'read';
-    if (cycleTick === 16) return 'blink';
-    if (cycleTick >= 17 && cycleTick <= 22) return 'happy';
-    if (cycleTick >= 25 && cycleTick <= 29) return 'star';
-    if (cycleTick === 30) return 'blink';
+    if (cycleTick >= 9 && cycleTick <= 14) return 'read';
+    if (cycleTick === 15) return 'blink';
+    if (cycleTick >= 16 && cycleTick <= 21) return 'happy';
+    if (cycleTick >= 24 && cycleTick <= 28) return 'star';
+    if (cycleTick === 29) return 'blink';
     return 'idle';
   }, [autoCycle, blinkActive, cycleTick, expression, reducedMotion]);
 
@@ -342,9 +583,13 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
     if (Math.abs(gazeX) > 0.01 || Math.abs(gazeY) > 0.01) {
       return { x: gazeX, y: gazeY };
     }
-    if (autoCycle && expression === 'idle' && resolvedExpression === 'read' && Math.abs(cursorGaze.x) < 0.15) {
-      // Gentle look left-right during 14s idle choreography
-      const swing = Math.sin((cycleTick - 10) * 0.9) * 0.85;
+    if (
+      autoCycle &&
+      expression === 'idle' &&
+      resolvedExpression === 'read' &&
+      Math.abs(cursorGaze.x) < 0.15
+    ) {
+      const swing = Math.sin((cycleTick - 9) * 0.9) * 0.85;
       return { x: swing, y: 0 };
     }
     return cursorGaze;
@@ -353,10 +598,22 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
   const resolvedAntenna: 'neutral' | 'error' | 'success' | 'active' = useMemo(() => {
     if (antennaState) return antennaState;
     if (resolvedExpression === 'cross') return 'error';
-    if (resolvedExpression === 'happy' || resolvedExpression === 'star' || resolvedExpression === 'heart') {
+    if (
+      resolvedExpression === 'happy' ||
+      resolvedExpression === 'star' ||
+      resolvedExpression === 'heart' ||
+      resolvedExpression === 'love'
+    ) {
       return 'success';
     }
-    if (resolvedExpression === 'read' || resolvedExpression === 'loading') return 'active';
+    if (
+      resolvedExpression === 'read' ||
+      resolvedExpression === 'loading' ||
+      resolvedExpression === 'thinking' ||
+      resolvedExpression === 'surprised'
+    ) {
+      return 'active';
+    }
     return 'neutral';
   }, [antennaState, resolvedExpression]);
 
@@ -364,7 +621,7 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
     if (resolvedAntenna === 'error') {
       return {
         core: '#EF4444',
-        glow: 'rgba(239, 68, 68, 0.7)',
+        glow: 'rgba(239, 68, 68, 0.72)',
         ring: 'rgba(239, 68, 68, 0.25)',
       };
     }
@@ -378,13 +635,13 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
     if (resolvedAntenna === 'active') {
       return {
         core: '#1677FF',
-        glow: 'rgba(22, 119, 255, 0.7)',
+        glow: 'rgba(22, 119, 255, 0.72)',
         ring: 'rgba(22, 119, 255, 0.24)',
       };
     }
     return {
       core: '#38BDF8',
-      glow: 'rgba(56, 189, 248, 0.55)',
+      glow: 'rgba(56, 189, 248, 0.58)',
       ring: 'rgba(56, 189, 248, 0.18)',
     };
   }, [resolvedAntenna]);
@@ -406,13 +663,13 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
       ? 'animate-pip-float'
       : '';
 
-  // Hand poses for expressive interactivity
   const isShy = resolvedExpression === 'shy';
   const isCelebrating =
     resolvedExpression === 'happy' ||
     resolvedExpression === 'heart' ||
+    resolvedExpression === 'love' ||
     resolvedExpression === 'star';
-  const isWaving = autoCycle && expression === 'idle' && cycleTick >= 18 && cycleTick <= 22;
+  const isWaving = autoCycle && expression === 'idle' && cycleTick >= 17 && cycleTick <= 21;
 
   return (
     <div
@@ -464,7 +721,7 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
             className="relative rounded-[24px] p-2 bg-gradient-to-b from-white via-[#F8FAFC] to-[#E6EEF7] border border-slate-200/90 shadow-[0_12px_28px_rgba(15,30,51,0.13),inset_0_2px_4px_rgba(255,255,255,0.9)] z-10 flex items-center justify-center"
             style={{ width: dims.headW, height: dims.headH }}
           >
-            {/* Dark LED Bezel + True 19x14 Dot Matrix SVG */}
+            {/* Dark LED Bezel + Expressive 21x15 Dot Matrix SVG */}
             <div className="w-full h-full rounded-[17px] bg-[#09111E] border border-slate-800/90 shadow-[inset_0_2px_8px_rgba(0,0,0,0.8)] relative overflow-hidden flex items-center justify-center p-1.5">
               {/* Top subtle glass sheen */}
               <div
@@ -487,27 +744,28 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
                           key={`${rIdx}-${cIdx}`}
                           cx={cx}
                           cy={cyPos}
-                          r={1.7}
+                          r={1.55}
                           fill="rgba(148, 163, 184, 0.08)"
                         />
                       );
                     }
                     return (
-                      <g key={`${rIdx}-${cIdx}`}>
+                      <g key={`${rIdx}-${cIdx}`} className="transition-opacity duration-150">
                         {cell.glow && (
                           <circle
                             cx={cx}
                             cy={cyPos}
                             r={4.2}
                             fill={cell.color}
-                            opacity={0.28}
+                            opacity={cell.dim ? 0.16 : 0.28}
                           />
                         )}
                         <circle
                           cx={cx}
                           cy={cyPos}
-                          r={2.9}
+                          r={2.85}
                           fill={cell.color}
+                          opacity={cell.dim ? 0.65 : 1}
                         />
                       </g>
                     );
@@ -542,6 +800,8 @@ export const PipRobotCompanion: React.FC<PipRobotCompanionProps> = ({
                 ? 'translate(-2px, -8px) rotate(-18deg)'
                 : resolvedExpression === 'cross'
                 ? 'translate(-1px, 3px) rotate(8deg)'
+                : resolvedExpression === 'thinking'
+                ? 'translate(8px, -6px) rotate(-20deg)'
                 : 'translate(0px, 2px) rotate(0deg)',
             }}
           />

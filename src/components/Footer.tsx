@@ -32,15 +32,18 @@ export const Footer: React.FC = () => {
 
   const isFooterSelected = isCustomerPreview && selectedPreviewElement === 'footer';
 
+  const watermarkLogoSrc = logo?.desktopLogoUrl || '/brand/dhr-bazar-logo.png';
+
   return (
     <footer
+      data-dhr-size-target="footer"
       onClick={(e) => {
         if (isCustomerPreview) {
           e.stopPropagation();
           selectPreviewTarget('footer-main', 'footer');
         }
       }}
-      className={`bg-[var(--dhr-surface)] border-t border-[var(--dhr-border)] text-[var(--dhr-ink)] pb-24 md:pb-0 ${
+      className={`relative overflow-hidden bg-[var(--dhr-surface)] border-t border-[var(--dhr-border)] text-[var(--dhr-ink)] pb-24 md:pb-0 ${
         isFooterSelected
           ? 'ring-2 ring-[var(--dhr-accent)] ring-inset'
           : isCustomerPreview
@@ -48,7 +51,7 @@ export const Footer: React.FC = () => {
           : ''
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 md:px-6 py-10 md:py-12">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 md:px-6 py-10 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[var(--dhr-border)]">
           {/* Brand & Bio + Social Channels */}
           <div className="md:col-span-4 space-y-3 min-w-0">
@@ -293,6 +296,25 @@ export const Footer: React.FC = () => {
           <span>{footer.copyrightText}</span>
           <span>{footer.creditText}</span>
         </div>
+      </div>
+
+      {/* Oversized Blurred Official DHR Bazar Watermark Logo */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-x-0 -bottom-6 sm:-bottom-10 lg:-bottom-14 z-0 flex justify-center overflow-hidden"
+      >
+        <img
+          src={watermarkLogoSrc}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            if (!e.currentTarget.src.endsWith('/brand/dhr-bazar-logo.png')) {
+              e.currentTarget.src = '/brand/dhr-bazar-logo.png';
+            }
+          }}
+          className="w-[270px] sm:w-[410px] lg:w-[540px] max-w-[92vw] object-contain opacity-[0.065] blur-[1.5px] sm:blur-[2px]"
+        />
       </div>
     </footer>
   );

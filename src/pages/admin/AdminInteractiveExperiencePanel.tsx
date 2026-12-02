@@ -36,7 +36,12 @@ const EXPRESSION_LIST: {
   { key: 'blink', labelEn: 'Blink', labelBn: 'চোখ পিটপিট (Blink)' },
   { key: 'read', labelEn: 'Read / Typing', labelBn: 'পড়া / টাইপিং (Read)' },
   { key: 'happy', labelEn: 'Happy', labelBn: 'খুশি (Happy)' },
-  { key: 'cross', labelEn: 'Cross / Error', labelBn: 'ত্রুটি (Cross)' },
+  { key: 'love', labelEn: 'Love / Heart Eyes', labelBn: 'ভালোবাসা (Love)' },
+  { key: 'surprised', labelEn: 'Surprised', labelBn: 'বিস্মিত (Surprised)' },
+  { key: 'thinking', labelEn: 'Thinking', labelBn: 'চিন্তাশীল (Thinking)' },
+  { key: 'confused', labelEn: 'Confused', labelBn: 'বিভ্রান্ত (Confused)' },
+  { key: 'worried', labelEn: 'Worried', labelBn: 'চিন্তিত (Worried)' },
+  { key: 'cross', labelEn: 'Crossed Eyes / Error', labelBn: 'ভুল তথ্য / বাঁকা চোখ (Cross)' },
   { key: 'shy', labelEn: 'Shy / Password', labelBn: 'লাজুক / পাসওয়ার্ড (Shy)' },
   { key: 'star', labelEn: 'Star / Hover Order', labelBn: 'তারকা (Star)' },
   { key: 'heart', labelEn: 'Heart / Confirmed', labelBn: 'হৃদয় / সফল (Heart)' },
@@ -397,7 +402,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
               </span>
             </div>
             <span className="text-[11px] font-mono-tabular text-[var(--dhr-muted)]">
-              19 × 14 LED Matrix
+              21 × 15 LED Matrix
             </span>
           </div>
 
@@ -480,10 +485,10 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
               </div>
             </div>
 
-            {/* All 10 Expressions Grid */}
+            {/* All 15 Expressions Grid */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
-                {lang === 'bn' ? 'সব ১০টি এক্সপ্রেশন পরীক্ষা করুন' : 'All 10 Expressions'}
+                {lang === 'bn' ? 'সব ১৫টি এক্সপ্রেশন পরীক্ষা করুন' : 'All 15 Expressions'}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {EXPRESSION_LIST.map((item) => {
@@ -495,17 +500,20 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
                       onClick={() =>
                         triggerPreviewExpression(
                           item.key,
-                          item.key === 'cross'
+                          item.key === 'cross' || item.key === 'confused'
                             ? 'shake'
-                            : item.key === 'happy'
+                            : item.key === 'happy' || item.key === 'surprised'
                             ? 'nod'
-                            : item.key === 'star' || item.key === 'heart'
+                            : item.key === 'star' || item.key === 'heart' || item.key === 'love'
                             ? 'rise'
                             : 'none',
                           lang === 'bn' ? item.labelBn : item.labelEn,
-                          item.key === 'cross'
+                          item.key === 'cross' || item.key === 'worried'
                             ? 'error'
-                            : item.key === 'happy' || item.key === 'heart' || item.key === 'star'
+                            : item.key === 'happy' ||
+                              item.key === 'heart' ||
+                              item.key === 'love' ||
+                              item.key === 'star'
                             ? 'success'
                             : 'neutral'
                         )

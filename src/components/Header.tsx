@@ -199,8 +199,14 @@ export const Header: React.FC = () => {
       <AnnouncementBar />
 
       {/* Main Sticky Header Bar — Single Clean White Row */}
-      <header className="sticky top-0 z-40 w-full bg-white/96 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_14px_rgba(15,30,51,0.04)]">
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-1 sm:gap-2 md:gap-4 relative">
+      <header
+        data-dhr-size-target="header"
+        className="sticky top-0 z-40 w-full bg-white/96 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_14px_rgba(15,30,51,0.04)]"
+      >
+        <div
+          data-dhr-size-target="header-inner"
+          className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-1 sm:gap-2 md:gap-4 relative"
+        >
           {/* Zone 1: Mobile Hamburger + Preserved DHR Bazar BrandLogo */}
           <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
             <button
@@ -273,6 +279,7 @@ export const Header: React.FC = () => {
 
           {/* Zone 2: Desktop Single-Line Pill Navigation */}
           <nav
+            data-dhr-size-target="navigation"
             aria-label="Primary Store Navigation"
             className="hidden lg:flex items-center gap-1 xl:gap-1.5 text-[13px] font-semibold"
           >

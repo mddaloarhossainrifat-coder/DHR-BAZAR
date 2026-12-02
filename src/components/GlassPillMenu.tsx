@@ -263,6 +263,7 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
 
       {/* Glass Pill Header Wrapper */}
       <header
+        data-dhr-size-target="header"
         className={`${
           previewOnly ? 'relative' : 'sticky top-0 z-40'
         } transition-all duration-300 ${
@@ -271,7 +272,10 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
             : 'bg-white/75 backdrop-blur-2xl border-b border-white/70 shadow-[0_6px_28px_rgba(15,30,51,0.06)] text-[#0F1E33]'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[70px] flex items-center justify-between gap-1 sm:gap-2 md:gap-3 relative">
+        <div
+          data-dhr-size-target="header-inner"
+          className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[70px] flex items-center justify-between gap-1 sm:gap-2 md:gap-3 relative"
+        >
           {/* Zone 1: Mobile Hamburger + DHR Bazar BrandLogo */}
           <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
             {!previewOnly && (
@@ -357,6 +361,7 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
           {/* Zone 2: Glassmorphism Capsule Navigation with Dot-Matrix Spotlight */}
           <nav
             ref={navCapsuleRef}
+            data-dhr-size-target="navigation"
             aria-label="Primary Glass Pill Navigation"
             onMouseLeave={() => setHoveredNavId(null)}
             className={`hidden lg:flex items-center relative p-1 rounded-full border backdrop-blur-xl transition-all ${

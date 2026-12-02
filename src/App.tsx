@@ -8,6 +8,7 @@ import { WhatsAppButton } from './components/WhatsAppButton';
 import { PromoPopupModal } from './components/PromoPopupModal';
 import { SearchOverlayModal } from './components/SearchOverlayModal';
 import { SeoManager } from './components/SeoManager';
+import { LayoutSizeStyleInjector } from './components/LayoutSizeStyleInjector';
 import { PipPageDock } from './components/PipPageDock';
 import { BrandedSplashScreen, RouteTransitionBar } from './components/BrandedLoader';
 import { HomePage } from './pages/HomePage';
@@ -63,6 +64,7 @@ const AppRouter: React.FC = () => {
   return (
     <div className="min-h-screen min-w-0 w-full overflow-x-clip flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
       <SeoManager />
+      {!isAdminDashboard && <LayoutSizeStyleInjector />}
       <RouteTransitionBar />
       <BrandedSplashScreen />
       {!isAdminDashboard && <Header />}

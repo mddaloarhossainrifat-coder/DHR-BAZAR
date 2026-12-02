@@ -69,6 +69,7 @@ export function extractVisualSnapshot(settings: AllSettings): SiteConfigSnapshot
     menuDesign: settings.menuDesign || DEFAULT_SETTINGS.menuDesign!,
     interactiveExperience: settings.interactiveExperience || DEFAULT_SETTINGS.interactiveExperience!,
     loadingExperience: settings.loadingExperience || DEFAULT_SETTINGS.loadingExperience!,
+    layoutSize: settings.layoutSize || DEFAULT_SETTINGS.layoutSize!,
   });
 }
 
@@ -226,6 +227,7 @@ export async function applySiteSnapshot(
     ['menuDesign', cleanSnap.menuDesign],
     ['interactiveExperience', cleanSnap.interactiveExperience],
     ['loadingExperience', cleanSnap.loadingExperience],
+    ['layoutSize', cleanSnap.layoutSize],
     ['visualDraft', {}],
   ];
 

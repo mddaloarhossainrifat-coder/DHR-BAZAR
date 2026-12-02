@@ -375,6 +375,7 @@ export const HomePage: React.FC = () => {
         if (!promo?.enabled || (!promo.titleEn && !promo.titleBn)) return null;
         return (
           <div
+            data-dhr-size-target="promoBanner"
             onClick={() => openHref(promo.ctaLink || '/shop')}
             className={`${cardRadiusClass} bg-[var(--dhr-surface)] border border-[var(--dhr-accent)]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:border-[var(--dhr-accent)] transition-colors`}
           >
@@ -451,6 +452,7 @@ export const HomePage: React.FC = () => {
         return (
           <section aria-label="DHR Bazar Hero Showcase" className="space-y-2.5">
             <div
+              data-dhr-size-target="hero"
               onMouseEnter={() => setIsBannerPaused(true)}
               onMouseLeave={() => setIsBannerPaused(false)}
               onTouchStart={handleTouchStart}
@@ -565,6 +567,7 @@ export const HomePage: React.FC = () => {
                     return (
                       <div
                         key={banner.id}
+                        data-dhr-size-target="hero-slide"
                         style={{
                           minHeight: cfg.heroDesktopHeightPx ? `${cfg.heroDesktopHeightPx}px` : undefined,
                           aspectRatio: aspectCss,
@@ -586,6 +589,7 @@ export const HomePage: React.FC = () => {
                             {hasSeparateMobileImg ? (
                               <>
                                 <FadeImage
+                                  data-dhr-size-img="hero"
                                   src={slideDesktopImg}
                                   alt={titleParts.join(' ')}
                                   referrerPolicy="no-referrer"
@@ -598,6 +602,7 @@ export const HomePage: React.FC = () => {
                                   className={`hidden sm:block absolute inset-0 w-full h-full ${imgFitClass}`}
                                 />
                                 <FadeImage
+                                  data-dhr-size-img="hero"
                                   src={slideMobileImg}
                                   alt={titleParts.join(' ')}
                                   referrerPolicy="no-referrer"
@@ -613,6 +618,7 @@ export const HomePage: React.FC = () => {
                             ) : (
                               <>
                                 <FadeImage
+                                  data-dhr-size-img="hero"
                                   src={slideDesktopImg}
                                   alt={titleParts.join(' ')}
                                   referrerPolicy="no-referrer"
@@ -625,6 +631,7 @@ export const HomePage: React.FC = () => {
                                   className={`hidden sm:block absolute inset-0 w-full h-full ${imgFitClass}`}
                                 />
                                 <FadeImage
+                                  data-dhr-size-img="hero"
                                   src={slideDesktopImg}
                                   alt={titleParts.join(' ')}
                                   referrerPolicy="no-referrer"
@@ -920,6 +927,7 @@ export const HomePage: React.FC = () => {
             delayMs={cfg.animationDelayMs}
           >
             <section
+              data-dhr-size-target="categories"
               style={boxStyle}
               aria-label={lang === 'bn' ? sec.titleBn : sec.titleEn}
               className={`min-w-0 w-full overflow-hidden ${cfg.bgColor || cfg.borderWidthPx ? cardRadiusClass : ''}`}
@@ -927,7 +935,10 @@ export const HomePage: React.FC = () => {
               {!categoriesLoaded && !initialDataReady && showHomeSkeletons ? (
                 <CategoryGridSkeleton />
               ) : (
-                <div className="grid grid-rows-2 grid-flow-col auto-cols-[80px] sm:auto-cols-[98px] gap-x-3 gap-y-3.5 overflow-x-auto no-scrollbar pb-1 md:grid-rows-1 md:grid-flow-row md:grid-cols-5 lg:grid-cols-10 md:gap-3.5 md:overflow-visible md:pb-0">
+                <div
+                  data-dhr-size-grid="categories"
+                  className="grid grid-rows-2 grid-flow-col auto-cols-[80px] sm:auto-cols-[98px] gap-x-3 gap-y-3.5 overflow-x-auto no-scrollbar pb-1 md:grid-rows-1 md:grid-flow-row md:grid-cols-5 lg:grid-cols-10 md:gap-3.5 md:overflow-visible md:pb-0"
+                >
                   {categoryTiles.map((tile) => (
                     <button
                       key={tile.id}
@@ -990,6 +1001,7 @@ export const HomePage: React.FC = () => {
             delayMs={cfg.animationDelayMs ?? 40}
           >
             <section
+              data-dhr-size-target="quickDeal"
               style={boxStyle}
               className={`min-w-0 w-full ${cardRadiusClass} overflow-hidden bg-gradient-to-br from-[#231710] via-[#3A2519] to-[#6B4226] shadow-sm`}
             >
@@ -1083,7 +1095,10 @@ export const HomePage: React.FC = () => {
               </div>
 
               <div className="bg-[var(--dhr-canvas)] p-3 sm:p-5 border-t border-black/5">
-                <div className="flex md:grid md:grid-cols-3 lg:grid-cols-4 gap-3.5 md:gap-4 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 snap-x snap-mandatory">
+                <div
+                  data-dhr-size-grid="quickDeal"
+                  className="flex md:grid md:grid-cols-3 lg:grid-cols-4 gap-3.5 md:gap-4 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 snap-x snap-mandatory"
+                >
                   {items.map((product) => (
                     <div
                       key={product.id}
@@ -1124,7 +1139,11 @@ export const HomePage: React.FC = () => {
             styleVariant={cfg.animationStyle}
             delayMs={cfg.animationDelayMs ?? 40}
           >
-            <section style={boxStyle} className={`min-w-0 w-full overflow-hidden space-y-4 ${cfg.bgColor || cfg.borderWidthPx ? `${cardRadiusClass} p-4` : ''}`}>
+            <section
+              data-dhr-size-target="productCollections"
+              style={boxStyle}
+              className={`min-w-0 w-full overflow-hidden space-y-4 ${cfg.bgColor || cfg.borderWidthPx ? `${cardRadiusClass} p-4` : ''}`}
+            >
               <div className="flex items-center justify-between gap-3">
                 {!hidden.has('heading') && (
                   <h2
@@ -1165,6 +1184,7 @@ export const HomePage: React.FC = () => {
                 <ProductGridSkeleton count={Math.min(4, limit)} />
               ) : (
                 <div
+                  data-dhr-size-grid="productCollections"
                   className={
                     isCarousel
                       ? 'flex gap-3 sm:gap-3.5 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory'
@@ -1195,7 +1215,12 @@ export const HomePage: React.FC = () => {
             styleVariant={cfg.animationStyle}
             delayMs={cfg.animationDelayMs ?? 70}
           >
-            <section id="reviews" style={boxStyle} className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <section
+              id="reviews"
+              data-dhr-size-target="reviews"
+              style={boxStyle}
+              className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch"
+            >
               <div className="lg:col-span-5 grid grid-cols-2 gap-3">
                 {[
                   { icon: ShieldCheck, title: t.home.trust.codTitle, desc: t.home.trust.codDesc },
@@ -1271,6 +1296,7 @@ export const HomePage: React.FC = () => {
             delayMs={cfg.animationDelayMs ?? 80}
           >
             <section
+              data-dhr-size-target="newsletter"
               style={boxStyle}
               className={`${cardRadiusClass} bg-[var(--dhr-surface)]/80 border border-[var(--dhr-border)] p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5`}
             >

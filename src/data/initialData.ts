@@ -11,6 +11,9 @@ import {
   FlashSaleSettings,
   HomeSectionConfig,
   InteractiveExperienceSettings,
+  LayoutSizeSettings,
+  LayoutSizeTargetConfig,
+  LayoutSizeTargetKey,
   MenuDesignId,
   MenuDesignSettings,
   NavigationSettings,
@@ -92,6 +95,36 @@ export const DEFAULT_INTERACTIVE_EXPERIENCE: InteractiveExperienceSettings = {
     orderConfirmation: true,
   },
   idleSleepSeconds: 26,
+  updatedAtIso: '2026-01-01T00:00:00.000Z',
+};
+
+const emptyTargetSize = (): LayoutSizeTargetConfig => ({
+  desktop: {},
+  tablet: {},
+  mobile: {},
+});
+
+const LAYOUT_TARGET_KEYS: LayoutSizeTargetKey[] = [
+  'header',
+  'navigation',
+  'hero',
+  'promoBanner',
+  'categories',
+  'flashSale',
+  'quickDeal',
+  'productCollections',
+  'productCards',
+  'reviews',
+  'newsletter',
+  'footer',
+];
+
+export const DEFAULT_LAYOUT_SIZE: LayoutSizeSettings = {
+  enabled: true,
+  targets: LAYOUT_TARGET_KEYS.reduce((acc, key) => {
+    acc[key] = emptyTargetSize();
+    return acc;
+  }, {} as Record<LayoutSizeTargetKey, LayoutSizeTargetConfig>),
   updatedAtIso: '2026-01-01T00:00:00.000Z',
 };
 
@@ -524,6 +557,7 @@ export const DEFAULT_SETTINGS: AllSettings = {
   customerAuth: DEFAULT_CUSTOMER_AUTH,
   menuDesign: DEFAULT_MENU_DESIGN,
   interactiveExperience: DEFAULT_INTERACTIVE_EXPERIENCE,
+  layoutSize: DEFAULT_LAYOUT_SIZE,
   loadingExperience: {
     enabled: true,
     style: 'editorial',

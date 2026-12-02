@@ -68,7 +68,7 @@ export const FlashSaleSection: React.FC = () => {
   const badge = (lang === 'bn' ? fs.discountBadgeBn : fs.discountBadgeEn) || `${fs.discountPercent}% OFF`;
 
   return (
-    <section className="w-full">
+    <section data-dhr-size-target="flashSale" className="w-full">
       <div
         style={{
           backgroundColor: fs.bannerColor || '#7A4E2D',
@@ -129,7 +129,10 @@ export const FlashSaleSection: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+        <div
+          data-dhr-size-grid="flashSale"
+          className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4"
+        >
           {saleProducts.slice(0, 4).map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}

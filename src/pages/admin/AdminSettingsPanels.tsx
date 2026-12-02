@@ -1480,6 +1480,7 @@ const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
   { key: 'reports', label: 'বিক্রয় ও রিপোর্ট' },
   { key: 'preview', label: 'মোবাইল প্রিভিউ' },
   { key: 'builder', label: 'লাইভ ওয়েবসাইট এডিটর' },
+  { key: 'layoutSize', label: 'রেসপনসিভ সাইজ কন্ট্রোল' },
   { key: 'history', label: 'পরিবর্তনের ইতিহাস' },
   { key: 'recycleBin', label: 'রিসাইকেল বিন' },
   { key: 'popups', label: 'প্রোমো পপআপ' },

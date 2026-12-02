@@ -671,10 +671,15 @@ export type PipExpression =
   | 'blink'
   | 'read'
   | 'happy'
+  | 'love'
+  | 'heart'
+  | 'surprised'
+  | 'thinking'
+  | 'confused'
+  | 'worried'
   | 'cross'
   | 'shy'
   | 'star'
-  | 'heart'
   | 'loading'
   | 'sleepy';
 
@@ -727,6 +732,46 @@ export interface LoadingExperienceSettings {
   updatedAtIso?: string;
 }
 
+export type DeviceBreakpoint = 'desktop' | 'tablet' | 'mobile';
+
+export type LayoutSizeTargetKey =
+  | 'header'
+  | 'navigation'
+  | 'hero'
+  | 'promoBanner'
+  | 'categories'
+  | 'flashSale'
+  | 'quickDeal'
+  | 'productCollections'
+  | 'productCards'
+  | 'reviews'
+  | 'newsletter'
+  | 'footer';
+
+export interface ResponsiveBoxSize {
+  heightPx?: number | null;
+  minHeightPx?: number | null;
+  maxHeightPx?: number | null;
+  widthPct?: number | null;
+  widthPx?: number | null;
+  maxWidthPx?: number | null;
+  imageSizePct?: number | null;
+  imageHeightPx?: number | null;
+  marginTopPx?: number | null;
+  marginBottomPx?: number | null;
+  paddingXpx?: number | null;
+  paddingYpx?: number | null;
+  gapPx?: number | null;
+}
+
+export type LayoutSizeTargetConfig = Record<DeviceBreakpoint, ResponsiveBoxSize>;
+
+export interface LayoutSizeSettings {
+  enabled: boolean;
+  targets: Record<LayoutSizeTargetKey, LayoutSizeTargetConfig>;
+  updatedAtIso?: string;
+}
+
 export interface SiteConfigSnapshot {
   logo: LogoSettings;
   website: WebsiteSettings;
@@ -742,6 +787,7 @@ export interface SiteConfigSnapshot {
   menuDesign?: MenuDesignSettings;
   interactiveExperience?: InteractiveExperienceSettings;
   loadingExperience?: LoadingExperienceSettings;
+  layoutSize?: LayoutSizeSettings;
 }
 
 export interface SiteVersionSnapshot {
@@ -810,6 +856,7 @@ export interface AllSettings {
   menuDesign?: MenuDesignSettings;
   interactiveExperience?: InteractiveExperienceSettings;
   loadingExperience?: LoadingExperienceSettings;
+  layoutSize?: LayoutSizeSettings;
 }
 
 export type AdminRole = 'super_admin' | 'admin' | 'manager' | 'staff';
@@ -819,6 +866,7 @@ export type AdminModuleKey =
   | 'reports'
   | 'preview'
   | 'builder'
+  | 'layoutSize'
   | 'menuDesign'
   | 'interactiveExperience'
   | 'loadingExperience'

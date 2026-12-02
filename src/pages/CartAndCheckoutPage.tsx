@@ -73,6 +73,8 @@ export const CartAndCheckoutPage: React.FC = () => {
     settingsLoaded,
     initialDataReady,
     loadingExperience,
+    setPipLiveReaction,
+    clearPipLiveReaction,
   } = useStore();
   const t = useT(lang);
   const showCartSkeleton =
@@ -168,12 +170,40 @@ export const CartAndCheckoutPage: React.FC = () => {
   }, [showPipCheckout, interactiveExperience.idleSleepSeconds, isSubmitting, confirmedBeatOrder, lang]);
 
   useEffect(() => {
+    if (!showPipCheckout) {
+      clearPipLiveReaction('checkout');
+      return;
+    }
+    setPipLiveReaction({
+      source: 'checkout',
+      expression: pipExpression,
+      gazeX: pipGazeX,
+      headMotion: pipMotion,
+      motionNonce: pipMotionNonce,
+      messageBn: pipMessage || 'নাম, ১১ সংখ্যার মোবাইল ও ঠিকানা দিলে যাচাই করছি!',
+      messageEn: pipMessage || 'Verifying name, BD mobile & address live!',
+      tone: pipTone,
+    });
+  }, [
+    showPipCheckout,
+    pipExpression,
+    pipGazeX,
+    pipMotion,
+    pipMotionNonce,
+    pipMessage,
+    pipTone,
+    setPipLiveReaction,
+    clearPipLiveReaction,
+  ]);
+
+  useEffect(() => {
     return () => {
       if (navTimerRef.current !== null) {
         window.clearTimeout(navTimerRef.current);
       }
+      clearPipLiveReaction('checkout');
     };
-  }, []);
+  }, [clearPipLiveReaction]);
 
   // Persist checkout form draft across reloads/network errors
   useEffect(() => {

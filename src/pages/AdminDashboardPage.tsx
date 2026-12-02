@@ -23,6 +23,7 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  Maximize2,
   Megaphone,
   Menu,
   MessageSquare,
@@ -109,6 +110,7 @@ import { AdminRecycleBinPanel } from './admin/AdminRecycleBinPanel';
 import { AdminMenuDesignPanel } from './admin/AdminMenuDesignPanel';
 import { AdminInteractiveExperiencePanel } from './admin/AdminInteractiveExperiencePanel';
 import { AdminLoadingExperiencePanel } from './admin/AdminLoadingExperiencePanel';
+import { AdminLayoutSizeManagerPanel } from './admin/AdminLayoutSizeManagerPanel';
 import { DhrAiAssistantPanel } from '../components/admin/DhrAiAssistantPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -412,6 +414,7 @@ export const AdminDashboardPage: React.FC = () => {
       labelBn: 'ডিজাইন নিয়ন্ত্রণ ও প্রকাশনা',
       items: [
         { key: 'builder', label: 'লাইভ ওয়েবসাইট এডিটর', icon: Paintbrush },
+        { key: 'layoutSize', label: 'রেসপনসিভ লেআউট ও সাইজ', icon: Maximize2 },
         { key: 'menuDesign', label: 'মেনু ডিজাইন ম্যানেজার', icon: Layers },
         { key: 'interactiveExperience', label: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স', icon: Bot },
         { key: 'loadingExperience', label: 'লোডিং ও স্কেলেটন', icon: Loader2 },
@@ -1904,6 +1907,9 @@ export const AdminDashboardPage: React.FC = () => {
           {effectiveModule === 'preview' && <WebsiteLivePreviewPanel />}
           {effectiveModule === 'builder' && (
             <AdminWebsiteBuilderPanel onDirtyChange={setHasUnsavedChanges} />
+          )}
+          {effectiveModule === 'layoutSize' && (
+            <AdminLayoutSizeManagerPanel onDirtyChange={setHasUnsavedChanges} />
           )}
           {effectiveModule === 'menuDesign' && <AdminMenuDesignPanel />}
           {effectiveModule === 'interactiveExperience' && (

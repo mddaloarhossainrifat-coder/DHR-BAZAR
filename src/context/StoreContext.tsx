@@ -12,10 +12,12 @@ import {
   CustomerProfile,
   InteractiveExperienceSettings,
   Language,
+  LayoutSizeSettings,
   LoadingExperienceSettings,
   LocationDivision,
   MenuDesignId,
   Order,
+  PipExpression,
   Product,
   RecycleBinItem,
   Review,
@@ -26,6 +28,7 @@ import {
 import {
   DEFAULT_BUILDER_CONFIG,
   DEFAULT_INTERACTIVE_EXPERIENCE,
+  DEFAULT_LAYOUT_SIZE,
   DEFAULT_LOADING_EXPERIENCE,
   DEFAULT_MENU_DESIGN,
   DEFAULT_SETTINGS,
@@ -59,6 +62,20 @@ interface ToastState {
   id: number;
   message: string;
   type: 'success' | 'error' | 'info';
+}
+
+export interface PipLiveReaction {
+  source: 'auth' | 'checkout' | 'tracking' | 'shop';
+  expression: PipExpression;
+  gazeX?: number;
+  gazeY?: number;
+  antennaState?: 'neutral' | 'error' | 'success' | 'active';
+  headMotion?: 'none' | 'nod' | 'shake' | 'rise';
+  motionNonce?: number;
+  messageEn?: string;
+  messageBn?: string;
+  tone?: 'neutral' | 'error' | 'success';
+  updatedAt: number;
 }
 
 interface StoreContextValue {
@@ -96,6 +113,10 @@ interface StoreContextValue {
   activeMenuDesign: MenuDesignId;
   interactiveExperience: InteractiveExperienceSettings;
   loadingExperience: LoadingExperienceSettings;
+  layoutSize: LayoutSizeSettings;
+  pipLiveReaction: PipLiveReaction | null;
+  setPipLiveReaction: (reaction: Omit<PipLiveReaction, 'updatedAt'>) => void;
+  clearPipLiveReaction: (source?: PipLiveReaction['source']) => void;
 
   // Auth & Admin
   user: User | null;
@@ -583,6 +604,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             },
           }
         : DEFAULT_LOADING_EXPERIENCE,
+      layoutSize: fsSettings.layoutSize
+        ? {
+            ...DEFAULT_LAYOUT_SIZE,
+            ...fsSettings.layoutSize,
+            targets: {
+              ...DEFAULT_LAYOUT_SIZE.targets,
+              ...(fsSettings.layoutSize.targets || {}),
+            },
+          }
+        : DEFAULT_LAYOUT_SIZE,
     }),
     [fsSettings]
   );
@@ -613,6 +644,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     () => settings.loadingExperience || DEFAULT_LOADING_EXPERIENCE,
     [settings.loadingExperience]
   );
+
+  const layoutSize: LayoutSizeSettings = useMemo(
+    () => settings.layoutSize || DEFAULT_LAYOUT_SIZE,
+    [settings.layoutSize]
+  );
+
+  const [pipLiveReaction, setPipLiveReactionState] = useState<PipLiveReaction | null>(null);
+
+  const setPipLiveReaction = useCallback(
+    (reaction: Omit<PipLiveReaction, 'updatedAt'>) => {
+      setPipLiveReactionState({ ...reaction, updatedAt: Date.now() });
+    },
+    []
+  );
+
+  const clearPipLiveReaction = useCallback((source?: PipLiveReaction['source']) => {
+    setPipLiveReactionState((prev) => {
+      if (!prev) return null;
+      if (source && prev.source !== source) return prev;
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    setPipLiveReactionState(null);
+  }, [urlState.path]);
 
   const activeMenuDesign: MenuDesignId = useMemo(() => {
     const previewMenuParam = isCustomerPreview ? queryParams.get('previewMenu') : null;
@@ -863,6 +920,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     activeMenuDesign,
     interactiveExperience,
     loadingExperience,
+    layoutSize,
+    pipLiveReaction,
+    setPipLiveReaction,
+    clearPipLiveReaction,
     user,
     authReady,
     isCustomerPreview,

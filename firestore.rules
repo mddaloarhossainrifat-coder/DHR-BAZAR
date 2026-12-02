@@ -417,6 +417,7 @@ service cloud.firestore {
         hasPermission('history') ||
         hasPermission('builder') ||
         hasPermission('sections') ||
+        hasPermission('layoutSize') ||
         hasPermission('menuDesign') ||
         hasPermission('interactiveExperience') ||
         hasPermission('loadingExperience') ||
@@ -446,12 +447,13 @@ service cloud.firestore {
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
           'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
           'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'versionControl',
-          'menuDesign', 'interactiveExperience', 'loadingExperience'
+          'menuDesign', 'interactiveExperience', 'loadingExperience', 'layoutSize'
         ] &&
         (
           hasPermission(settingKey) ||
           (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
+          (settingKey == 'layoutSize' && (hasPermission('layoutSize') || hasPermission('builder') || hasPermission('sections'))) ||
           (settingKey in ['menuDesign', 'interactiveExperience'] && (hasPermission('menuDesign') || hasPermission('interactiveExperience') || hasPermission('sections'))) ||
           (settingKey == 'loadingExperience' && (hasPermission('loadingExperience') || hasPermission('animations') || hasPermission('theme') || hasPermission('sections'))) ||
           (settingKey in ['builderDraft', 'builderPublished', 'builderHistory', 'visualDraft'] && (hasPermission('builder') || hasPermission('sections'))) ||
