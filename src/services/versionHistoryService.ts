@@ -68,6 +68,7 @@ export function extractVisualSnapshot(settings: AllSettings): SiteConfigSnapshot
     builderPublished: settings.builderPublished || DEFAULT_BUILDER_CONFIG,
     menuDesign: settings.menuDesign || DEFAULT_SETTINGS.menuDesign!,
     interactiveExperience: settings.interactiveExperience || DEFAULT_SETTINGS.interactiveExperience!,
+    loadingExperience: settings.loadingExperience || DEFAULT_SETTINGS.loadingExperience!,
   });
 }
 
@@ -224,6 +225,7 @@ export async function applySiteSnapshot(
     ['builderDraft', cleanSnap.builderPublished],
     ['menuDesign', cleanSnap.menuDesign],
     ['interactiveExperience', cleanSnap.interactiveExperience],
+    ['loadingExperience', cleanSnap.loadingExperience],
     ['visualDraft', {}],
   ];
 

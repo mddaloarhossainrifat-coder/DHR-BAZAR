@@ -1,6 +1,11 @@
 import React, { useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 
+const LEGACY_HOMEPAGE_EN_TITLES = new Set([
+  'DHR Bazar — Modern Bangladeshi Online Store & Lifestyle Catalog',
+  'DHR Bazar — Online Shopping in Bangladesh | Cash on Delivery',
+]);
+
 function upsertMeta(attr: 'name' | 'property', key: string, content: string) {
   let el = document.head.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
   if (!content) {
@@ -29,6 +34,14 @@ function upsertLink(rel: string, href: string) {
   el.href = href;
 }
 
+function toAbsoluteUrl(urlOrPath: string, baseOrigin: string): string {
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/')) return `${baseOrigin}${trimmed}`;
+  return `${baseOrigin}/${trimmed}`;
+}
+
 export const SeoManager: React.FC = () => {
   const { currentPath, lang, settings, products, categories } = useStore();
   const seo = settings.seo;
@@ -36,12 +49,20 @@ export const SeoManager: React.FC = () => {
   useEffect(() => {
     if (!seo) return;
 
-    const baseOrigin = (seo.canonicalBaseUrl || window.location.origin).replace(/\/+$/, '');
-    const storeName = lang === 'bn' ? settings.website.storeNameBn : settings.website.storeNameEn;
+    const baseOrigin = (seo.canonicalBaseUrl || 'https://dhr-bazar.vercel.app').replace(/\/+$/, '');
+    const brandNameEn = (settings.website.storeNameEn || 'DHR Bazar').trim() || 'DHR Bazar';
+    const storeName = lang === 'bn' ? settings.website.storeNameBn || brandNameEn : brandNameEn;
 
-    let title = (lang === 'bn' ? seo.siteTitleBn : seo.siteTitleEn) || storeName;
+    let title =
+      (lang === 'bn' ? seo.siteTitleBn : seo.siteTitleEn) ||
+      'DHR Bazar | Modern Bangladeshi Online Store';
     let description = (lang === 'bn' ? seo.metaDescriptionBn : seo.metaDescriptionEn) || '';
-    let ogImage = seo.ogImageUrl || settings.logo.desktopLogoUrl || '';
+    const rawOgCandidate =
+      seo.ogImageUrl?.trim() ||
+      settings.logo.desktopLogoUrl?.trim() ||
+      '/brand/dhr-bazar-og.png';
+    let ogImage = toAbsoluteUrl(rawOgCandidate, baseOrigin);
+
     let noIndex =
       !seo.robotsAllowIndexing ||
       currentPath.startsWith('/admin') ||
@@ -59,7 +80,12 @@ export const SeoManager: React.FC = () => {
       if (override.noIndex) noIndex = true;
     }
 
-    // Dynamic Product SEO & Schema
+    // Upgrade legacy starter placeholder titles on `/` to official branded title
+    if (currentPath === '/' && lang === 'en' && LEGACY_HOMEPAGE_EN_TITLES.has(title.trim())) {
+      title = 'DHR Bazar | Modern Bangladeshi Online Store';
+    }
+
+    // Dynamic Product / Category SEO & Schema
     let matchedProduct = null;
     if (currentPath.startsWith('/product/')) {
       const slugOrId = decodeURIComponent(currentPath.replace('/product/', ''));
@@ -74,7 +100,7 @@ export const SeoManager: React.FC = () => {
             : matchedProduct.shortDescriptionEn || matchedProduct.descriptionEn
           ).slice(0, 160);
         if (matchedProduct.images[0]) {
-          ogImage = matchedProduct.images[0];
+          ogImage = toAbsoluteUrl(matchedProduct.images[0], baseOrigin);
         }
       }
     } else if (currentPath.startsWith('/category/')) {
@@ -86,7 +112,7 @@ export const SeoManager: React.FC = () => {
         description =
           (lang === 'bn' ? cat.descriptionBn : cat.descriptionEn) ||
           `Browse ${cat.nameEn} products with Cash on Delivery across Bangladesh on ${storeName}.`;
-        if (cat.image) ogImage = cat.image;
+        if (cat.image) ogImage = toAbsoluteUrl(cat.image, baseOrigin);
       }
     } else if (currentPath === '/track') {
       title = `${lang === 'bn' ? 'অর্ডার ট্র্যাকিং' : 'Track Your Order'} — ${storeName}`;
@@ -97,18 +123,29 @@ export const SeoManager: React.FC = () => {
     }
 
     document.title = title;
-    const canonicalUrl = `${baseOrigin}${currentPath === '' ? '/' : currentPath}`;
+    const normalizedPath = currentPath === '' || currentPath === '/' ? '/' : currentPath;
+    const canonicalUrl = `${baseOrigin}${normalizedPath}`;
+    const orgLogoUrl = toAbsoluteUrl(
+      settings.logo.desktopLogoUrl?.trim() || '/brand/dhr-bazar-logo.png',
+      baseOrigin
+    );
 
+    upsertMeta('name', 'application-name', brandNameEn);
     upsertMeta('name', 'description', description);
     upsertMeta('name', 'robots', noIndex ? 'noindex, nofollow' : 'index, follow');
-    upsertMeta('name', 'google-site-verification', seo.googleVerificationCode?.trim() || '');
+
+    // Only overwrite Google Search Console meta tag if admin provides an explicit token; preserve index.html tag otherwise
+    if (seo.googleVerificationCode?.trim()) {
+      upsertMeta('name', 'google-site-verification', seo.googleVerificationCode.trim());
+    }
+
     upsertLink('canonical', canonicalUrl);
 
     upsertMeta('property', 'og:type', matchedProduct ? 'product' : 'website');
     upsertMeta('property', 'og:title', title);
     upsertMeta('property', 'og:description', description);
     upsertMeta('property', 'og:url', canonicalUrl);
-    upsertMeta('property', 'og:site_name', storeName);
+    upsertMeta('property', 'og:site_name', brandNameEn);
     if (ogImage) upsertMeta('property', 'og:image', ogImage);
 
     upsertMeta('name', 'twitter:card', 'summary_large_image');
@@ -116,13 +153,24 @@ export const SeoManager: React.FC = () => {
     upsertMeta('name', 'twitter:description', description);
     if (ogImage) upsertMeta('name', 'twitter:image', ogImage);
 
-    // Schema.org JSON-LD (Organization + WebSite + optional Product)
-    const graph: Record<string, unknown>[] = [
+    // Schema.org JSON-LD (Single unified @graph: WebSite + Organization + optional Product)
+    const graphNodes: Record<string, unknown>[] = [
       {
-        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        name: brandNameEn,
+        alternateName: `${brandNameEn} Online Store`,
+        url: `${baseOrigin}/`,
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${baseOrigin}/shop?q={search_term_string}`,
+          'query-input': 'required name=search_term_string',
+        },
+      },
+      {
         '@type': 'Organization',
-        name: settings.website.storeNameEn,
-        url: baseOrigin,
+        name: brandNameEn,
+        url: `${baseOrigin}/`,
+        logo: orgLogoUrl,
         email: settings.contact.email,
         telephone: settings.contact.phone,
         address: {
@@ -131,32 +179,20 @@ export const SeoManager: React.FC = () => {
           addressCountry: 'BD',
         },
       },
-      {
-        '@context': 'https://schema.org',
-        '@type': 'WebSite',
-        name: settings.website.storeNameEn,
-        url: baseOrigin,
-        potentialAction: {
-          '@type': 'SearchAction',
-          target: `${baseOrigin}/shop?q={search_term_string}`,
-          'query-input': 'required name=search_term_string',
-        },
-      },
     ];
 
     if (matchedProduct) {
       const price = matchedProduct.discountPrice ?? matchedProduct.price;
-      graph.push({
-        '@context': 'https://schema.org',
+      graphNodes.push({
         '@type': 'Product',
         name: matchedProduct.nameEn,
         sku: matchedProduct.sku,
-        image: matchedProduct.images,
+        image: matchedProduct.images.map((img) => toAbsoluteUrl(img, baseOrigin)),
         description: matchedProduct.descriptionEn.slice(0, 400),
         category: matchedProduct.categoryEn,
         brand: matchedProduct.brand
           ? { '@type': 'Brand', name: matchedProduct.brand }
-          : { '@type': 'Brand', name: settings.website.storeNameEn },
+          : { '@type': 'Brand', name: brandNameEn },
         offers: {
           '@type': 'Offer',
           url: canonicalUrl,
@@ -167,16 +203,22 @@ export const SeoManager: React.FC = () => {
               ? 'https://schema.org/InStock'
               : 'https://schema.org/OutOfStock',
         },
-        aggregateRating:
-          matchedProduct.reviewCount > 0
-            ? {
+        ...(matchedProduct.reviewCount > 0
+          ? {
+              aggregateRating: {
                 '@type': 'AggregateRating',
                 ratingValue: matchedProduct.rating.toFixed(1),
                 reviewCount: matchedProduct.reviewCount,
-              }
-            : undefined,
+              },
+            }
+          : {}),
       });
     }
+
+    // Deduplicate any stray ld+json nodes, keeping #dhr-jsonld-seo as single source of truth
+    document.head
+      .querySelectorAll('script[type="application/ld+json"]:not(#dhr-jsonld-seo)')
+      .forEach((node) => node.remove());
 
     let ldScript = document.getElementById('dhr-jsonld-seo') as HTMLScriptElement | null;
     if (!ldScript) {
@@ -185,8 +227,12 @@ export const SeoManager: React.FC = () => {
       ldScript.type = 'application/ld+json';
       document.head.appendChild(ldScript);
     }
-    // Escape '<' to prevent script injection
-    ldScript.textContent = JSON.stringify(graph).replace(/</g, '\\u003c');
+
+    const payload = {
+      '@context': 'https://schema.org',
+      '@graph': graphNodes,
+    };
+    ldScript.textContent = JSON.stringify(payload).replace(/</g, '\\u003c');
   }, [seo, currentPath, lang, settings.website, settings.contact, settings.logo, products, categories]);
 
   return null;

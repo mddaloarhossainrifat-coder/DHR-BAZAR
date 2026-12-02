@@ -9,14 +9,27 @@ import {
   Eye,
   EyeOff,
   ImagePlus,
+  Monitor,
   Plus,
+  RotateCcw,
   Search,
+  Smartphone,
   Sparkles,
   Star,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import {
+  aspectRatioToCss,
+  BANNER_ASPECT_RATIO_OPTIONS,
+  BANNER_FALLBACK_IMAGE,
+  BANNER_POSITION_PRESETS,
+  buildBannerOverlayGradient,
+  isLightColorHex,
+  isValidBannerImageUrl,
+  normalizeBannerImageUrl,
+} from '../../utils/heroBannerUtils';
 import { useStore } from '../../context/StoreContext';
 import { useT } from '../../i18n/translations';
 import {
@@ -1793,21 +1806,33 @@ export const AdminCategoriesPanel: React.FC = () => {
 export const AdminBannersPanel: React.FC = () => {
   const { banners, adminAccount, showToast } = useStore();
   const [editing, setEditing] = useState<Banner | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [uploadingTarget, setUploadingTarget] = useState<'desktop' | 'mobile' | null>(null);
   const [uploadPct, setUploadPct] = useState(0);
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
 
-  const handleBannerUpload = async (file?: File) => {
+  const handleBannerUpload = async (target: 'desktop' | 'mobile', file?: File) => {
     if (!file || !editing) return;
-    setUploading(true);
+    setUploadingTarget(target);
     setUploadPct(0);
     try {
       const url = await uploadProductMedia(file, 'banners', (pct) => setUploadPct(pct));
-      setEditing((prev) => (prev ? { ...prev, image: url } : prev));
-      showToast('Banner image uploaded to Cloudinary!', 'success');
+      setEditing((prev) =>
+        prev
+          ? target === 'mobile'
+            ? { ...prev, mobileImage: url }
+            : { ...prev, image: url }
+          : prev
+      );
+      showToast(
+        target === 'mobile'
+          ? 'Mobile banner image uploaded to Cloudinary!'
+          : 'Desktop banner image uploaded to Cloudinary!',
+        'success'
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Banner upload failed', 'error');
     } finally {
-      setUploading(false);
+      setUploadingTarget(null);
       setUploadPct(0);
     }
   };
@@ -1815,15 +1840,71 @@ export const AdminBannersPanel: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    await saveBannerAdmin(editing);
+    const desktopClean = editing.image.trim();
+    if (!isValidBannerImageUrl(desktopClean)) {
+      showToast('Please enter a valid Desktop Banner Image URL (https:// or /...)', 'error');
+      return;
+    }
+    const mobileClean = (editing.mobileImage || '').trim();
+    if (mobileClean && !isValidBannerImageUrl(mobileClean)) {
+      showToast('Mobile Banner Image URL must start with https://, http://, or /', 'error');
+      return;
+    }
+
+    const sanitizedBanner: Banner = {
+      ...editing,
+      titleEn: editing.titleEn.trim(),
+      titleBn: editing.titleBn.trim(),
+      subtitleEn: editing.subtitleEn.trim(),
+      subtitleBn: editing.subtitleBn.trim(),
+      ctaTextEn: editing.ctaTextEn.trim(),
+      ctaTextBn: editing.ctaTextBn.trim(),
+      ctaLink: editing.ctaLink.trim() || '/shop',
+      image: desktopClean,
+      mobileImage: mobileClean || undefined,
+      imagePosition: (editing.imagePosition || '').trim() || 'center',
+      mobileImagePosition: (editing.mobileImagePosition || '').trim() || undefined,
+      imageFit: editing.imageFit || 'cover',
+      aspectRatio: editing.aspectRatio || 'auto',
+      overlayColor: (editing.overlayColor || '').trim() || '#0F1E33',
+      overlayOpacity:
+        typeof editing.overlayOpacity === 'number'
+          ? Math.min(95, Math.max(0, editing.overlayOpacity))
+          : 78,
+    };
+
+    await saveBannerAdmin(sanitizedBanner);
     setEditing(null);
-    showToast('Banner saved', 'success');
+    showToast('Banner saved & published live!', 'success');
   };
+
+  const previewImg = editing
+    ? normalizeBannerImageUrl(
+        previewDevice === 'mobile' && editing.mobileImage ? editing.mobileImage : editing.image
+      )
+    : BANNER_FALLBACK_IMAGE;
+  const previewPos = editing
+    ? previewDevice === 'mobile'
+      ? editing.mobileImagePosition || editing.imagePosition || 'center'
+      : editing.imagePosition || 'center'
+    : 'center';
+  const previewFit = editing?.imageFit === 'contain' ? 'object-contain' : 'object-cover';
+  const previewOverlayColor = editing?.overlayColor || '#0F1E33';
+  const previewOverlayOpacity =
+    typeof editing?.overlayOpacity === 'number' ? editing.overlayOpacity : 78;
+  const previewLightSurface =
+    previewOverlayOpacity >= 15 && isLightColorHex(previewOverlayColor);
+  const previewRatio = editing ? aspectRatioToCss(editing.aspectRatio) : undefined;
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-xl font-bold">Hero Banner Management</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-xl font-bold">Hero Banner Management</h2>
+          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
+            Upload separate Desktop &amp; Mobile images, adjust focal crop, aspect ratio, and live gradient contrast.
+          </p>
+        </div>
         <button
           type="button"
           onClick={() =>
@@ -1837,6 +1918,13 @@ export const AdminBannersPanel: React.FC = () => {
               ctaTextBn: 'এখনই কিনুন',
               ctaLink: '/shop',
               image: '/src/assets/images/hero_winter_editorial_1795759784860.jpg',
+              mobileImage: '',
+              imagePosition: 'center',
+              mobileImagePosition: 'center',
+              imageFit: 'cover',
+              aspectRatio: 'auto',
+              overlayColor: '#0F1E33',
+              overlayOpacity: 78,
               order: banners.length + 1,
               isActive: true,
             })
@@ -1851,111 +1939,504 @@ export const AdminBannersPanel: React.FC = () => {
       {editing && (
         <form
           onSubmit={handleSave}
-          className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4"
+          className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 sm:p-5 space-y-5"
         >
+          {/* Copy & Link Fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input
-              required
-              value={editing.titleEn}
-              onChange={(e) => setEditing({ ...editing, titleEn: e.target.value })}
-              placeholder="Heading (English)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              required
-              value={editing.titleBn}
-              onChange={(e) => setEditing({ ...editing, titleBn: e.target.value })}
-              placeholder="শিরোনাম (বাংলা)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              value={editing.subtitleEn}
-              onChange={(e) => setEditing({ ...editing, subtitleEn: e.target.value })}
-              placeholder="Subtitle (English)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              value={editing.subtitleBn}
-              onChange={(e) => setEditing({ ...editing, subtitleBn: e.target.value })}
-              placeholder="উপ-শিরোনাম (বাংলা)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              value={editing.ctaTextEn}
-              onChange={(e) => setEditing({ ...editing, ctaTextEn: e.target.value })}
-              placeholder="CTA Button (EN)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              value={editing.ctaTextBn}
-              onChange={(e) => setEditing({ ...editing, ctaTextBn: e.target.value })}
-              placeholder="বাটন টেক্সট (বাংলা)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              value={editing.ctaLink}
-              onChange={(e) => setEditing({ ...editing, ctaLink: e.target.value })}
-              placeholder="Target Link (e.g. /shop or /shop?filter=offers)"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-            <input
-              type="number"
-              value={editing.order}
-              onChange={(e) => setEditing({ ...editing, order: Number(e.target.value) })}
-              placeholder="Slide Order"
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
-            />
-          </div>
-
-          <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--dhr-surface)]/50 border border-[var(--dhr-border)]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold">Banner Image (Cloudinary Upload or URL)</span>
-              <label className="px-3 py-1.5 rounded-lg bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{uploading ? `Uploading ${uploadPct}%...` : 'Upload Banner Image'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={uploading}
-                  onChange={(e) => {
-                    void handleBannerUpload(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                  className="hidden"
-                />
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Heading (English) *
               </label>
-            </div>
-            <input
-              required
-              value={editing.image}
-              onChange={(e) => setEditing({ ...editing, image: e.target.value })}
-              placeholder="Banner Image URL"
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
-            />
-            {editing.image && (
-              <img
-                src={editing.image}
-                alt="Banner preview"
-                className="h-32 w-full object-cover rounded-xl border border-[var(--dhr-border)]"
+              <input
+                required
+                value={editing.titleEn}
+                onChange={(e) => setEditing({ ...editing, titleEn: e.target.value })}
+                placeholder="Heading (English)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
               />
-            )}
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                শিরোনাম (বাংলা) *
+              </label>
+              <input
+                required
+                value={editing.titleBn}
+                onChange={(e) => setEditing({ ...editing, titleBn: e.target.value })}
+                placeholder="শিরোনাম (বাংলা)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Subtitle (English)
+              </label>
+              <input
+                value={editing.subtitleEn}
+                onChange={(e) => setEditing({ ...editing, subtitleEn: e.target.value })}
+                placeholder="Subtitle (English)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                উপ-শিরোনাম (বাংলা)
+              </label>
+              <input
+                value={editing.subtitleBn}
+                onChange={(e) => setEditing({ ...editing, subtitleBn: e.target.value })}
+                placeholder="উপ-শিরোনাম (বাংলা)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                CTA Button (EN)
+              </label>
+              <input
+                value={editing.ctaTextEn}
+                onChange={(e) => setEditing({ ...editing, ctaTextEn: e.target.value })}
+                placeholder="CTA Button (EN)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                বাটন টেক্সট (বাংলা)
+              </label>
+              <input
+                value={editing.ctaTextBn}
+                onChange={(e) => setEditing({ ...editing, ctaTextBn: e.target.value })}
+                placeholder="বাটন টেক্সট (বাংলা)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Target Link
+              </label>
+              <input
+                value={editing.ctaLink}
+                onChange={(e) => setEditing({ ...editing, ctaLink: e.target.value })}
+                placeholder="Target Link (e.g. /shop or /shop?filter=offers)"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Slide Order
+              </label>
+              <input
+                type="number"
+                value={editing.order}
+                onChange={(e) => setEditing({ ...editing, order: Number(e.target.value) })}
+                placeholder="Slide Order"
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-sm"
+              />
+            </div>
           </div>
 
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={uploading}
-              className="px-4 py-2 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              Save Slide
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="px-4 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
+          {/* Desktop & Mobile Image Uploaders */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--dhr-surface)]/45 border border-[var(--dhr-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold inline-flex items-center gap-1.5">
+                  <Monitor className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
+                  <span>Desktop Banner Image *</span>
+                </span>
+                <label className="px-3 py-1.5 rounded-lg bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {uploadingTarget === 'desktop'
+                      ? `Uploading ${uploadPct}%...`
+                      : 'Upload Desktop'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingTarget !== null}
+                    onChange={(e) => {
+                      void handleBannerUpload('desktop', e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  required
+                  value={editing.image}
+                  onChange={(e) => setEditing({ ...editing, image: e.target.value })}
+                  placeholder="Desktop Banner Image URL (Cloudinary or /...)"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                />
+                {editing.image && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ ...editing, image: '' })}
+                    title="Clear desktop image URL"
+                    className="px-2.5 rounded-xl border border-[var(--dhr-border)] text-[var(--dhr-muted)] hover:text-red-600 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                  Desktop Focal Position
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={
+                      BANNER_POSITION_PRESETS.some(
+                        (p) => p.value === (editing.imagePosition || 'center')
+                      )
+                        ? editing.imagePosition || 'center'
+                        : 'custom'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== 'custom') {
+                        setEditing({ ...editing, imagePosition: e.target.value });
+                      }
+                    }}
+                    className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                  >
+                    {BANNER_POSITION_PRESETS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                    <option value="custom">Custom CSS...</option>
+                  </select>
+                  <input
+                    value={editing.imagePosition || 'center'}
+                    onChange={(e) => setEditing({ ...editing, imagePosition: e.target.value })}
+                    placeholder="e.g. 76% 18% or center"
+                    className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--dhr-surface)]/45 border border-[var(--dhr-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold inline-flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
+                  <span>Mobile Banner Image (Optional)</span>
+                </span>
+                <label className="px-3 py-1.5 rounded-lg bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {uploadingTarget === 'mobile'
+                      ? `Uploading ${uploadPct}%...`
+                      : 'Upload Mobile'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingTarget !== null}
+                    onChange={(e) => {
+                      void handleBannerUpload('mobile', e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={editing.mobileImage || ''}
+                  onChange={(e) => setEditing({ ...editing, mobileImage: e.target.value })}
+                  placeholder="Optional mobile crop URL (falls back to desktop image)"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                />
+                {editing.mobileImage && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ ...editing, mobileImage: '' })}
+                    title="Clear mobile image"
+                    className="px-2.5 rounded-xl border border-[var(--dhr-border)] text-[var(--dhr-muted)] hover:text-red-600 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                  Mobile Focal Position
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={
+                      BANNER_POSITION_PRESETS.some(
+                        (p) =>
+                          p.value ===
+                          (editing.mobileImagePosition || editing.imagePosition || 'center')
+                      )
+                        ? editing.mobileImagePosition || editing.imagePosition || 'center'
+                        : 'custom'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== 'custom') {
+                        setEditing({ ...editing, mobileImagePosition: e.target.value });
+                      }
+                    }}
+                    className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                  >
+                    {BANNER_POSITION_PRESETS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                    <option value="custom">Custom CSS...</option>
+                  </select>
+                  <input
+                    value={editing.mobileImagePosition || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, mobileImagePosition: e.target.value })
+                    }
+                    placeholder="Inherits desktop if blank"
+                    className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Framing, Aspect Ratio & Overlay Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-xl bg-[var(--dhr-surface)]/35 border border-[var(--dhr-border)]">
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Image Fit Mode
+              </label>
+              <select
+                value={editing.imageFit || 'cover'}
+                onChange={(e) =>
+                  setEditing({ ...editing, imageFit: e.target.value as 'cover' | 'contain' })
+                }
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+              >
+                <option value="cover">Cover (Full Bleed Hero)</option>
+                <option value="contain">Contain (No Crop / Full Artwork)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Container Aspect Ratio
+              </label>
+              <select
+                value={editing.aspectRatio || 'auto'}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    aspectRatio: e.target.value as Banner['aspectRatio'],
+                  })
+                }
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+              >
+                {BANNER_ASPECT_RATIO_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                Overlay Gradient Color
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={
+                    /^#[0-9a-fA-F]{6}$/.test(editing.overlayColor || '')
+                      ? editing.overlayColor
+                      : '#0F1E33'
+                  }
+                  onChange={(e) => setEditing({ ...editing, overlayColor: e.target.value })}
+                  className="h-10 w-11 p-1 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] cursor-pointer shrink-0"
+                />
+                <input
+                  value={editing.overlayColor || '#0F1E33'}
+                  onChange={(e) => setEditing({ ...editing, overlayColor: e.target.value })}
+                  placeholder="#0F1E33 or #EEF5FC"
+                  className="flex-1 min-w-0 h-10 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="flex items-center justify-between text-[11px] font-semibold text-[var(--dhr-muted)] mb-1">
+                <span>Overlay Opacity</span>
+                <span className="font-mono">{previewOverlayOpacity}%</span>
+              </label>
+              <div className="flex items-center gap-2 h-10">
+                <input
+                  type="range"
+                  min={0}
+                  max={95}
+                  value={previewOverlayOpacity}
+                  onChange={(e) =>
+                    setEditing({ ...editing, overlayOpacity: Number(e.target.value) })
+                  }
+                  className="w-full accent-[var(--dhr-accent)] cursor-pointer"
+                />
+                <button
+                  type="button"
+                  title="Reset visual framing"
+                  onClick={() =>
+                    setEditing({
+                      ...editing,
+                      imagePosition: 'center',
+                      mobileImagePosition: '',
+                      imageFit: 'cover',
+                      aspectRatio: 'auto',
+                      overlayColor: '#0F1E33',
+                      overlayOpacity: 78,
+                    })
+                  }
+                  className="p-2 rounded-lg border border-[var(--dhr-border)] text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)] cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Desktop / Mobile Preview */}
+          <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--dhr-surface)]/45 border border-[var(--dhr-border)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold">Live Hero Preview (Before Saving)</span>
+              <div className="inline-flex rounded-lg border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('desktop')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    previewDevice === 'desktop'
+                      ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)]'
+                      : 'text-[var(--dhr-muted)]'
+                  }`}
+                >
+                  <Monitor className="w-3 h-3" />
+                  <span>Desktop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('mobile')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    previewDevice === 'mobile'
+                      ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)]'
+                      : 'text-[var(--dhr-muted)]'
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                  <span>Mobile</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <div
+                style={{ aspectRatio: previewRatio }}
+                className={`relative rounded-2xl overflow-hidden border border-[var(--dhr-border)] bg-[#EEF5FC] transition-all ${
+                  previewDevice === 'mobile'
+                    ? 'w-[300px] min-h-[220px]'
+                    : 'w-full min-h-[220px] sm:min-h-[260px]'
+                }`}
+              >
+                <img
+                  src={previewImg}
+                  alt="Hero preview"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== window.location.origin + BANNER_FALLBACK_IMAGE) {
+                      e.currentTarget.src = BANNER_FALLBACK_IMAGE;
+                    }
+                  }}
+                  style={{ objectPosition: previewPos }}
+                  className={`absolute inset-0 w-full h-full ${previewFit}`}
+                />
+                <div
+                  aria-hidden="true"
+                  style={{
+                    background: buildBannerOverlayGradient(
+                      previewOverlayColor,
+                      previewOverlayOpacity
+                    ),
+                  }}
+                  className="absolute inset-0 pointer-events-none"
+                />
+                <div className="relative z-10 h-full p-5 sm:p-7 flex flex-col justify-center max-w-md space-y-2">
+                  <div
+                    className={`text-[10px] font-bold uppercase tracking-[0.28em] ${
+                      previewLightSurface ? 'text-[#1E3A5F]' : 'text-white/80'
+                    }`}
+                  >
+                    DHR BAZAR
+                  </div>
+                  <div
+                    className={`font-display text-lg sm:text-2xl font-bold leading-tight whitespace-pre-line ${
+                      previewLightSurface ? 'text-[#0F1E33]' : 'text-white'
+                    }`}
+                  >
+                    {editing.titleEn || 'Banner Heading Preview'}
+                  </div>
+                  {(editing.subtitleEn || editing.subtitleBn) && (
+                    <p
+                      className={`text-xs line-clamp-2 ${
+                        previewLightSurface ? 'text-[#334155]' : 'text-white/90'
+                      }`}
+                    >
+                      {editing.subtitleEn || editing.subtitleBn}
+                    </p>
+                  )}
+                  {(editing.ctaTextEn || editing.ctaTextBn) && (
+                    <div className="pt-1">
+                      <span
+                        className={`inline-flex items-center px-3.5 py-1.5 rounded-full text-[11px] font-semibold ${
+                          previewLightSurface
+                            ? 'bg-[#0E223D] text-white'
+                            : 'bg-white text-[#0E223D]'
+                        }`}
+                      >
+                        {editing.ctaTextEn || editing.ctaTextBn}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editing.isActive}
+                onChange={(e) => setEditing({ ...editing, isActive: e.target.checked })}
+                className="w-4 h-4 accent-[var(--dhr-accent)]"
+              />
+              <span>Publish Slide Live on Storefront</span>
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={uploadingTarget !== null}
+                className="px-4 py-2 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Save Slide
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="px-4 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -1966,16 +2447,29 @@ export const AdminBannersPanel: React.FC = () => {
             key={b.id}
             className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col"
           >
-            <img
-              src={b.image}
-              alt={b.titleEn}
-              referrerPolicy="no-referrer"
-              className="h-36 w-full object-cover bg-[var(--dhr-surface)]"
-            />
+            <div className="relative h-36 w-full bg-[var(--dhr-surface)] overflow-hidden">
+              <img
+                src={normalizeBannerImageUrl(b.image)}
+                alt={b.titleEn}
+                referrerPolicy="no-referrer"
+                style={{ objectPosition: b.imagePosition || 'center' }}
+                className={`h-full w-full ${b.imageFit === 'contain' ? 'object-contain' : 'object-cover'}`}
+              />
+              {b.mobileImage && (
+                <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-semibold inline-flex items-center gap-1">
+                  <Smartphone className="w-3 h-3" />
+                  <span>Mobile Crop</span>
+                </span>
+              )}
+            </div>
             <div className="p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-sm font-semibold truncate">{b.titleEn}</div>
-                <div className="text-xs text-[var(--dhr-muted)]">Order #{b.order}</div>
+                <div className="text-sm font-semibold truncate">{b.titleEn || b.titleBn}</div>
+                <div className="text-[11px] text-[var(--dhr-muted)] flex flex-wrap gap-x-2 gap-y-0.5">
+                  <span>Order #{b.order}</span>
+                  <span>· {b.imageFit === 'contain' ? 'Contain' : 'Cover'}</span>
+                  {b.aspectRatio && b.aspectRatio !== 'auto' && <span>· {b.aspectRatio}</span>}
+                </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button

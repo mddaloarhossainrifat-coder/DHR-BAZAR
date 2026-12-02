@@ -84,6 +84,13 @@
         "ctaTextBn": { "type": "string", "maxLength": 60 },
         "ctaLink": { "type": "string", "maxLength": 200 },
         "image": { "type": "string", "maxLength": 1000 },
+        "mobileImage": { "type": "string", "maxLength": 1000 },
+        "imagePosition": { "type": "string", "maxLength": 64 },
+        "mobileImagePosition": { "type": "string", "maxLength": 64 },
+        "imageFit": { "type": "string", "enum": ["cover", "contain"] },
+        "aspectRatio": { "type": "string", "enum": ["auto", "16/9", "21/9", "4/3", "3/2", "3/1"] },
+        "overlayColor": { "type": "string", "maxLength": 32 },
+        "overlayOpacity": { "type": "number" },
         "order": { "type": "number" },
         "isActive": { "type": "boolean" }
       },
@@ -231,7 +238,7 @@
     },
     "SiteSettings": {
       "title": "SiteSettings",
-      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions, menuDesign, interactiveExperience)",
+      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions, menuDesign, interactiveExperience, loadingExperience)",
       "type": "object",
       "properties": {
         "key": { "type": "string", "maxLength": 64 },

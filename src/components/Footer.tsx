@@ -51,7 +51,7 @@ export const Footer: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-10 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[var(--dhr-border)]">
           {/* Brand & Bio + Social Channels */}
-          <div className="md:col-span-4 space-y-3">
+          <div className="md:col-span-4 space-y-3 min-w-0">
             <BrandLogo
               lang={lang}
               storeNameEn={website.storeNameEn}

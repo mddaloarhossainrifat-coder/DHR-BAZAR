@@ -15,11 +15,29 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   background-color: var(--dhr-canvas);
   color: var(--dhr-ink);
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+img,
+video,
+svg {
+  max-width: 100%;
 }
 
 .font-display {
@@ -183,6 +201,10 @@ body {
   .animate-pip-float,
   .skeleton-shimmer,
   .animate-marquee,
+  .dhr-pulse-ring,
+  .dhr-shimmer-sweep,
+  .dhr-orbit-spin,
+  .dhr-route-progress,
   .dhr-overlay-fade,
   .dhr-overlay-card,
   .dhr-pickup-van,
@@ -211,6 +233,45 @@ body {
     opacity: 1 !important;
     transform: none !important;
   }
+}
+
+/* Branded Loading System Keyframes */
+@keyframes dhr-pulse-ring-kf {
+  0% { transform: scale(0.92); opacity: 0.72; }
+  60% { transform: scale(1.16); opacity: 0.14; }
+  100% { transform: scale(1.24); opacity: 0; }
+}
+
+@keyframes dhr-shimmer-sweep-kf {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(130%); }
+}
+
+@keyframes dhr-orbit-spin-kf {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes dhr-route-progress-kf {
+  0% { transform: translateX(-100%); width: 38%; }
+  50% { transform: translateX(45%); width: 52%; }
+  100% { transform: translateX(260%); width: 28%; }
+}
+
+.dhr-pulse-ring {
+  animation: dhr-pulse-ring-kf var(--dhr-loader-dur, 1.3s) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.dhr-shimmer-sweep {
+  animation: dhr-shimmer-sweep-kf var(--dhr-loader-dur, 1.4s) ease-in-out infinite;
+}
+
+.dhr-orbit-spin {
+  animation: dhr-orbit-spin-kf var(--dhr-loader-dur, 1.35s) linear infinite;
+}
+
+.dhr-route-progress {
+  animation: dhr-route-progress-kf 0.9s ease-in-out infinite;
 }
 
 /* Order Success Cartoon Sequence (finite GPU-composited transform + opacity) */

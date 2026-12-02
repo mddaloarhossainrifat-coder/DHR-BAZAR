@@ -12,6 +12,7 @@ import {
   CustomerProfile,
   InteractiveExperienceSettings,
   Language,
+  LoadingExperienceSettings,
   LocationDivision,
   MenuDesignId,
   Order,
@@ -25,6 +26,7 @@ import {
 import {
   DEFAULT_BUILDER_CONFIG,
   DEFAULT_INTERACTIVE_EXPERIENCE,
+  DEFAULT_LOADING_EXPERIENCE,
   DEFAULT_MENU_DESIGN,
   DEFAULT_SETTINGS,
   INITIAL_BANNERS,
@@ -79,6 +81,11 @@ interface StoreContextValue {
   reviews: Review[];
   settings: AllSettings;
   dataSource: 'firebase' | 'initial';
+  productsLoaded: boolean;
+  categoriesLoaded: boolean;
+  bannersLoaded: boolean;
+  settingsLoaded: boolean;
+  initialDataReady: boolean;
 
   // Theme Preview (for Admin Theme Studio)
   previewTheme: ThemeConfig | null;
@@ -88,6 +95,7 @@ interface StoreContextValue {
   // Interactive UI & Global Menu Design
   activeMenuDesign: MenuDesignId;
   interactiveExperience: InteractiveExperienceSettings;
+  loadingExperience: LoadingExperienceSettings;
 
   // Auth & Admin
   user: User | null;
@@ -427,17 +435,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [recycleBin, setRecycleBin] = useState<RecycleBinItem[]>([]);
   const [isUndoRedoBusy, setIsUndoRedoBusy] = useState(false);
 
+  const [productsLoaded, setProductsLoaded] = useState(false);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+  const [bannersLoaded, setBannersLoaded] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
   const isAdminView = !isCustomerPreview && urlState.path.startsWith('/admin') && Boolean(adminAccount);
 
   useEffect(() => {
     const unsubs = [
-      subscribeProducts(isAdminView, setFsProducts),
-      subscribeCategories(isAdminView, setFsCategories),
-      subscribeBanners(isAdminView, setFsBanners),
+      subscribeProducts(isAdminView, setFsProducts, () => setProductsLoaded(true)),
+      subscribeCategories(isAdminView, setFsCategories, () => setCategoriesLoaded(true)),
+      subscribeBanners(isAdminView, setFsBanners, () => setBannersLoaded(true)),
       subscribeCoupons(isAdminView, setFsCoupons),
       subscribeLocations(isAdminView, setFsLocations),
       subscribeReviews(isAdminView, setFsReviews),
-      subscribeSettings(setFsSettings),
+      subscribeSettings(setFsSettings, () => setSettingsLoaded(true)),
     ];
     if (adminAccount && !isCustomerPreview) {
       unsubs.push(subscribeSiteVersions(setSiteVersions));
@@ -445,6 +458,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     return () => unsubs.forEach((u) => u());
   }, [isAdminView, adminAccount, isCustomerPreview]);
+
+  // Safety fallback so initial splash never stalls offline or on slow networks
+  const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHydrationTimedOut(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const initialDataReady =
+    (productsLoaded && categoriesLoaded && bannersLoaded && settingsLoaded) || hydrationTimedOut;
 
   const products = fsProducts.length > 0 ? fsProducts : INITIAL_PRODUCTS;
   const categories = fsCategories.length > 0 ? fsCategories : INITIAL_CATEGORIES;
@@ -550,6 +573,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             },
           }
         : DEFAULT_INTERACTIVE_EXPERIENCE,
+      loadingExperience: fsSettings.loadingExperience
+        ? {
+            ...DEFAULT_LOADING_EXPERIENCE,
+            ...fsSettings.loadingExperience,
+            pageToggles: {
+              ...DEFAULT_LOADING_EXPERIENCE.pageToggles,
+              ...(fsSettings.loadingExperience.pageToggles || {}),
+            },
+          }
+        : DEFAULT_LOADING_EXPERIENCE,
     }),
     [fsSettings]
   );
@@ -574,6 +607,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const interactiveExperience: InteractiveExperienceSettings = useMemo(
     () => settings.interactiveExperience || DEFAULT_INTERACTIVE_EXPERIENCE,
     [settings.interactiveExperience]
+  );
+
+  const loadingExperience: LoadingExperienceSettings = useMemo(
+    () => settings.loadingExperience || DEFAULT_LOADING_EXPERIENCE,
+    [settings.loadingExperience]
   );
 
   const activeMenuDesign: MenuDesignId = useMemo(() => {
@@ -814,11 +852,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     reviews,
     settings,
     dataSource,
+    productsLoaded,
+    categoriesLoaded,
+    bannersLoaded,
+    settingsLoaded,
+    initialDataReady,
     previewTheme,
     setPreviewTheme,
     activeTheme,
     activeMenuDesign,
     interactiveExperience,
+    loadingExperience,
     user,
     authReady,
     isCustomerPreview,

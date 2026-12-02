@@ -11,8 +11,22 @@ export const ShopPage: React.FC<{
   mode?: 'shop' | 'categories' | 'wishlist';
   categorySlug?: string;
 }> = ({ mode = 'shop', categorySlug }) => {
-  const { lang, products, categories, wishlistIds, queryParams, navigate } = useStore();
+  const {
+    lang,
+    products,
+    categories,
+    wishlistIds,
+    queryParams,
+    navigate,
+    productsLoaded,
+    initialDataReady,
+    loadingExperience,
+  } = useStore();
   const t = useT(lang);
+  const showShopSkeleton =
+    Boolean(loadingExperience?.enabled) &&
+    Boolean(loadingExperience?.skeletonEnabled) &&
+    Boolean(loadingExperience?.pageToggles?.shop);
 
   const initialCat = queryParams.get('category') || 'all';
   const initialSubcat = queryParams.get('subcategory') || 'all';
@@ -176,19 +190,19 @@ export const ShopPage: React.FC<{
   }, [mode, activeCategoryObj, lang, t.nav.categories, t.nav.shop, t.nav.wishlist]);
 
   return (
-    <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-6 md:py-10 space-y-6 min-w-0">
       <Breadcrumbs items={breadcrumbItems} />
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--dhr-border)] pb-4">
-        <div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold">{pageTitle}</h1>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl md:text-3xl font-bold break-words">{pageTitle}</h1>
           <p className="text-xs sm:text-sm text-[var(--dhr-muted)] mt-1 tabular-nums">
             {filteredProducts.length} {lang === 'bn' ? 'টি পণ্য পাওয়া গেছে' : 'products available'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-[var(--dhr-muted)]">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--dhr-muted)] shrink-0">
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </div>
           {availableSizes.length > 0 && (
@@ -196,7 +210,7 @@ export const ShopPage: React.FC<{
               value={selectedSize}
               onChange={(e) => setSelectedSize(e.target.value)}
               aria-label="Filter by size"
-              className="h-9 px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-medium"
+              className="h-9 px-2.5 sm:px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-medium max-w-full min-w-0"
             >
               <option value="all">{lang === 'bn' ? 'সব সাইজ / অপশন' : 'All Options'}</option>
               {availableSizes.map((sz) => (
@@ -212,7 +226,7 @@ export const ShopPage: React.FC<{
               value={selectedColor}
               onChange={(e) => setSelectedColor(e.target.value)}
               aria-label="Filter by color"
-              className="h-9 px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-medium"
+              className="h-9 px-2.5 sm:px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-medium max-w-full min-w-0"
             >
               <option value="all">{lang === 'bn' ? 'সব রং' : 'All Colors'}</option>
               {availableColors.map((col) => (
@@ -227,7 +241,7 @@ export const ShopPage: React.FC<{
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'featured' | 'price_asc' | 'price_desc')}
             aria-label="Sort products"
-            className="h-9 px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-medium"
+            className="h-9 px-2.5 sm:px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-medium max-w-full min-w-0"
           >
             <option value="featured">{lang === 'bn' ? 'সাজানো: ফিচার্ড' : 'Sort: Featured'}</option>
             <option value="price_asc">{lang === 'bn' ? 'দাম: কম থেকে বেশি' : 'Price: Low to High'}</option>
@@ -307,7 +321,7 @@ export const ShopPage: React.FC<{
       )}
 
       {/* Product Grid */}
-      {products.length === 0 ? (
+      {((!productsLoaded && !initialDataReady && showShopSkeleton) || products.length === 0) ? (
         <ProductGridSkeleton count={8} />
       ) : filteredProducts.length === 0 ? (
         <div className="py-16 text-center bg-[var(--dhr-surface)]/50 rounded-2xl border border-[var(--dhr-border)] space-y-3">
@@ -336,7 +350,7 @@ export const ShopPage: React.FC<{
         </div>
       ) : (
         <RevealSection>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 md:gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-5">
             {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

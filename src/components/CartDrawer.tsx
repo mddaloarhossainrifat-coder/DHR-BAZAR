@@ -169,17 +169,17 @@ export const CartDrawer: React.FC = () => {
         {cart.length > 0 && (
           <div className="p-5 border-t border-[var(--dhr-border)] bg-[var(--dhr-surface)]/50 space-y-3">
             {!appliedCoupon ? (
-              <form onSubmit={handleApplyCoupon} className="flex gap-2">
+              <form onSubmit={handleApplyCoupon} className="flex gap-2 min-w-0">
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder={t.cart.couponPlaceholder}
-                  className="flex-1 h-10 px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs focus:outline-none focus:border-[var(--dhr-accent)]"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs focus:outline-none focus:border-[var(--dhr-accent)]"
                 />
                 <button
                   type="submit"
-                  className="px-4 h-10 rounded-lg bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold cursor-pointer"
+                  className="px-3.5 sm:px-4 h-10 rounded-lg bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold shrink-0 cursor-pointer"
                 >
                   {t.cart.applyCoupon}
                 </button>

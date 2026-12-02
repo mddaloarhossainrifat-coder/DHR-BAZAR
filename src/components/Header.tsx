@@ -199,15 +199,15 @@ export const Header: React.FC = () => {
       <AnnouncementBar />
 
       {/* Main Sticky Header Bar — Single Clean White Row */}
-      <header className="sticky top-0 z-40 bg-white/96 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_14px_rgba(15,30,51,0.04)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-2 md:gap-4 relative">
+      <header className="sticky top-0 z-40 w-full bg-white/96 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_14px_rgba(15,30,51,0.04)]">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-1 sm:gap-2 md:gap-4 relative">
           {/* Zone 1: Mobile Hamburger + Preserved DHR Bazar BrandLogo */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={t.nav.menu}
-              className="lg:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+              className="lg:hidden min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 active:scale-95 transition-all shrink-0 cursor-pointer"
             >
               <Menu className="w-5 h-5 text-[#0F1E33]" />
             </button>
@@ -222,7 +222,7 @@ export const Header: React.FC = () => {
                 navigate('/');
               }}
               aria-label={storeName}
-              className={`flex items-center whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform rounded-xl ${
+              className={`flex items-center min-w-0 max-w-full cursor-pointer active:scale-[0.98] transition-transform rounded-xl ${
                 isCenteredLogo ? 'lg:hidden' : ''
               } ${
                 isCustomerPreview && selectedPreviewElement === 'brandLogo'
@@ -473,7 +473,7 @@ export const Header: React.FC = () => {
                 type="button"
                 onClick={() => setIsSearchOpen(true)}
                 aria-label={t.searchModal.title}
-                className="md:hidden h-9 w-9 flex items-center justify-center rounded-full border border-slate-200 bg-[#F4F8FC] text-[#0F1E33] hover:bg-[#EFF6FF] active:scale-95 transition-all cursor-pointer"
+                className="md:hidden h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-full border border-slate-200 bg-[#F4F8FC] text-[#0F1E33] hover:bg-[#EFF6FF] active:scale-95 transition-all shrink-0 cursor-pointer"
               >
                 <SearchIcon className="w-4 h-4" />
               </button>
@@ -484,7 +484,7 @@ export const Header: React.FC = () => {
                 type="button"
                 onClick={toggleLang}
                 aria-label="Switch language"
-                className="h-8 sm:h-9 px-2.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-[#0F1E33] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-8 sm:h-9 px-2 sm:px-2.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white text-[10px] sm:text-[11px] font-semibold text-[#0F1E33] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 text-[#1677FF] shrink-0" />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
@@ -500,7 +500,7 @@ export const Header: React.FC = () => {
                   ? customerProfile?.name || user.displayName || t.nav.account
                   : t.nav.account
               }
-              className="relative h-9 px-2.5 flex items-center gap-1.5 rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="relative h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <UserIcon className="w-4 h-4 text-[#0F1E33]" />
               {!isCustomerPreview && user ? (
@@ -523,13 +523,13 @@ export const Header: React.FC = () => {
                 setIsCartOpen(true);
               }}
               aria-label={t.nav.cart}
-              className="relative h-9 w-9 sm:w-10 flex items-center justify-center rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="relative h-8 w-8 sm:h-9 sm:w-10 flex items-center justify-center rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all shrink-0 cursor-pointer"
             >
               <span className="sr-only">
                 <ShoppingBagAnim bounceKey={bagBounceKey} count={cartCount} />
               </span>
-              <ShoppingCart className="w-[18px] h-[18px]" />
-              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+              <ShoppingCart className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
+              <span className="absolute -top-1 -right-1 min-w-[16px] sm:min-w-[17px] h-[16px] sm:h-[17px] px-1 rounded-full bg-[#EF4444] text-white text-[9px] sm:text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
                 {cartCount}
               </span>
             </button>

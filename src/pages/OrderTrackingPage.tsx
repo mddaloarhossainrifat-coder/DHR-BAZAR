@@ -96,14 +96,14 @@ export const OrderTrackingPage: React.FC = () => {
           <label className="block text-xs font-semibold">
             {t.tracking.trackingIdLabel} *
           </label>
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col sm:flex-row gap-3 min-w-0">
             <input
               type="text"
               required
               value={trackingId}
               onChange={(e) => setTrackingId(e.target.value)}
               placeholder={t.tracking.trackingIdPlaceholder}
-              className="flex-1 h-12 px-4 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm font-mono-tabular uppercase focus:outline-none focus:border-[var(--dhr-accent)]"
+              className="flex-1 min-w-0 h-12 px-4 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm font-mono-tabular uppercase focus:outline-none focus:border-[var(--dhr-accent)]"
             />
             <button
               type="submit"

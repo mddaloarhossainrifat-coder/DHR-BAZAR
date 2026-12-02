@@ -76,7 +76,8 @@ async function getDocResilient(refDoc: DocumentReference): Promise<DocumentSnaps
 // ---------------------------------------------------------------------------
 export function subscribeProducts(
   includeHidden: boolean,
-  onData: (products: Product[]) => void
+  onData: (products: Product[]) => void,
+  onReady?: () => void
 ) {
   const path = 'products';
   const q = includeHidden
@@ -88,15 +89,21 @@ export function subscribeProducts(
     (snap) => {
       const list = snap.docs.map((d) => d.data() as Product);
       onData(list);
+      onReady?.();
     },
     (error) => {
       // Allow graceful handling when rules aren't seeded or offline
       console.warn('Products snapshot warning:', error.message);
+      onReady?.();
     }
   );
 }
 
-export function subscribeCategories(includeInactive: boolean, onData: (cats: Category[]) => void) {
+export function subscribeCategories(
+  includeInactive: boolean,
+  onData: (cats: Category[]) => void,
+  onReady?: () => void
+) {
   const path = 'categories';
   const q = includeInactive
     ? query(collection(db, path), orderBy('order', 'asc'))
@@ -106,14 +113,20 @@ export function subscribeCategories(includeInactive: boolean, onData: (cats: Cat
     (snap) => {
       const list = snap.docs.map((d) => d.data() as Category).sort((a, b) => a.order - b.order);
       onData(list);
+      onReady?.();
     },
     (error) => {
       console.warn('Categories snapshot warning:', error.message);
+      onReady?.();
     }
   );
 }
 
-export function subscribeBanners(includeInactive: boolean, onData: (banners: Banner[]) => void) {
+export function subscribeBanners(
+  includeInactive: boolean,
+  onData: (banners: Banner[]) => void,
+  onReady?: () => void
+) {
   const path = 'banners';
   const q = includeInactive
     ? query(collection(db, path), orderBy('order', 'asc'))
@@ -123,9 +136,11 @@ export function subscribeBanners(includeInactive: boolean, onData: (banners: Ban
     (snap) => {
       const list = snap.docs.map((d) => d.data() as Banner).sort((a, b) => a.order - b.order);
       onData(list);
+      onReady?.();
     },
     (error) => {
       console.warn('Banners snapshot warning:', error.message);
+      onReady?.();
     }
   );
 }
@@ -147,7 +162,10 @@ export function subscribeLocations(includeInactive: boolean, onData: (locs: Loca
   );
 }
 
-export function subscribeSettings(onData: (settings: Partial<AllSettings>) => void) {
+export function subscribeSettings(
+  onData: (settings: Partial<AllSettings>) => void,
+  onReady?: () => void
+) {
   const path = 'settings';
   return onSnapshot(
     collection(db, path),
@@ -161,9 +179,11 @@ export function subscribeSettings(onData: (settings: Partial<AllSettings>) => vo
         }
       });
       onData(merged);
+      onReady?.();
     },
     (error) => {
       console.warn('Settings snapshot warning:', error.message);
+      onReady?.();
     }
   );
 }
@@ -457,6 +477,7 @@ export const ALL_SUPER_ADMIN_PERMISSIONS: AdminModuleKey[] = [
   'builder',
   'menuDesign',
   'interactiveExperience',
+  'loadingExperience',
   'popups',
   'flashSale',
   'seo',
@@ -1053,7 +1074,13 @@ export async function deleteCategoryAdmin(categoryId: string) {
 export async function saveBannerAdmin(banner: Banner) {
   const path = `banners/${banner.id}`;
   try {
-    await setDoc(doc(db, 'banners', banner.id), banner);
+    const cleanPayload: Record<string, unknown> = {};
+    Object.entries(banner).forEach(([k, v]) => {
+      if (v !== undefined) {
+        cleanPayload[k] = typeof v === 'string' ? v.trim() : v;
+      }
+    });
+    await setDoc(doc(db, 'banners', banner.id), cleanPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

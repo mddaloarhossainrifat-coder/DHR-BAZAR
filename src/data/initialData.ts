@@ -265,11 +265,11 @@ export const DEFAULT_POPUPS: PopupSettings = {
 };
 
 export const DEFAULT_SEO: SeoSettings = {
-  siteTitleEn: 'DHR Bazar — Modern Bangladeshi Online Store & Lifestyle Catalog',
+  siteTitleEn: 'DHR Bazar | Modern Bangladeshi Online Store',
   siteTitleBn: 'ডিএইচআর বাজার — আধুনিক বাংলাদেশি অনলাইন শপ ও লাইফস্টাইল স্টোর',
   metaDescriptionEn: 'Shop quality apparel, lifestyle essentials, electronics, gadgets, and curated products with fast Cash on Delivery across all 64 districts of Bangladesh.',
   metaDescriptionBn: 'বাংলাদেশের ৬৪ জেলায় দ্রুত ক্যাশ অন ডেলিভারিতে পোশাক, গ্যাজেট, ইলেকট্রনিক্স ও লাইফস্টাইল পণ্য কিনুন।',
-  ogImageUrl: '',
+  ogImageUrl: '/brand/dhr-bazar-og.png',
   googleVerificationCode: '',
   sitemapEnabled: true,
   includeProductsInSitemap: true,
@@ -279,7 +279,7 @@ export const DEFAULT_SEO: SeoSettings = {
   pageOverrides: [
     {
       path: '/',
-      titleEn: 'DHR Bazar — Online Shopping in Bangladesh | Cash on Delivery',
+      titleEn: 'DHR Bazar | Modern Bangladeshi Online Store',
       titleBn: 'ডিএইচআর বাজার — বাংলাদেশের বিশ্বস্ত অনলাইন শপ',
       descriptionEn: 'Discover curated apparel, gadgets, electronics, and everyday essentials delivered across Bangladesh with Cash on Delivery.',
       descriptionBn: 'সারাদেশে ক্যাশ অন ডেলিভারিতে পোশাক, গ্যাজেট, ইলেকট্রনিক্স এবং প্রিমিয়াম পণ্য কিনুন।',
@@ -524,7 +524,34 @@ export const DEFAULT_SETTINGS: AllSettings = {
   customerAuth: DEFAULT_CUSTOMER_AUTH,
   menuDesign: DEFAULT_MENU_DESIGN,
   interactiveExperience: DEFAULT_INTERACTIVE_EXPERIENCE,
+  loadingExperience: {
+    enabled: true,
+    style: 'editorial',
+    logoUrl: '/brand/dhr-bazar-logo.png',
+    brandTitleEn: 'DHR Bazar',
+    brandTitleBn: 'ডিএইচআর বাজার',
+    taglineEn: 'Modern Bangladeshi Online Store',
+    taglineBn: 'আধুনিক বাংলাদেশি অনলাইন স্টোর',
+    backgroundColor: '#FFFDF8',
+    accentColor: '#1677FF',
+    textColor: '#0F1E33',
+    animationStyle: 'pulse_ring',
+    speed: 'normal',
+    minDurationMs: 450,
+    showInitialSplash: true,
+    routeBarEnabled: true,
+    skeletonEnabled: true,
+    pageToggles: {
+      homepage: true,
+      shop: true,
+      productDetail: true,
+      cartCheckout: true,
+      accountOrders: true,
+    },
+  },
 };
+
+export const DEFAULT_LOADING_EXPERIENCE = DEFAULT_SETTINGS.loadingExperience!;
 
 export const INITIAL_CATEGORIES: Category[] = [
   { id: 'cat-jackets', nameEn: 'Jackets', nameBn: 'জ্যাকেট', slug: 'jackets', image: '/src/assets/images/product_parka_jacket_1795759784851.jpg', order: 1, isActive: true },
@@ -545,6 +572,12 @@ export const INITIAL_BANNERS: Banner[] = [
     ctaTextBn: 'এখনই কিনুন',
     ctaLink: '/shop',
     image: '/src/assets/images/hero_winter_icy_hoodies_1795938218451.jpg',
+    imagePosition: '76% 18%',
+    mobileImagePosition: '76% 18%',
+    imageFit: 'cover',
+    aspectRatio: 'auto',
+    overlayColor: '#EEF5FC',
+    overlayOpacity: 85,
     order: 1,
     isActive: true,
   },

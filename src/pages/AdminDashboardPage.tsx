@@ -20,6 +20,7 @@ import {
   Layers,
   Layout,
   LayoutDashboard,
+  Loader2,
   LogOut,
   MapPin,
   Megaphone,
@@ -107,6 +108,7 @@ import { AdminHistoryPanel } from './admin/AdminHistoryPanel';
 import { AdminRecycleBinPanel } from './admin/AdminRecycleBinPanel';
 import { AdminMenuDesignPanel } from './admin/AdminMenuDesignPanel';
 import { AdminInteractiveExperiencePanel } from './admin/AdminInteractiveExperiencePanel';
+import { AdminLoadingExperiencePanel } from './admin/AdminLoadingExperiencePanel';
 import { DhrAiAssistantPanel } from '../components/admin/DhrAiAssistantPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -412,6 +414,7 @@ export const AdminDashboardPage: React.FC = () => {
         { key: 'builder', label: 'লাইভ ওয়েবসাইট এডিটর', icon: Paintbrush },
         { key: 'menuDesign', label: 'মেনু ডিজাইন ম্যানেজার', icon: Layers },
         { key: 'interactiveExperience', label: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স', icon: Bot },
+        { key: 'loadingExperience', label: 'লোডিং ও স্কেলেটন', icon: Loader2 },
         { key: 'banners', label: 'হিরো ব্যানার', icon: ImageIcon },
         { key: 'sections', label: 'হোমপেজ ও মেনু', icon: Layout },
         { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং', icon: ImagePlus },
@@ -1905,6 +1908,9 @@ export const AdminDashboardPage: React.FC = () => {
           {effectiveModule === 'menuDesign' && <AdminMenuDesignPanel />}
           {effectiveModule === 'interactiveExperience' && (
             <AdminInteractiveExperiencePanel />
+          )}
+          {effectiveModule === 'loadingExperience' && (
+            <AdminLoadingExperiencePanel onDirtyChange={setHasUnsavedChanges} />
           )}
           {effectiveModule === 'history' && <AdminHistoryPanel />}
           {effectiveModule === 'recycleBin' && <AdminRecycleBinPanel />}

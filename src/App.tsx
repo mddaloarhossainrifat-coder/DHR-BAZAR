@@ -9,6 +9,7 @@ import { PromoPopupModal } from './components/PromoPopupModal';
 import { SearchOverlayModal } from './components/SearchOverlayModal';
 import { SeoManager } from './components/SeoManager';
 import { PipPageDock } from './components/PipPageDock';
+import { BrandedSplashScreen, RouteTransitionBar } from './components/BrandedLoader';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -60,12 +61,14 @@ const AppRouter: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
+    <div className="min-h-screen min-w-0 w-full overflow-x-clip flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
       <SeoManager />
+      <RouteTransitionBar />
+      <BrandedSplashScreen />
       {!isAdminDashboard && <Header />}
       <div
         key={currentPath}
-        className={`flex-1 animate-page-enter ${!isAdminDashboard ? 'pb-24 md:pb-0' : ''}`}
+        className={`flex-1 min-w-0 animate-page-enter ${!isAdminDashboard ? 'pb-24 md:pb-0' : ''}`}
       >
         {renderPage()}
       </div>

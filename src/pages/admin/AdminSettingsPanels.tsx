@@ -1500,6 +1500,7 @@ const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
   { key: 'sections', label: 'হোমপেজ ও মেনু' },
   { key: 'menuDesign', label: 'মেনু ডিজাইন ম্যানেজার' },
   { key: 'interactiveExperience', label: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স' },
+  { key: 'loadingExperience', label: 'লোডিং ও স্কেলেটন' },
   { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং' },
   { key: 'locations', label: 'লোকেশন' },
   { key: 'delivery', label: 'ডেলিভারি চার্জ' },

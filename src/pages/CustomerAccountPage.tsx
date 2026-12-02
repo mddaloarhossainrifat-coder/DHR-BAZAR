@@ -35,6 +35,7 @@ import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
 import { PipRobotCompanion } from '../components/PipRobotCompanion';
+import { LocalizedLoader, OrderListSkeleton } from '../components/BrandedLoader';
 
 type AuthViewMode = 'login' | 'signup' | 'forgot';
 
@@ -903,15 +904,15 @@ export const CustomerAccountPage: React.FC = () => {
     .join(' · ');
 
   return (
-    <main className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
+    <main className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 py-6 md:py-10 space-y-6 min-w-0">
       <Breadcrumbs items={[{ label: t.account.title }]} />
       {/* Header Profile Card */}
-      <div className="bg-[var(--dhr-surface)] border border-[var(--dhr-border)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl md:text-2xl font-bold">
+      <div className="bg-[var(--dhr-surface)] border border-[var(--dhr-border)] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-xl md:text-2xl font-bold break-words">
             {customerProfile?.name || user.displayName || t.account.title}
           </h1>
-          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">{displaySubtitle}</p>
+          <p className="text-xs text-[var(--dhr-muted)] mt-0.5 break-all">{displaySubtitle}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -956,7 +957,13 @@ export const CustomerAccountPage: React.FC = () => {
       {tab === 'orders' && (
         <div className="space-y-3">
           {loadingOrders ? (
-            <p className="text-sm text-[var(--dhr-muted)]">{t.common.loading}</p>
+            settings.loadingExperience?.enabled &&
+            settings.loadingExperience?.skeletonEnabled &&
+            settings.loadingExperience?.pageToggles?.accountOrders ? (
+              <OrderListSkeleton count={3} />
+            ) : (
+              <LocalizedLoader label={t.common.loading} />
+            )
           ) : myOrders.length === 0 ? (
             <div className="p-8 text-center rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-3">
               <BoxOpenAnim className="w-14 h-14 mx-auto" label="No orders yet" />
@@ -1012,7 +1019,7 @@ export const CustomerAccountPage: React.FC = () => {
           {wishlistProducts.length === 0 ? (
             <p className="text-sm text-[var(--dhr-muted)]">{t.account.noWishlist}</p>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
               {wishlistProducts.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

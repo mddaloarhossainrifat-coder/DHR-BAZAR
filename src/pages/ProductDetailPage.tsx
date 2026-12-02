@@ -13,6 +13,7 @@ import { useT } from '../i18n/translations';
 import { submitProductReview, uploadProductMedia } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BagArrowAnim, CheckboxAnim } from '../components/Animations';
+import { ProductDetailSkeleton } from '../components/BrandedLoader';
 
 export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }) => {
   const {
@@ -28,8 +29,15 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
     user,
     signInCustomerGoogle,
     showToast,
+    productsLoaded,
+    initialDataReady,
+    loadingExperience,
   } = useStore();
   const t = useT(lang);
+  const showDetailSkeleton =
+    Boolean(loadingExperience?.enabled) &&
+    Boolean(loadingExperience?.skeletonEnabled) &&
+    Boolean(loadingExperience?.pageToggles?.productDetail);
 
   const product = useMemo(
     () => products.find((p) => p.id === productId || p.slug === productId),
@@ -55,6 +63,9 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   const [reviewKey, setReviewKey] = useState(0);
 
   if (!product) {
+    if (!productsLoaded && !initialDataReady && showDetailSkeleton) {
+      return <ProductDetailSkeleton />;
+    }
     return (
       <main className="max-w-4xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-display text-2xl font-bold">{t.search.noResults}</h1>
@@ -204,7 +215,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 md:px-6 py-5 md:py-10 space-y-8">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-5 md:py-10 space-y-8 min-w-0 overflow-x-clip">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Breadcrumbs
           items={[
@@ -229,9 +240,9 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
       </div>
 
       {/* Contiguous Purchase Module */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         {/* Left: Interactive Gallery with Zoom & Mobile Swipe */}
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 space-y-3 min-w-0">
           <div
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
@@ -471,34 +482,34 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               disabled={variantStock <= 0}
               onClick={() => handleAdd(false)}
-              className="h-12 rounded-xl border border-[var(--dhr-accent)] text-[var(--dhr-accent)] font-semibold text-sm flex items-center justify-center gap-2 hover:bg-[var(--dhr-surface)] disabled:opacity-40 cursor-pointer"
+              className="h-12 px-2 sm:px-4 rounded-xl border border-[var(--dhr-accent)] text-[var(--dhr-accent)] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 min-w-0 hover:bg-[var(--dhr-surface)] disabled:opacity-40 cursor-pointer"
             >
               <BagArrowAnim
-                className="w-5 h-5 shrink-0"
+                className="w-4 h-4 sm:w-5 sm:h-5 shrink-0"
                 triggerKey={addBagKey}
                 playOnClick={false}
               />
-              <span>{t.product.addToCart}</span>
+              <span className="truncate">{t.product.addToCart}</span>
             </button>
             <button
               type="button"
               disabled={variantStock <= 0}
               onClick={() => handleAdd(true)}
-              className="h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-40 cursor-pointer"
+              className="h-12 px-2 sm:px-4 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 min-w-0 hover:opacity-95 disabled:opacity-40 cursor-pointer"
             >
               <CheckboxAnim
-                className="w-5 h-5 shrink-0"
+                className="w-4 h-4 sm:w-5 sm:h-5 shrink-0"
                 inverted
                 triggerKey={buyNowKey}
                 playOnClick={false}
                 label={t.product.buyNow}
               />
-              <span>{t.product.buyNow}</span>
+              <span className="truncate">{t.product.buyNow}</span>
             </button>
           </div>
 
@@ -508,7 +519,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               <h2 className="text-xs font-semibold text-[var(--dhr-muted)]">
                 {t.product.description}
               </h2>
-              <p className="text-sm leading-relaxed text-[var(--dhr-ink)] whitespace-pre-line">
+              <p className="text-sm leading-relaxed text-[var(--dhr-ink)] whitespace-pre-line break-words">
                 {lang === 'bn' ? product.descriptionBn : product.descriptionEn}
               </p>
             </div>
@@ -516,27 +527,27 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
             {(product.brand || product.material || (product.attributes && product.attributes.length > 0)) && (
               <div className="rounded-xl bg-[var(--dhr-surface)]/50 border border-[var(--dhr-border)] divide-y divide-[var(--dhr-border)] text-xs">
                 {product.brand && (
-                  <div className="px-3 py-2 flex justify-between gap-3">
-                    <span className="text-[var(--dhr-muted)]">
+                  <div className="px-3 py-2 flex justify-between gap-3 min-w-0">
+                    <span className="text-[var(--dhr-muted)] shrink-0">
                       {lang === 'bn' ? 'ব্র্যান্ড' : 'Brand'}
                     </span>
-                    <span className="font-semibold">{product.brand}</span>
+                    <span className="font-semibold text-right break-words min-w-0">{product.brand}</span>
                   </div>
                 )}
                 {product.material && (
-                  <div className="px-3 py-2 flex justify-between gap-3">
-                    <span className="text-[var(--dhr-muted)]">
+                  <div className="px-3 py-2 flex justify-between gap-3 min-w-0">
+                    <span className="text-[var(--dhr-muted)] shrink-0">
                       {lang === 'bn' ? 'মেটেরিয়াল / স্পেসিফিকেশন' : 'Material / Spec'}
                     </span>
-                    <span className="font-semibold">{product.material}</span>
+                    <span className="font-semibold text-right break-words min-w-0">{product.material}</span>
                   </div>
                 )}
                 {(product.attributes || []).map((attr, idx) => (
-                  <div key={idx} className="px-3 py-2 flex justify-between gap-3">
-                    <span className="text-[var(--dhr-muted)]">
+                  <div key={idx} className="px-3 py-2 flex justify-between gap-3 min-w-0">
+                    <span className="text-[var(--dhr-muted)] shrink-0">
                       {lang === 'bn' ? attr.nameBn : attr.nameEn}
                     </span>
-                    <span className="font-semibold">
+                    <span className="font-semibold text-right break-words min-w-0">
                       {lang === 'bn' ? attr.valueBn : attr.valueEn}
                     </span>
                   </div>

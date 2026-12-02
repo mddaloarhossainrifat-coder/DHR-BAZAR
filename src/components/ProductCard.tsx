@@ -58,10 +58,10 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   };
 
   return (
-    <RevealSection className="h-full">
+    <RevealSection className="h-full min-w-0">
       <article
         onClick={() => navigate(`/product/${product.slug || product.id}`)}
-        className="h-full group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
+        className="h-full min-w-0 w-full group bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] cursor-pointer"
       >
       {/* 4:3 Image Container */}
       <div className="relative aspect-[4/3] bg-[var(--dhr-surface)] overflow-hidden">
@@ -86,7 +86,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
           type="button"
           onClick={handleHeart}
           aria-label="Toggle wishlist"
-          className={`absolute top-2.5 right-2.5 min-h-[38px] min-w-[38px] rounded-full bg-[var(--dhr-canvas)]/90 backdrop-blur-xs border border-[var(--dhr-border)] flex items-center justify-center transition-transform cursor-pointer ${
+          className={`absolute top-2 right-2 min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] rounded-full bg-[var(--dhr-canvas)]/90 backdrop-blur-xs border border-[var(--dhr-border)] flex items-center justify-center transition-transform cursor-pointer ${
             heartAnim ? 'scale-125' : 'hover:scale-105'
           }`}
         >
@@ -99,12 +99,12 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
       </div>
 
       {/* Card Body */}
-      <div className="p-3.5 md:p-4 flex-1 flex flex-col justify-between gap-2.5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] text-[var(--dhr-muted)] truncate">
-            <span>{category}</span>
+      <div className="p-2.5 sm:p-3.5 md:p-4 flex-1 min-w-0 flex flex-col justify-between gap-2">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--dhr-muted)] truncate">
+            <span className="truncate">{category}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">{product.sku}</span>
+            <span className="font-mono-tabular shrink-0">{product.sku}</span>
             {product.isDemo && (
               <>
                 <span aria-hidden="true">·</span>
@@ -113,25 +113,25 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             )}
           </div>
 
-          <h3 className="text-sm md:text-[15px] font-semibold text-[var(--dhr-ink)] leading-snug line-clamp-2">
+          <h3 className="text-xs sm:text-sm md:text-[15px] font-semibold text-[var(--dhr-ink)] leading-snug line-clamp-2 break-words">
             {name}
           </h3>
         </div>
 
-        <div className="flex items-end justify-between gap-2 pt-1">
-          <div>
-            <div className="flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-sm md:text-base font-bold text-[var(--dhr-ink)]">
+        <div className="flex flex-wrap items-end justify-between gap-1.5 pt-1 min-w-0">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 tabular-nums">
+              <span className="text-[13px] sm:text-sm md:text-base font-bold text-[var(--dhr-ink)]">
                 ৳{effectivePrice.toLocaleString()}
               </span>
               {hasDiscount && (
-                <span className="text-xs text-[var(--dhr-muted)] line-through">
+                <span className="text-[11px] sm:text-xs text-[var(--dhr-muted)] line-through">
                   ৳{product.price.toLocaleString()}
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-[var(--dhr-muted)] tabular-nums mt-0.5">
-              <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+            <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--dhr-muted)] tabular-nums mt-0.5">
+              <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" />
               <span>{product.rating.toFixed(1)}</span>
               <span>({product.reviewCount})</span>
             </div>
@@ -142,17 +142,17 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             onClick={handleQuickAdd}
             disabled={product.totalStock <= 0}
             aria-label={t.product.addToCart}
-            className="group/add min-h-[38px] px-3 rounded-lg bg-[var(--dhr-surface)] text-[var(--dhr-ink)] hover:bg-[var(--dhr-accent)] hover:text-[var(--dhr-accent-fg)] disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="group/add min-h-[34px] sm:min-h-[38px] px-2 sm:px-3 max-w-full rounded-lg bg-[var(--dhr-surface)] text-[var(--dhr-ink)] hover:bg-[var(--dhr-accent)] hover:text-[var(--dhr-accent-fg)] disabled:opacity-40 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors shrink-0 cursor-pointer"
           >
             {product.totalStock > 0 && (
               <BagArrowAnim
-                className="w-4 h-4 shrink-0 group-hover/add:brightness-0 group-hover/add:invert"
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 group-hover/add:brightness-0 group-hover/add:invert"
                 triggerKey={quickAddKey}
                 playOnClick={false}
                 label={t.product.addToCart}
               />
             )}
-            <span>{product.totalStock <= 0 ? t.product.outOfStock : t.product.addToCart}</span>
+            <span className="truncate">{product.totalStock <= 0 ? t.product.outOfStock : t.product.addToCart}</span>
           </button>
         </div>
       </div>

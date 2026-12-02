@@ -116,6 +116,13 @@ export interface Banner {
   ctaTextBn: string;
   ctaLink: string;
   image: string;
+  mobileImage?: string;
+  imagePosition?: string;
+  mobileImagePosition?: string;
+  imageFit?: 'cover' | 'contain';
+  aspectRatio?: 'auto' | '16/9' | '21/9' | '4/3' | '3/2' | '3/1';
+  overlayColor?: string;
+  overlayOpacity?: number;
   order: number;
   isActive: boolean;
 }
@@ -687,6 +694,39 @@ export interface InteractiveExperienceSettings {
   updatedAtIso?: string;
 }
 
+export type LoadingExperienceStyle = 'editorial' | 'glass_minimal' | 'midnight_crest';
+export type LoadingAnimationStyle = 'pulse_ring' | 'shimmer_sweep' | 'orbit_dots' | 'minimal_fade';
+export type LoadingSpeed = 'slow' | 'normal' | 'fast';
+
+export interface LoadingPageToggles {
+  homepage: boolean;
+  shop: boolean;
+  productDetail: boolean;
+  cartCheckout: boolean;
+  accountOrders: boolean;
+}
+
+export interface LoadingExperienceSettings {
+  enabled: boolean;
+  style: LoadingExperienceStyle;
+  logoUrl: string;
+  brandTitleEn: string;
+  brandTitleBn: string;
+  taglineEn: string;
+  taglineBn: string;
+  backgroundColor: string;
+  accentColor: string;
+  textColor: string;
+  animationStyle: LoadingAnimationStyle;
+  speed: LoadingSpeed;
+  minDurationMs: number;
+  showInitialSplash: boolean;
+  routeBarEnabled: boolean;
+  skeletonEnabled: boolean;
+  pageToggles: LoadingPageToggles;
+  updatedAtIso?: string;
+}
+
 export interface SiteConfigSnapshot {
   logo: LogoSettings;
   website: WebsiteSettings;
@@ -701,6 +741,7 @@ export interface SiteConfigSnapshot {
   builderPublished: BuilderConfig;
   menuDesign?: MenuDesignSettings;
   interactiveExperience?: InteractiveExperienceSettings;
+  loadingExperience?: LoadingExperienceSettings;
 }
 
 export interface SiteVersionSnapshot {
@@ -768,6 +809,7 @@ export interface AllSettings {
   versionControl?: VersionControlState;
   menuDesign?: MenuDesignSettings;
   interactiveExperience?: InteractiveExperienceSettings;
+  loadingExperience?: LoadingExperienceSettings;
 }
 
 export type AdminRole = 'super_admin' | 'admin' | 'manager' | 'staff';
@@ -779,6 +821,7 @@ export type AdminModuleKey =
   | 'builder'
   | 'menuDesign'
   | 'interactiveExperience'
+  | 'loadingExperience'
   | 'popups'
   | 'flashSale'
   | 'seo'

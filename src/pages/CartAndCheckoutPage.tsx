@@ -18,6 +18,7 @@ import { placeOrderAtomic } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CartLottieAnim, CheckboxAnim } from '../components/Animations';
 import { PipRobotCompanion } from '../components/PipRobotCompanion';
+import { CartPageSkeleton } from '../components/BrandedLoader';
 import { Order, PipExpression } from '../types';
 import {
   validateBdPhone,
@@ -69,8 +70,15 @@ export const CartAndCheckoutPage: React.FC = () => {
     setLastConfirmedOrder,
     navigate,
     showToast,
+    settingsLoaded,
+    initialDataReady,
+    loadingExperience,
   } = useStore();
   const t = useT(lang);
+  const showCartSkeleton =
+    Boolean(loadingExperience?.enabled) &&
+    Boolean(loadingExperience?.skeletonEnabled) &&
+    Boolean(loadingExperience?.pageToggles?.cartCheckout);
 
   const savedDraft = useMemo(() => readCheckoutDraft(), []);
 
@@ -573,6 +581,10 @@ export const CartAndCheckoutPage: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  if (!settingsLoaded && !initialDataReady && showCartSkeleton) {
+    return <CartPageSkeleton />;
+  }
 
   if (cart.length === 0 && !confirmedBeatOrder) {
     return (
@@ -1302,13 +1314,13 @@ export const CartAndCheckoutPage: React.FC = () => {
             </div>
 
             {!appliedCoupon ? (
-              <div className="flex gap-2 pt-2 border-t border-[var(--dhr-border)]">
+              <div className="flex gap-2 pt-2 border-t border-[var(--dhr-border)] min-w-0">
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder={t.cart.couponPlaceholder}
-                  className="flex-1 h-10 px-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-xs"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-xs"
                 />
                 <button
                   type="button"
@@ -1317,7 +1329,7 @@ export const CartAndCheckoutPage: React.FC = () => {
                     showToast(lang === 'bn' ? res.messageBn : res.messageEn, res.ok ? 'success' : 'error');
                     if (res.ok) setCouponInput('');
                   }}
-                  className="px-4 h-10 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold cursor-pointer"
+                  className="px-3.5 sm:px-4 h-10 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold shrink-0 cursor-pointer"
                 >
                   {t.cart.applyCoupon}
                 </button>
