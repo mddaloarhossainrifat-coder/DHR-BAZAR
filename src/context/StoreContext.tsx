@@ -17,7 +17,6 @@ import {
   LocationDivision,
   MenuDesignId,
   Order,
-  PipExpression,
   Product,
   RecycleBinItem,
   Review,
@@ -64,20 +63,6 @@ interface ToastState {
   type: 'success' | 'error' | 'info';
 }
 
-export interface PipLiveReaction {
-  source: 'auth' | 'checkout' | 'tracking' | 'shop';
-  expression: PipExpression;
-  gazeX?: number;
-  gazeY?: number;
-  antennaState?: 'neutral' | 'error' | 'success' | 'active';
-  headMotion?: 'none' | 'nod' | 'shake' | 'rise';
-  motionNonce?: number;
-  messageEn?: string;
-  messageBn?: string;
-  tone?: 'neutral' | 'error' | 'success';
-  updatedAt: number;
-}
-
 interface StoreContextValue {
   // Routing
   currentPath: string;
@@ -114,9 +99,6 @@ interface StoreContextValue {
   interactiveExperience: InteractiveExperienceSettings;
   loadingExperience: LoadingExperienceSettings;
   layoutSize: LayoutSizeSettings;
-  pipLiveReaction: PipLiveReaction | null;
-  setPipLiveReaction: (reaction: Omit<PipLiveReaction, 'updatedAt'>) => void;
-  clearPipLiveReaction: (source?: PipLiveReaction['source']) => void;
 
   // Auth & Admin
   user: User | null;
@@ -650,27 +632,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [settings.layoutSize]
   );
 
-  const [pipLiveReaction, setPipLiveReactionState] = useState<PipLiveReaction | null>(null);
-
-  const setPipLiveReaction = useCallback(
-    (reaction: Omit<PipLiveReaction, 'updatedAt'>) => {
-      setPipLiveReactionState({ ...reaction, updatedAt: Date.now() });
-    },
-    []
-  );
-
-  const clearPipLiveReaction = useCallback((source?: PipLiveReaction['source']) => {
-    setPipLiveReactionState((prev) => {
-      if (!prev) return null;
-      if (source && prev.source !== source) return prev;
-      return null;
-    });
-  }, []);
-
-  useEffect(() => {
-    setPipLiveReactionState(null);
-  }, [urlState.path]);
-
   const activeMenuDesign: MenuDesignId = useMemo(() => {
     const previewMenuParam = isCustomerPreview ? queryParams.get('previewMenu') : null;
     if (
@@ -921,9 +882,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     interactiveExperience,
     loadingExperience,
     layoutSize,
-    pipLiveReaction,
-    setPipLiveReaction,
-    clearPipLiveReaction,
     user,
     authReady,
     isCustomerPreview,

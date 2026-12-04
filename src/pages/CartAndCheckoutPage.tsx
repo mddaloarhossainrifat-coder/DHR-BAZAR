@@ -73,8 +73,6 @@ export const CartAndCheckoutPage: React.FC = () => {
     settingsLoaded,
     initialDataReady,
     loadingExperience,
-    setPipLiveReaction,
-    clearPipLiveReaction,
   } = useStore();
   const t = useT(lang);
   const showCartSkeleton =
@@ -121,89 +119,50 @@ export const CartAndCheckoutPage: React.FC = () => {
   const customAreaRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLTextAreaElement>(null);
 
-  // Pip Companion Reactive State
+  // Pip Companion Reactive State (Strictly event-driven, zero automatic timers)
   const [pipExpression, setPipExpression] = useState<PipExpression>('idle');
   const [pipGazeX, setPipGazeX] = useState(0);
+  const [pipGazeY, setPipGazeY] = useState(0);
   const [pipMotion, setPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
   const [pipMotionNonce, setPipMotionNonce] = useState(0);
   const [pipMessage, setPipMessage] = useState<string>('');
   const [pipTone, setPipTone] = useState<'neutral' | 'error' | 'success'>('neutral');
-  const lastActivityRef = useRef<number>(Date.now());
   const navTimerRef = useRef<number | null>(null);
 
   const showPipCheckout =
     interactiveExperience.pipEnabled && interactiveExperience.pageVisibility.checkout;
 
   const triggerPipMotion = useCallback(
-    (expr: PipExpression, motion: 'none' | 'nod' | 'shake' | 'rise', msg?: string, tone: 'neutral' | 'error' | 'success' = 'neutral') => {
-      setPipExpression(expr);
-      setPipMotion(motion);
-      setPipMotionNonce((n) => n + 1);
-      if (msg !== undefined) setPipMessage(msg);
-      setPipTone(tone);
+    (
+      expr: PipExpression,
+      motion: 'none' | 'nod' | 'shake' | 'rise',
+      msg?: string,
+      tone: 'neutral' | 'error' | 'success' = 'neutral',
+      gazeY = 0
+    ) => {
+      setPipExpression((prev) => (prev === expr ? prev : expr));
+      setPipGazeY((prev) => (prev === gazeY ? prev : gazeY));
+      if (motion !== 'none') {
+        setPipMotion(motion);
+        setPipMotionNonce((n) => n + 1);
+      } else {
+        setPipMotion('none');
+      }
+      if (msg !== undefined) {
+        setPipMessage((prev) => (prev === msg ? prev : msg));
+      }
+      setPipTone((prev) => (prev === tone ? prev : tone));
     },
     []
   );
-
-  const registerActivity = useCallback(() => {
-    lastActivityRef.current = Date.now();
-    setPipExpression((curr) => (curr === 'sleepy' ? 'idle' : curr));
-  }, []);
-
-  // Sleepy expression after inactivity threshold
-  useEffect(() => {
-    if (!showPipCheckout) return;
-    const sleepMs = Math.max(10, interactiveExperience.idleSleepSeconds || 26) * 1000;
-    const timer = window.setInterval(() => {
-      if (isSubmitting || confirmedBeatOrder) return;
-      if (Date.now() - lastActivityRef.current >= sleepMs) {
-        setPipExpression((curr) =>
-          curr === 'cross' || curr === 'loading' || curr === 'heart' ? curr : 'sleepy'
-        );
-        setPipMessage((prev) =>
-          prev || (lang === 'bn' ? 'আমি এখানে আছি, তথ্য দিন...' : 'Ready whenever you are...')
-        );
-        setPipTone('neutral');
-      }
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [showPipCheckout, interactiveExperience.idleSleepSeconds, isSubmitting, confirmedBeatOrder, lang]);
-
-  useEffect(() => {
-    if (!showPipCheckout) {
-      clearPipLiveReaction('checkout');
-      return;
-    }
-    setPipLiveReaction({
-      source: 'checkout',
-      expression: pipExpression,
-      gazeX: pipGazeX,
-      headMotion: pipMotion,
-      motionNonce: pipMotionNonce,
-      messageBn: pipMessage || 'নাম, ১১ সংখ্যার মোবাইল ও ঠিকানা দিলে যাচাই করছি!',
-      messageEn: pipMessage || 'Verifying name, BD mobile & address live!',
-      tone: pipTone,
-    });
-  }, [
-    showPipCheckout,
-    pipExpression,
-    pipGazeX,
-    pipMotion,
-    pipMotionNonce,
-    pipMessage,
-    pipTone,
-    setPipLiveReaction,
-    clearPipLiveReaction,
-  ]);
 
   useEffect(() => {
     return () => {
       if (navTimerRef.current !== null) {
         window.clearTimeout(navTimerRef.current);
       }
-      clearPipLiveReaction('checkout');
     };
-  }, [clearPipLiveReaction]);
+  }, []);
 
   // Persist checkout form draft across reloads/network errors
   useEffect(() => {
@@ -302,34 +261,78 @@ export const CartAndCheckoutPage: React.FC = () => {
   const computeTypingGazeX = (valLength: number) =>
     Math.max(-0.9, Math.min(0.9, (valLength / 20) * 1.8 - 0.9));
 
+  const checkAnyRemainingInvalidFormat = useCallback(
+    (overrides?: {
+      name?: string;
+      phone?: string;
+      address?: string;
+      nTouched?: boolean;
+      pTouched?: boolean;
+      aTouched?: boolean;
+    }): { msg: string; type: 'cross-eyed' | 'confused' } | null => {
+      const nVal = overrides?.name ?? customerName;
+      const pVal = overrides?.phone ?? phone;
+      const aVal = overrides?.address ?? detailedAddress;
+      const nT = overrides?.nTouched ?? nameTouched;
+      const pT = overrides?.pTouched ?? phoneTouched;
+      const aT = overrides?.aTouched ?? addressTouched;
+
+      const nCheck = validateCustomerName(nVal, lang);
+      const pCheck = validateBdPhone(pVal, lang);
+      const aCheck = validateDetailedAddress(aVal, lang);
+
+      if (pT && pVal.trim() && !pCheck.valid) return { msg: pCheck.error, type: 'cross-eyed' };
+      if (nT && nVal.trim() && !nCheck.valid) return { msg: nCheck.error, type: 'cross-eyed' };
+      if (aT && aVal.trim() && !aCheck.valid) return { msg: aCheck.error, type: 'cross-eyed' };
+
+      if (nT && !nVal.trim()) return { msg: nCheck.error, type: 'confused' };
+      if (pT && !pVal.trim()) return { msg: pCheck.error, type: 'confused' };
+      if (aT && !aVal.trim()) return { msg: aCheck.error, type: 'confused' };
+      return null;
+    },
+    [customerName, phone, detailedAddress, nameTouched, phoneTouched, addressTouched, lang]
+  );
+
   const handleNameChange = (val: string) => {
-    registerActivity();
     setCustomerName(val);
     setFormError('');
     setPipGazeX(computeTypingGazeX(val.length));
     const res = validateCustomerName(val, lang);
-    if (res.valid && val.trim().length >= 3) {
+    if (res.valid && val.trim().length >= 2) {
       triggerPipMotion(
         'happy',
         'nod',
-        lang === 'bn' ? 'চমৎকার! নাম সঠিক হয়েছে।' : 'Looks good!',
-        'success'
+        lang === 'bn' ? 'চমৎকার! নাম সঠিক হয়েছে।' : 'Name looks valid ✓',
+        'success',
+        0.45
       );
     } else if (nameTouched && !res.valid && val.trim().length > 0) {
-      triggerPipMotion('cross', 'shake', res.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', res.error, 'error', 0.45);
     } else {
-      setPipExpression('read');
-      setPipMotion('none');
-      setPipMessage(lang === 'bn' ? 'নাম পড়ছি...' : 'Reading your name...');
-      setPipTone('neutral');
+      triggerPipMotion(
+        'looking',
+        'none',
+        lang === 'bn' ? 'নাম পড়ছি...' : 'Reading your name...',
+        'neutral',
+        0.45
+      );
     }
   };
 
   const handleNameBlur = () => {
     setNameTouched(true);
     setPipGazeX(0);
+    if (!customerName.trim()) {
+      triggerPipMotion('confused', 'none', nameValidation.error, 'neutral');
+      return;
+    }
     if (!nameValidation.valid) {
-      triggerPipMotion('cross', 'shake', nameValidation.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', nameValidation.error, 'error');
+      return;
+    }
+    const otherErr = checkAnyRemainingInvalidFormat({ nTouched: true, name: customerName });
+    if (otherErr) {
+      triggerPipMotion(otherErr.type, 'none', otherErr.msg, otherErr.type === 'cross-eyed' ? 'error' : 'neutral');
     } else {
       triggerPipMotion(
         'happy',
@@ -341,7 +344,6 @@ export const CartAndCheckoutPage: React.FC = () => {
   };
 
   const handlePhoneChange = (val: string) => {
-    registerActivity();
     setPhone(val);
     setFormError('');
     setPipGazeX(computeTypingGazeX(val.length));
@@ -351,25 +353,39 @@ export const CartAndCheckoutPage: React.FC = () => {
         'happy',
         'nod',
         lang === 'bn' ? 'সঠিক বাংলাদেশী নম্বর ✓' : 'Valid BD mobile ✓',
-        'success'
+        'success',
+        0.45
       );
-    } else if (phoneTouched || res.normalized.length > 11) {
-      triggerPipMotion('cross', 'shake', res.error, 'error');
+    } else if (
+      val.trim().length > 0 &&
+      (phoneTouched || res.normalized.length >= 11 || /[a-zA-Z]/.test(val))
+    ) {
+      triggerPipMotion('cross-eyed', 'shake', res.error, 'error', 0.45);
     } else {
-      setPipExpression('read');
-      setPipMotion('none');
-      setPipMessage(
-        lang === 'bn' ? '১১ সংখ্যার মোবাইল নম্বর দিন...' : 'Checking BD mobile number...'
+      triggerPipMotion(
+        'looking',
+        'none',
+        lang === 'bn' ? '১১ সংখ্যার মোবাইল নম্বর দিন...' : 'Checking BD mobile number...',
+        'neutral',
+        0.45
       );
-      setPipTone('neutral');
     }
   };
 
   const handlePhoneBlur = () => {
     setPhoneTouched(true);
     setPipGazeX(0);
+    if (!phone.trim()) {
+      triggerPipMotion('confused', 'none', phoneValidation.error, 'neutral');
+      return;
+    }
     if (!phoneValidation.valid) {
-      triggerPipMotion('cross', 'shake', phoneValidation.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', phoneValidation.error, 'error');
+      return;
+    }
+    const otherErr = checkAnyRemainingInvalidFormat({ pTouched: true, phone });
+    if (otherErr) {
+      triggerPipMotion(otherErr.type, 'none', otherErr.msg, otherErr.type === 'cross-eyed' ? 'error' : 'neutral');
     } else {
       triggerPipMotion(
         'happy',
@@ -381,56 +397,89 @@ export const CartAndCheckoutPage: React.FC = () => {
   };
 
   const handleAddressChange = (val: string) => {
-    registerActivity();
     setDetailedAddress(val);
     setFormError('');
     setPipGazeX(computeTypingGazeX(val.length));
     const res = validateDetailedAddress(val, lang);
-    if (res.valid && val.trim().length >= 8) {
+    if (res.valid && val.trim().length >= 6) {
       triggerPipMotion(
         'happy',
         'nod',
         lang === 'bn' ? 'ডেলিভারি ঠিকানা প্রস্তুত ✓' : 'Address looks clear ✓',
-        'success'
+        'success',
+        0.5
       );
+    } else if (addressTouched && !res.valid && val.trim().length > 0) {
+      triggerPipMotion('cross-eyed', 'shake', res.error, 'error', 0.5);
     } else {
-      setPipExpression('read');
-      setPipMotion('none');
-      setPipMessage(lang === 'bn' ? 'ডেলিভারি ঠিকানা লিখুন...' : 'Reading address...');
-      setPipTone('neutral');
+      triggerPipMotion(
+        'looking',
+        'none',
+        lang === 'bn' ? 'ডেলিভারি ঠিকানা লিখুন...' : 'Reading address...',
+        'neutral',
+        0.5
+      );
     }
   };
 
   const handleAddressBlur = () => {
     setAddressTouched(true);
     setPipGazeX(0);
+    if (!detailedAddress.trim()) {
+      triggerPipMotion('confused', 'none', addressValidation.error, 'neutral');
+      return;
+    }
     if (!addressValidation.valid) {
-      triggerPipMotion('cross', 'shake', addressValidation.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', addressValidation.error, 'error');
+      return;
+    }
+    const otherErr = checkAnyRemainingInvalidFormat({ aTouched: true, address: detailedAddress });
+    if (otherErr) {
+      triggerPipMotion(otherErr.type, 'none', otherErr.msg, otherErr.type === 'cross-eyed' ? 'error' : 'neutral');
+    } else {
+      triggerPipMotion(
+        'happy',
+        'nod',
+        lang === 'bn' ? 'ঠিকানা যাচাই সম্পন্ন ✓' : 'Address verified ✓',
+        'success'
+      );
     }
   };
 
   const handleDivisionChange = (nextDivId: string) => {
-    registerActivity();
     setDivisionId(nextDivId);
     setDistrictId('');
     setUpazilaId('');
     setAreaId('');
     setCustomArea('');
+    if (!nextDivId) {
+      triggerPipMotion('confused', 'none', lang === 'bn' ? 'বিভাগ নির্বাচন করুন!' : 'Please select Division.', 'neutral');
+    } else {
+      triggerPipMotion('looking', 'none', lang === 'bn' ? 'এখন জেলা নির্বাচন করুন...' : 'Now select District...', 'neutral', 0.45);
+    }
   };
 
   const handleDistrictChange = (nextDistId: string) => {
-    registerActivity();
     setDistrictId(nextDistId);
     setUpazilaId('');
     setAreaId('');
     setCustomArea('');
+    if (!nextDistId) {
+      triggerPipMotion('confused', 'none', lang === 'bn' ? 'জেলা নির্বাচন করুন!' : 'Please select District.', 'neutral');
+    } else {
+      triggerPipMotion('looking', 'none', lang === 'bn' ? 'এখন উপজেলা বা থানা দিন...' : 'Now select Upazila...', 'neutral', 0.45);
+    }
   };
 
   const handleUpazilaChange = (nextUpzId: string) => {
-    registerActivity();
     setUpazilaId(nextUpzId);
     setAreaId('');
     setCustomArea('');
+    if (!nextUpzId) {
+      triggerPipMotion('confused', 'none', lang === 'bn' ? 'উপজেলা / থানা নির্বাচন করুন!' : 'Please select Upazila.', 'neutral');
+    } else {
+      triggerPipMotion('looking', 'none', lang === 'bn' ? 'এখন এলাকা নির্বাচন করুন...' : 'Now select Area...', 'neutral', 0.45);
+    }
   };
 
   const validateAllBeforeSubmit = (): boolean => {
@@ -438,36 +487,48 @@ export const CartAndCheckoutPage: React.FC = () => {
     setPhoneTouched(true);
     setAddressTouched(true);
 
+    if (!customerName.trim()) {
+      setFormError(nameValidation.error);
+      triggerPipMotion('confused', 'shake', nameValidation.error, 'error');
+      nameInputRef.current?.focus();
+      return false;
+    }
     if (!nameValidation.valid) {
       setFormError(nameValidation.error);
-      triggerPipMotion('cross', 'shake', nameValidation.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', nameValidation.error, 'error');
       nameInputRef.current?.focus();
+      return false;
+    }
+    if (!phone.trim()) {
+      setFormError(phoneValidation.error);
+      triggerPipMotion('confused', 'shake', phoneValidation.error, 'error');
+      phoneInputRef.current?.focus();
       return false;
     }
     if (!phoneValidation.valid) {
       setFormError(phoneValidation.error);
-      triggerPipMotion('cross', 'shake', phoneValidation.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', phoneValidation.error, 'error');
       phoneInputRef.current?.focus();
       return false;
     }
     if (!selectedDivision) {
       const msg = lang === 'bn' ? 'অনুগ্রহ করে বিভাগ নির্বাচন করুন।' : 'Please select Division.';
       setFormError(msg);
-      triggerPipMotion('cross', 'shake', msg, 'error');
+      triggerPipMotion('confused', 'shake', msg, 'error');
       divisionRef.current?.focus();
       return false;
     }
     if (!selectedDistrict) {
       const msg = lang === 'bn' ? 'অনুগ্রহ করে জেলা নির্বাচন করুন।' : 'Please select District.';
       setFormError(msg);
-      triggerPipMotion('cross', 'shake', msg, 'error');
+      triggerPipMotion('confused', 'shake', msg, 'error');
       districtRef.current?.focus();
       return false;
     }
     if (!selectedUpazila) {
       const msg = lang === 'bn' ? 'অনুগ্রহ করে উপজেলা / থানা নির্বাচন করুন।' : 'Please select Upazila / Thana.';
       setFormError(msg);
-      triggerPipMotion('cross', 'shake', msg, 'error');
+      triggerPipMotion('confused', 'shake', msg, 'error');
       upazilaRef.current?.focus();
       return false;
     }
@@ -477,7 +538,7 @@ export const CartAndCheckoutPage: React.FC = () => {
           ? 'আপনার এলাকা নির্বাচন করুন অথবা নিজে লিখুন।'
           : 'Please select your Area or enter your custom locality.';
       setFormError(msg);
-      triggerPipMotion('cross', 'shake', msg, 'error');
+      triggerPipMotion('confused', 'shake', msg, 'error');
       if (areaId === CUSTOM_AREA_VALUE) {
         customAreaRef.current?.focus();
       } else {
@@ -485,9 +546,15 @@ export const CartAndCheckoutPage: React.FC = () => {
       }
       return false;
     }
+    if (!detailedAddress.trim()) {
+      setFormError(addressValidation.error);
+      triggerPipMotion('confused', 'shake', addressValidation.error, 'error');
+      addressRef.current?.focus();
+      return false;
+    }
     if (!addressValidation.valid) {
       setFormError(addressValidation.error);
-      triggerPipMotion('cross', 'shake', addressValidation.error, 'error');
+      triggerPipMotion('cross-eyed', 'shake', addressValidation.error, 'error');
       addressRef.current?.focus();
       return false;
     }
@@ -496,7 +563,6 @@ export const CartAndCheckoutPage: React.FC = () => {
 
   const handleProceedToReview = (e: React.FormEvent) => {
     e.preventDefault();
-    registerActivity();
     setFormError('');
     setSubmitError('');
     if (!validateAllBeforeSubmit()) return;
@@ -513,7 +579,6 @@ export const CartAndCheckoutPage: React.FC = () => {
 
   const handlePlaceFinalOrder = async () => {
     if (isSubmitting || cart.length === 0) return;
-    registerActivity();
     if (!validateAllBeforeSubmit()) {
       setStep('form');
       return;
@@ -570,7 +635,7 @@ export const CartAndCheckoutPage: React.FC = () => {
         paymentMethod: 'COD',
       });
 
-      // ONLY after Firestore confirms order creation -> Pip celebrates with Heart!
+      // ONLY after Firestore confirms order creation -> Pip celebrates with success!
       sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
       try {
         sessionStorage.setItem('dhr_order_success_anim_id', savedOrder.id);
@@ -580,7 +645,7 @@ export const CartAndCheckoutPage: React.FC = () => {
       setLastConfirmedOrder(savedOrder);
       setConfirmedBeatOrder(savedOrder);
       triggerPipMotion(
-        'heart',
+        'success',
         'rise',
         lang === 'bn'
           ? `অর্ডার নিশ্চিত! (${savedOrder.id})`
@@ -605,7 +670,7 @@ export const CartAndCheckoutPage: React.FC = () => {
           ? 'অর্ডার জমা দিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
           : 'Could not place your order. Please check your connection and try again.';
       setSubmitError(msg);
-      triggerPipMotion('cross', 'shake', msg, 'error');
+      triggerPipMotion('error', 'shake', msg, 'error');
       showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
@@ -639,11 +704,17 @@ export const CartAndCheckoutPage: React.FC = () => {
   }
 
   const resolvedPipAntenna: 'neutral' | 'error' | 'success' | 'active' =
-    pipExpression === 'cross'
+    pipExpression === 'cross' ||
+    pipExpression === 'cross-eyed' ||
+    pipExpression === 'error' ||
+    pipExpression === 'worried'
       ? 'error'
-      : pipExpression === 'happy' || pipExpression === 'star' || pipExpression === 'heart'
+      : pipExpression === 'happy' ||
+        pipExpression === 'success' ||
+        pipExpression === 'heart' ||
+        pipExpression === 'love'
       ? 'success'
-      : pipExpression === 'read' || pipExpression === 'loading'
+      : pipExpression === 'looking' || pipExpression === 'read' || pipExpression === 'loading'
       ? 'active'
       : 'neutral';
 
@@ -675,42 +746,6 @@ export const CartAndCheckoutPage: React.FC = () => {
           </span>
         </div>
       </div>
-
-      {/* Compact Mobile Pip Bar (Never covers inputs or Place Order button) */}
-      {showPipCheckout && (
-        <div className="lg:hidden rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-white to-[#F8FAFC] border border-[#DCE8F5] px-4 py-3 flex items-center gap-3.5 shadow-xs">
-          <PipRobotCompanion
-            expression={pipExpression}
-            gazeX={pipGazeX}
-            antennaState={resolvedPipAntenna}
-            headMotion={pipMotion}
-            motionNonce={pipMotionNonce}
-            size="xs"
-            autoCycle={pipExpression === 'idle'}
-            trackCursor={false}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1677FF]">
-              <Sparkles className="w-3 h-3" />
-              <span>Pip · {lang === 'bn' ? 'স্মার্ট চেকআউট গাইড' : 'Smart Checkout Guide'}</span>
-            </div>
-            <p
-              className={`text-xs font-medium mt-0.5 leading-snug ${
-                pipTone === 'error'
-                  ? 'text-red-700'
-                  : pipTone === 'success'
-                  ? 'text-emerald-800'
-                  : 'text-[#334155]'
-              }`}
-            >
-              {pipMessage ||
-                (lang === 'bn'
-                  ? 'নাম, ১১ সংখ্যার মোবাইল নম্বর ও ঠিকানা দিলে আমি যাচাই করে দিচ্ছি।'
-                  : 'Enter your name, BD mobile number, and delivery address.')}
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Brief post-creation confirmation beat before navigation */}
       {confirmedBeatOrder && (
@@ -759,6 +794,41 @@ export const CartAndCheckoutPage: React.FC = () => {
               </div>
 
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
+                {/* Pip Inside Customer Information Section: Sticky on mobile so it stays continuously visible while filling inputs */}
+                {showPipCheckout && (
+                  <div className="lg:hidden sticky top-[62px] z-20 -mx-1 px-3.5 py-2.5 rounded-xl bg-[#F0F7FF]/95 backdrop-blur-md border border-[#CFE0F5] flex items-center gap-3 shadow-xs">
+                    <PipRobotCompanion
+                      expression={pipExpression}
+                      gazeX={pipGazeX}
+                      gazeY={pipGazeY}
+                      antennaState={resolvedPipAntenna}
+                      headMotion={pipMotion}
+                      motionNonce={pipMotionNonce}
+                      size="xs"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
+                        <Sparkles className="w-3 h-3" />
+                        <span>Pip · {lang === 'bn' ? 'গ্রাহক তথ্য যাচাই' : 'Order Info Guide'}</span>
+                      </div>
+                      <p
+                        className={`text-xs font-medium mt-0.5 leading-snug line-clamp-2 ${
+                          pipTone === 'error'
+                            ? 'text-red-700'
+                            : pipTone === 'success'
+                            ? 'text-emerald-800'
+                            : 'text-[#334155]'
+                        }`}
+                      >
+                        {pipMessage ||
+                          (lang === 'bn'
+                            ? 'নাম, মোবাইল নম্বর ও ডেলিভারি ঠিকানা দিন।'
+                            : 'Fill in your name, BD mobile & delivery address.')}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Customer Name with Smart Validation */}
                   <div className="space-y-1.5">
@@ -781,11 +851,18 @@ export const CartAndCheckoutPage: React.FC = () => {
                       aria-invalid={Boolean(nameError)}
                       value={customerName}
                       onFocus={() => {
-                        registerActivity();
-                        setPipExpression('read');
                         setPipGazeX(computeTypingGazeX(customerName.length));
-                        setPipMessage(lang === 'bn' ? 'আপনার নাম লিখুন...' : 'Type your full name...');
-                        setPipTone('neutral');
+                        if (nameTouched && customerName.trim() && !nameValidation.valid) {
+                          triggerPipMotion('cross-eyed', 'none', nameValidation.error, 'error', 0.45);
+                        } else {
+                          triggerPipMotion(
+                            'looking',
+                            'none',
+                            lang === 'bn' ? 'আপনার নাম লিখুন...' : 'Type your full name...',
+                            'neutral',
+                            0.45
+                          );
+                        }
                       }}
                       onChange={(e) => handleNameChange(e.target.value)}
                       onBlur={handleNameBlur}
@@ -826,15 +903,20 @@ export const CartAndCheckoutPage: React.FC = () => {
                       aria-invalid={Boolean(phoneError)}
                       value={phone}
                       onFocus={() => {
-                        registerActivity();
-                        setPipExpression('read');
                         setPipGazeX(computeTypingGazeX(phone.length));
-                        setPipMessage(
-                          lang === 'bn'
-                            ? '01XXXXXXXXX বা +8801XXXXXXXXX ফরম্যাটে নম্বর দিন'
-                            : 'Accepts 01XXXXXXXXX or +8801XXXXXXXXX'
-                        );
-                        setPipTone('neutral');
+                        if (phoneTouched && phone.trim() && !phoneValidation.valid) {
+                          triggerPipMotion('cross-eyed', 'none', phoneValidation.error, 'error', 0.45);
+                        } else {
+                          triggerPipMotion(
+                            'looking',
+                            'none',
+                            lang === 'bn'
+                              ? '01XXXXXXXXX বা +8801XXXXXXXXX ফরম্যাটে নম্বর দিন'
+                              : 'Accepts 01XXXXXXXXX or +8801XXXXXXXXX',
+                            'neutral',
+                            0.45
+                          );
+                        }
                       }}
                       onChange={(e) => handlePhoneChange(e.target.value)}
                       onBlur={handlePhoneBlur}
@@ -873,6 +955,9 @@ export const CartAndCheckoutPage: React.FC = () => {
                     <select
                       ref={divisionRef}
                       value={divisionId}
+                      onFocus={() =>
+                        triggerPipMotion('looking', 'none', lang === 'bn' ? 'বিভাগ নির্বাচন করুন...' : 'Select Division...', 'neutral', 0.45)
+                      }
                       onChange={(e) => handleDivisionChange(e.target.value)}
                       required
                       className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm"
@@ -891,6 +976,9 @@ export const CartAndCheckoutPage: React.FC = () => {
                     <select
                       ref={districtRef}
                       value={districtId}
+                      onFocus={() =>
+                        triggerPipMotion('looking', 'none', lang === 'bn' ? 'জেলা নির্বাচন করুন...' : 'Select District...', 'neutral', 0.45)
+                      }
                       onChange={(e) => handleDistrictChange(e.target.value)}
                       required
                       disabled={!selectedDivision}
@@ -910,6 +998,9 @@ export const CartAndCheckoutPage: React.FC = () => {
                     <select
                       ref={upazilaRef}
                       value={upazilaId}
+                      onFocus={() =>
+                        triggerPipMotion('looking', 'none', lang === 'bn' ? 'উপজেলা / থানা নির্বাচন করুন...' : 'Select Upazila...', 'neutral', 0.45)
+                      }
                       onChange={(e) => handleUpazilaChange(e.target.value)}
                       required
                       disabled={!selectedDistrict}
@@ -929,9 +1020,24 @@ export const CartAndCheckoutPage: React.FC = () => {
                     <select
                       ref={areaRef}
                       value={areaId}
+                      onFocus={() =>
+                        triggerPipMotion('looking', 'none', lang === 'bn' ? 'আপনার এলাকা বেছে নিন...' : 'Select Area...', 'neutral', 0.45)
+                      }
                       onChange={(e) => {
-                        registerActivity();
-                        setAreaId(e.target.value);
+                        const val = e.target.value;
+                        setAreaId(val);
+                        if (!val) {
+                          triggerPipMotion('confused', 'none', lang === 'bn' ? 'এলাকা নির্বাচন বাকি!' : 'Area selection required!', 'neutral');
+                        } else if (val === CUSTOM_AREA_VALUE) {
+                          triggerPipMotion('looking', 'none', lang === 'bn' ? 'এলাকার নাম লিখুন...' : 'Type your custom area...', 'neutral', 0.45);
+                        } else {
+                          const otherErr = checkAnyRemainingInvalidFormat();
+                          if (otherErr) {
+                            triggerPipMotion(otherErr.type, 'none', otherErr.msg, otherErr.type === 'cross-eyed' ? 'error' : 'neutral');
+                          } else {
+                            triggerPipMotion('happy', 'nod', lang === 'bn' ? 'এলাকা নির্বাচিত ✓' : 'Area selected ✓', 'success');
+                          }
+                        }
                       }}
                       required
                       disabled={!selectedUpazila}
@@ -960,13 +1066,22 @@ export const CartAndCheckoutPage: React.FC = () => {
                         required
                         value={customArea}
                         onFocus={() => {
-                          registerActivity();
-                          setPipExpression('read');
+                          setPipGazeX(computeTypingGazeX(customArea.length));
+                          triggerPipMotion('looking', 'none', lang === 'bn' ? 'এলাকার নাম লিখুন...' : 'Enter your area name...', 'neutral', 0.45);
+                        }}
+                        onBlur={() => {
+                          setPipGazeX(0);
+                          if (!customArea.trim()) {
+                            triggerPipMotion('confused', 'none', lang === 'bn' ? 'এলাকার নাম দেওয়া বাকি!' : 'Area name required!', 'neutral');
+                          }
                         }}
                         onChange={(e) => {
-                          registerActivity();
-                          setCustomArea(e.target.value);
-                          setPipGazeX(computeTypingGazeX(e.target.value.length));
+                          const val = e.target.value;
+                          setCustomArea(val);
+                          setPipGazeX(computeTypingGazeX(val.length));
+                          if (val.trim().length >= 3) {
+                            triggerPipMotion('happy', 'none', lang === 'bn' ? 'এলাকা ঠিক আছে ✓' : 'Area noted ✓', 'success', 0.45);
+                          }
                         }}
                         placeholder={t.checkout.customAreaPlaceholder}
                         className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-accent)] text-sm focus:outline-none"
@@ -987,11 +1102,18 @@ export const CartAndCheckoutPage: React.FC = () => {
                     aria-invalid={Boolean(addressError)}
                     value={detailedAddress}
                     onFocus={() => {
-                      registerActivity();
-                      setPipExpression('read');
                       setPipGazeX(computeTypingGazeX(detailedAddress.length));
-                      setPipMessage(lang === 'bn' ? 'বাসা ও রোড নম্বর লিখুন...' : 'Enter house & road details...');
-                      setPipTone('neutral');
+                      if (addressTouched && detailedAddress.trim() && !addressValidation.valid) {
+                        triggerPipMotion('cross-eyed', 'none', addressValidation.error, 'error', 0.5);
+                      } else {
+                        triggerPipMotion(
+                          'looking',
+                          'none',
+                          lang === 'bn' ? 'বাসা ও রোড নম্বর লিখুন...' : 'Enter house & road details...',
+                          'neutral',
+                          0.5
+                        );
+                      }
                     }}
                     onChange={(e) => handleAddressChange(e.target.value)}
                     onBlur={handleAddressBlur}
@@ -1020,10 +1142,32 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <input
                     type="text"
                     value={instructions}
-                    onFocus={registerActivity}
+                    onFocus={() => {
+                      setPipGazeX(computeTypingGazeX(instructions.length));
+                      triggerPipMotion('looking', 'none', lang === 'bn' ? 'বিশেষ কোনো নির্দেশনা থাকলে লিখুন...' : 'Any delivery instructions...', 'neutral', 0.5);
+                    }}
+                    onBlur={() => {
+                      setPipGazeX(0);
+                      const otherErr = checkAnyRemainingInvalidFormat();
+                      if (otherErr) {
+                        triggerPipMotion(otherErr.type, 'none', otherErr.msg, otherErr.type === 'cross-eyed' ? 'error' : 'neutral');
+                      } else if (
+                        nameValidation.valid &&
+                        phoneValidation.valid &&
+                        selectedDivision &&
+                        selectedDistrict &&
+                        selectedUpazila &&
+                        resolvedAreaLabel &&
+                        addressValidation.valid
+                      ) {
+                        triggerPipMotion('happy', 'none', lang === 'bn' ? 'সব তথ্য প্রস্তুত ✓' : 'All details ready ✓', 'success');
+                      } else {
+                        triggerPipMotion('idle', 'none', '', 'neutral');
+                      }
+                    }}
                     onChange={(e) => {
-                      registerActivity();
                       setInstructions(e.target.value);
+                      setPipGazeX(computeTypingGazeX(e.target.value.length));
                     }}
                     className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
                   />
@@ -1083,22 +1227,6 @@ export const CartAndCheckoutPage: React.FC = () => {
 
               <button
                 type="submit"
-                onMouseEnter={() => {
-                  if (nameValidation.valid && phoneValidation.valid && addressValidation.valid) {
-                    triggerPipMotion(
-                      'star',
-                      'rise',
-                      lang === 'bn' ? 'দারুণ! অর্ডার রিভিউয়ে যান ★' : 'Ready to review order ★',
-                      'success'
-                    );
-                  }
-                }}
-                onMouseLeave={() => {
-                  if (pipExpression === 'star') {
-                    setPipExpression('idle');
-                    setPipMotion('none');
-                  }
-                }}
                 className="w-full h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] font-semibold text-sm hover:opacity-95 transition-opacity cursor-pointer"
               >
                 {t.checkout.reviewOrderBtn}
@@ -1114,9 +1242,8 @@ export const CartAndCheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    registerActivity();
                     setStep('form');
-                    setPipExpression('idle');
+                    triggerPipMotion('idle', 'none', '', 'neutral');
                   }}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dhr-accent)] hover:underline cursor-pointer"
                 >
@@ -1124,6 +1251,39 @@ export const CartAndCheckoutPage: React.FC = () => {
                   <span>{t.checkout.backToEdit}</span>
                 </button>
               </div>
+
+              {showPipCheckout && (
+                <div className="lg:hidden rounded-xl bg-[#F0F7FF] border border-[#CFE0F5] px-3.5 py-2.5 flex items-center gap-3">
+                  <PipRobotCompanion
+                    expression={pipExpression}
+                    gazeX={pipGazeX}
+                    gazeY={pipGazeY}
+                    antennaState={resolvedPipAntenna}
+                    headMotion={pipMotion}
+                    motionNonce={pipMotionNonce}
+                    size="xs"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
+                      Pip · {lang === 'bn' ? 'অর্ডার কনফার্মেশন' : 'Order Confirmation'}
+                    </div>
+                    <p
+                      className={`text-xs font-medium mt-0.5 leading-snug ${
+                        pipTone === 'error'
+                          ? 'text-red-700'
+                          : pipTone === 'success'
+                          ? 'text-emerald-800'
+                          : 'text-[#334155]'
+                      }`}
+                    >
+                      {pipMessage ||
+                        (lang === 'bn'
+                          ? 'তথ্য যাচাই শেষ — এখন অর্ডার কনফার্ম করুন।'
+                          : 'All details verified — ready to place order.')}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="p-4 rounded-xl bg-[var(--dhr-surface)]/65 border border-[var(--dhr-border)] text-sm space-y-1">
                 <div className="font-semibold">
@@ -1217,9 +1377,8 @@ export const CartAndCheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    registerActivity();
                     setStep('form');
-                    setPipExpression('idle');
+                    triggerPipMotion('idle', 'none', '', 'neutral');
                   }}
                   className="sm:w-1/3 h-12 rounded-xl border border-[var(--dhr-border)] text-sm font-semibold hover:bg-[var(--dhr-surface)] cursor-pointer"
                 >
@@ -1228,27 +1387,6 @@ export const CartAndCheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={isSubmitting || Boolean(confirmedBeatOrder)}
-                  onMouseEnter={() => {
-                    if (!isSubmitting && !confirmedBeatOrder) {
-                      triggerPipMotion(
-                        'star',
-                        'rise',
-                        lang === 'bn' ? 'অর্ডার কনফার্ম করতে প্রস্তুত ★' : 'Ready to confirm order ★',
-                        'success'
-                      );
-                    }
-                  }}
-                  onFocus={() => {
-                    if (!isSubmitting && !confirmedBeatOrder) {
-                      triggerPipMotion('star', 'rise');
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    if (!isSubmitting && !confirmedBeatOrder && pipExpression === 'star') {
-                      setPipExpression('idle');
-                      setPipMotion('none');
-                    }
-                  }}
                   onClick={() => {
                     setConfirmBtnKey((k) => k + 1);
                     handlePlaceFinalOrder();
@@ -1278,12 +1416,11 @@ export const CartAndCheckoutPage: React.FC = () => {
               <PipRobotCompanion
                 expression={pipExpression}
                 gazeX={pipGazeX}
+                gazeY={pipGazeY}
                 antennaState={resolvedPipAntenna}
                 headMotion={pipMotion}
                 motionNonce={pipMotionNonce}
                 size="sm"
-                autoCycle={pipExpression === 'idle'}
-                trackCursor
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1677FF]">

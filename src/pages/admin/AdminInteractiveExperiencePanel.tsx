@@ -32,33 +32,34 @@ const EXPRESSION_LIST: {
   labelEn: string;
   labelBn: string;
 }[] = [
-  { key: 'idle', labelEn: 'Idle', labelBn: 'স্বাভাবিক (Idle)' },
-  { key: 'blink', labelEn: 'Blink', labelBn: 'চোখ পিটপিট (Blink)' },
-  { key: 'read', labelEn: 'Read / Typing', labelBn: 'পড়া / টাইপিং (Read)' },
-  { key: 'happy', labelEn: 'Happy', labelBn: 'খুশি (Happy)' },
-  { key: 'love', labelEn: 'Love / Heart Eyes', labelBn: 'ভালোবাসা (Love)' },
+  { key: 'idle', labelEn: 'Idle (Ready)', labelBn: 'প্রস্তুত (Idle)' },
+  { key: 'looking', labelEn: 'Looking at Field', labelBn: 'ফিল্ড দেখছে (Looking)' },
+  { key: 'happy', labelEn: 'Validated & Happy', labelBn: 'সঠিক ও খুশি (Happy)' },
+  { key: 'confused', labelEn: 'Missing Info (Confused)', labelBn: 'তথ্য বাকি (Confused)' },
+  { key: 'cross-eyed', labelEn: 'Invalid Input (Cross-Eyed)', labelBn: 'ভুল তথ্য — চোখ বাঁকা (Cross-Eyed)' },
+  { key: 'covering-eyes', labelEn: 'Covering Eyes (Password)', labelBn: 'চোখ ঢাকা — পাসওয়ার্ড (Privacy)' },
+  { key: 'thinking', labelEn: 'Checking / Thinking', labelBn: 'যাচাই করছে (Thinking)' },
+  { key: 'loading', labelEn: 'Processing / Loading', labelBn: 'প্রসেসিং চলছে (Loading)' },
+  { key: 'success', labelEn: 'Confirmed Success', labelBn: 'সফল সমাপ্তি (Success)' },
+  { key: 'error', labelEn: 'Action Failed (Error)', labelBn: 'ত্রুটি / ব্যর্থ (Error)' },
+  { key: 'star', labelEn: 'Star Highlight', labelBn: 'হাইলাইট (Star)' },
   { key: 'surprised', labelEn: 'Surprised', labelBn: 'বিস্মিত (Surprised)' },
-  { key: 'thinking', labelEn: 'Thinking', labelBn: 'চিন্তাশীল (Thinking)' },
-  { key: 'confused', labelEn: 'Confused', labelBn: 'বিভ্রান্ত (Confused)' },
-  { key: 'worried', labelEn: 'Worried', labelBn: 'চিন্তিত (Worried)' },
-  { key: 'cross', labelEn: 'Crossed Eyes / Error', labelBn: 'ভুল তথ্য / বাঁকা চোখ (Cross)' },
-  { key: 'shy', labelEn: 'Shy / Password', labelBn: 'লাজুক / পাসওয়ার্ড (Shy)' },
-  { key: 'star', labelEn: 'Star / Hover Order', labelBn: 'তারকা (Star)' },
-  { key: 'heart', labelEn: 'Heart / Confirmed', labelBn: 'হৃদয় / সফল (Heart)' },
-  { key: 'loading', labelEn: 'Loading Ring', labelBn: 'লোডিং (Loading)' },
-  { key: 'sleepy', labelEn: 'Sleepy / Idle Timeout', labelBn: 'ঘুমন্ত (Sleepy)' },
 ];
 
-const PAGE_TOGGLES: {
+const ACTIVE_PLACEMENTS: {
   key: InteractivePageKey;
   labelEn: string;
   labelBn: string;
+  descEn: string;
+  descBn: string;
 }[] = [
-  { key: 'homepage', labelEn: 'Homepage', labelBn: 'হোমপেজ (Homepage)' },
-  { key: 'productPages', labelEn: 'Product Pages', labelBn: 'পণ্য পেজসমূহ (Shop / Product)' },
-  { key: 'cart', labelEn: 'Cart Drawer', labelBn: 'কার্ট ড্রয়ার (Cart)' },
-  { key: 'checkout', labelEn: 'Checkout & Validation', labelBn: 'চেকআউট ও স্মার্ট যাচাইকরণ' },
-  { key: 'orderConfirmation', labelEn: 'Order Confirmation', labelBn: 'অর্ডার কনফার্মেশন পেজ' },
+  {
+    key: 'checkout',
+    labelEn: 'Checkout Customer Information',
+    labelBn: 'চেকআউট গ্রাহক তথ্য সেকশন (/checkout)',
+    descEn: 'Pinned visibly inside the customer info card during checkout & validation.',
+    descBn: 'চেকআউট ফর্মের গ্রাহক তথ্য সেকশনের ভেতরে স্থির ও স্পষ্টভাবে দৃশ্যমান থাকে।',
+  },
 ];
 
 export const AdminInteractiveExperiencePanel: React.FC = () => {
@@ -71,6 +72,8 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
 
   // Live Playground Preview State
   const [previewExpr, setPreviewExpr] = useState<PipExpression>('idle');
+  const [previewGazeX, setPreviewGazeX] = useState(0);
+  const [previewGazeY, setPreviewGazeY] = useState(0);
   const [previewMotion, setPreviewMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
   const [previewNonce, setPreviewNonce] = useState(0);
   const [previewMsg, setPreviewMsg] = useState('');
@@ -96,10 +99,14 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
     expr: PipExpression,
     motion: 'none' | 'nod' | 'shake' | 'rise' = 'none',
     msg = '',
-    tone: 'neutral' | 'error' | 'success' = 'neutral'
+    tone: 'neutral' | 'error' | 'success' = 'neutral',
+    gx = 0,
+    gy = 0
   ) => {
     clearSeqTimers();
     setPreviewExpr(expr);
+    setPreviewGazeX(gx);
+    setPreviewGazeY(gy);
     setPreviewMotion(motion);
     setPreviewNonce((n) => n + 1);
     setPreviewMsg(msg);
@@ -109,25 +116,25 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
   const runOrderSuccessSequence = () => {
     clearSeqTimers();
     triggerPreviewExpression(
-      'star',
-      'rise',
-      lang === 'bn' ? 'অর্ডার বাটনে হোভার (Star)' : 'Hovering Place Order (Star)',
+      'happy',
+      'nod',
+      lang === 'bn' ? 'সব গ্রাহক তথ্য যাচাই সম্পন্ন ✓' : 'Customer details validated ✓',
       'success'
     );
     const t1 = window.setTimeout(() => {
       setPreviewExpr('loading');
       setPreviewMotion('rise');
       setPreviewNonce((n) => n + 1);
-      setPreviewMsg(lang === 'bn' ? 'অর্ডার সার্ভারে জমা হচ্ছে...' : 'Confirming order in Firestore...');
+      setPreviewMsg(lang === 'bn' ? 'অর্ডার সার্ভারে জমা হচ্ছে...' : 'Processing order in Firestore...');
       setPreviewTone('neutral');
     }, 950);
     const t2 = window.setTimeout(() => {
-      setPreviewExpr('heart');
+      setPreviewExpr('success');
       setPreviewMotion('rise');
       setPreviewNonce((n) => n + 1);
-      setPreviewMsg(lang === 'bn' ? 'অর্ডার নিশ্চিত হয়েছে! ♥' : 'Order confirmed! ♥');
+      setPreviewMsg(lang === 'bn' ? 'অর্ডার নিশ্চিত হয়েছে!' : 'Order confirmed by server!');
       setPreviewTone('success');
-    }, 2350);
+    }, 2250);
     seqTimersRef.current = [t1, t2];
   };
 
@@ -138,6 +145,13 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
       const nowIso = new Date().toISOString();
       const nextExp: InteractiveExperienceSettings = {
         ...draft,
+        pageVisibility: {
+          homepage: false,
+          productPages: false,
+          cart: false,
+          checkout: Boolean(draft.pageVisibility.checkout),
+          orderConfirmation: false,
+        },
         updatedAtIso: nowIso,
       };
       const prevMenu = settings.menuDesign;
@@ -320,55 +334,59 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
                 ))}
               </select>
             </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold">
-                {lang === 'bn'
-                  ? 'নিষ্ক্রিয় অবস্থায় ঘুমন্ত (Sleepy) হওয়ার সময়'
-                  : 'Inactivity Delay Before Sleepy Expression'}
-              </label>
-              <select
-                value={draft.idleSleepSeconds}
-                onChange={(e) => setDraft({ ...draft, idleSleepSeconds: Number(e.target.value) })}
-                className="w-full h-10 px-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-xs font-medium"
-              >
-                <option value={15}>15 seconds</option>
-                <option value={26}>26 seconds (Default)</option>
-                <option value={45}>45 seconds</option>
-                <option value={60}>60 seconds</option>
-              </select>
-            </div>
           </div>
 
-          {/* Per-Page Visibility Controls */}
+          {/* Dedicated Context Visibility */}
           <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3">
             <h3 className="text-sm font-bold flex items-center gap-2">
               <LayoutGrid className="w-4 h-4 text-[var(--dhr-accent)]" />
               <span>
-                {lang === 'bn' ? 'পেজ অনুযায়ী Pip দৃশ্যমানতা' : 'Per-Page Pip Visibility'}
+                {lang === 'bn' ? 'Pip প্রদর্শন স্থান (শুধুমাত্র নির্ধারিত ২টি ক্ষেত্র)' : 'Pip Active Placement Scope'}
               </span>
             </h3>
             <p className="text-xs text-[var(--dhr-muted)]">
               {lang === 'bn'
-                ? 'কোন কোন পেজে Pip প্রদর্শিত হবে তা নির্ধারণ করুন।'
-                : 'Choose individually which storefront experiences display the Pip companion.'}
+                ? 'Pip শুধুমাত্র গ্রাহক লগইন/সাইনআপ এবং চেকআউট গ্রাহক তথ্য ফর্মে প্রদর্শিত হয় — হোমপেজ বা ব্রাউজিং পেজে ভাসমান অবস্থায় দেখানো হয় না।'
+                : 'Pip appears exclusively in Customer Login/Signup and Checkout Order Info — never floating globally on Homepage or browsing pages.'}
             </p>
             <div className="divide-y divide-[var(--dhr-border)]">
-              {PAGE_TOGGLES.map((item) => {
+              <div className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="font-semibold flex items-center gap-2">
+                    <CheckCircle2 className={`w-4 h-4 ${draft.pipEnabled ? 'text-emerald-600' : 'text-slate-300'}`} />
+                    <span>{lang === 'bn' ? 'লগইন ও সাইনআপ (/account)' : 'Customer Login & Signup (/account)'}</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--dhr-muted)] pl-6 mt-0.5">
+                    {lang === 'bn'
+                      ? 'মাস্টার সুইচ চালু থাকলে ফর্মের ভেতর ইভেন্ট-ভিত্তিক প্রতিক্রিয়া দেয়।'
+                      : 'Active inline inside auth cards when Pip Companion is enabled.'}
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                  {draft.pipEnabled ? (lang === 'bn' ? 'সক্রিয়' : 'Active') : (lang === 'bn' ? 'বন্ধ' : 'Off')}
+                </span>
+              </div>
+
+              {ACTIVE_PLACEMENTS.map((item) => {
                 const checked = Boolean(draft.pageVisibility[item.key]);
                 return (
                   <label
                     key={item.key}
                     className="py-2.5 flex items-center justify-between gap-3 text-xs font-semibold cursor-pointer"
                   >
-                    <span className="flex items-center gap-2">
-                      <CheckCircle2
-                        className={`w-4 h-4 ${
-                          checked ? 'text-emerald-600' : 'text-slate-300'
-                        }`}
-                      />
-                      <span>{lang === 'bn' ? item.labelBn : item.labelEn}</span>
-                    </span>
+                    <div>
+                      <span className="flex items-center gap-2">
+                        <CheckCircle2
+                          className={`w-4 h-4 ${
+                            checked ? 'text-emerald-600' : 'text-slate-300'
+                          }`}
+                        />
+                        <span>{lang === 'bn' ? item.labelBn : item.labelEn}</span>
+                      </span>
+                      <p className="text-[11px] font-normal text-[var(--dhr-muted)] pl-6 mt-0.5">
+                        {lang === 'bn' ? item.descBn : item.descEn}
+                      </p>
+                    </div>
                     <input
                       type="checkbox"
                       checked={checked}
@@ -381,7 +399,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
                           },
                         })
                       }
-                      className="w-4 h-4 accent-[var(--dhr-accent)] cursor-pointer"
+                      className="w-4 h-4 accent-[var(--dhr-accent)] cursor-pointer shrink-0"
                     />
                   </label>
                 );
@@ -402,63 +420,66 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
               </span>
             </div>
             <span className="text-[11px] font-mono-tabular text-[var(--dhr-muted)]">
-              21 × 15 LED Matrix
+              3D Vector OLED
             </span>
           </div>
 
-          <div className="p-6 bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white flex flex-col items-center justify-center min-h-[250px] border-b border-[var(--dhr-border)]">
+          <div className="p-6 bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white flex flex-col items-center justify-center min-h-[240px] border-b border-[var(--dhr-border)]">
             <PipRobotCompanion
               expression={previewExpr}
+              gazeX={previewGazeX}
+              gazeY={previewGazeY}
               headMotion={previewMotion}
               motionNonce={previewNonce}
               size="lg"
-              autoCycle={previewExpr === 'idle'}
-              trackCursor
+              className="flex-col text-center"
               statusMessage={
                 previewMsg ||
                 (lang === 'bn'
-                  ? `সক্রিয় এক্সপ্রেশন: ${previewExpr} (কার্সার নাড়িয়ে দেখুন)`
-                  : `Expression: ${previewExpr} (move cursor to test tracking)`)
+                  ? `সক্রিয় এক্সপ্রেশন: ${previewExpr}`
+                  : `Expression: ${previewExpr}`)
               }
               statusTone={previewTone}
             />
           </div>
 
           <div className="p-5 space-y-4">
-            {/* Quick Scenario Previews */}
+            {/* Quick Event Scenario Previews */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
-                {lang === 'bn' ? 'দৃশ্যকল্প প্রিভিউ (Scenarios)' : 'Scenario Previews'}
+                {lang === 'bn' ? 'ইভেন্ট-ভিত্তিক দৃশ্যকল্প (Event Scenarios)' : 'Event Scenario Previews'}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() =>
                     triggerPreviewExpression(
-                      'idle',
+                      'looking',
                       'none',
-                      lang === 'bn' ? '১৪-সেকেন্ড অটো লুপ চালু' : '14s automated idle cycle running',
-                      'neutral'
+                      lang === 'bn' ? 'সক্রিয় ইনপুট ফিল্ডের দিকে তাকিয়ে আছে' : 'Looking toward active input field',
+                      'neutral',
+                      0.65,
+                      0.5
                     )
                   }
                   className="px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#1677FF] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#DCEBFF] cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  <span>{lang === 'bn' ? '১৪ সেকেন্ড লুপ' : '14s Idle Cycle'}</span>
+                  <span>{lang === 'bn' ? 'ইনপুট গেজ (Looking)' : 'Field Focus Gaze'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     triggerPreviewExpression(
-                      'cross',
+                      'cross-eyed',
                       'shake',
-                      lang === 'bn' ? 'মোবাইল নম্বরটি সঠিক নয়' : 'Mobile number is invalid',
+                      lang === 'bn' ? 'মোবাইল নম্বরটি সঠিক নয় (সংশোধন না হওয়া পর্যন্ত)' : 'Invalid phone — eyes stay crossed until fixed',
                       'error'
                     )
                   }
                   className="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
                 >
-                  {lang === 'bn' ? 'ভুল তথ্য অ্যালার্ট' : 'Validation Error Shake'}
+                  {lang === 'bn' ? 'ভুল তথ্য — চোখ বাঁকা' : 'Invalid Field (Cross-Eyed)'}
                 </button>
                 <button
                   type="button"
@@ -466,29 +487,29 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
                   className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>{lang === 'bn' ? 'অর্ডার সফলতা সিকোয়েন্স' : 'Order Success Sequence'}</span>
+                  <span>{lang === 'bn' ? 'ভ্যালিড → লোডিং → সফল' : 'Validated → Loading → Success'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     triggerPreviewExpression(
-                      'shy',
+                      'covering-eyes',
                       'none',
-                      lang === 'bn' ? 'পাসওয়ার্ড নিরাপদ রাখছি' : 'Shielding password entry',
+                      lang === 'bn' ? 'পাসওয়ার্ড লেখার সময় চোখ ঢেকে রাখা' : 'Covering eyes during password entry',
                       'neutral'
                     )
                   }
                   className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold cursor-pointer"
                 >
-                  {lang === 'bn' ? 'পাসওয়ার্ড Shy মোড' : 'Password Shy Mode'}
+                  {lang === 'bn' ? 'পাসওয়ার্ড চোখ ঢাকা' : 'Covering Eyes Mode'}
                 </button>
               </div>
             </div>
 
-            {/* All 15 Expressions Grid */}
+            {/* Expressions Grid */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
-                {lang === 'bn' ? 'সব ১৫টি এক্সপ্রেশন পরীক্ষা করুন' : 'All 15 Expressions'}
+                {lang === 'bn' ? 'সব এক্সপ্রেশন পরীক্ষা করুন' : 'Inspect All Expressions'}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {EXPRESSION_LIST.map((item) => {
@@ -500,22 +521,21 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
                       onClick={() =>
                         triggerPreviewExpression(
                           item.key,
-                          item.key === 'cross' || item.key === 'confused'
+                          item.key === 'cross-eyed' || item.key === 'confused' || item.key === 'error'
                             ? 'shake'
                             : item.key === 'happy' || item.key === 'surprised'
                             ? 'nod'
-                            : item.key === 'star' || item.key === 'heart' || item.key === 'love'
+                            : item.key === 'star' || item.key === 'success'
                             ? 'rise'
                             : 'none',
                           lang === 'bn' ? item.labelBn : item.labelEn,
-                          item.key === 'cross' || item.key === 'worried'
+                          item.key === 'cross-eyed' || item.key === 'error'
                             ? 'error'
-                            : item.key === 'happy' ||
-                              item.key === 'heart' ||
-                              item.key === 'love' ||
-                              item.key === 'star'
+                            : item.key === 'happy' || item.key === 'success' || item.key === 'star'
                             ? 'success'
-                            : 'neutral'
+                            : 'neutral',
+                          item.key === 'looking' ? 0.55 : 0,
+                          item.key === 'looking' ? 0.45 : 0
                         )
                       }
                       className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold transition-all cursor-pointer ${

@@ -15,14 +15,7 @@ import { TrackingStepIcon } from '../components/TrackingIcon';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 
 export const OrderTrackingPage: React.FC = () => {
-  const {
-    lang,
-    queryParams,
-    settings,
-    interactiveExperience,
-    setPipLiveReaction,
-    clearPipLiveReaction,
-  } = useStore();
+  const { lang, queryParams, settings } = useStore();
   const t = useT(lang);
 
   const [trackingId, setTrackingId] = useState(queryParams.get('id') || '');
@@ -31,126 +24,25 @@ export const OrderTrackingPage: React.FC = () => {
   const [result, setResult] = useState<TrackingLookup | null>(null);
   const [trackBtnKey, setTrackBtnKey] = useState(0);
 
-  useEffect(() => {
-    return () => clearPipLiveReaction('tracking');
-  }, [clearPipLiveReaction]);
-
   const performLookup = async (rawId: string) => {
     const cleanTrack = rawId.trim().toUpperCase();
     setErrorMsg('');
     setResult(null);
     if (!cleanTrack || cleanTrack.length < 4) {
       setErrorMsg(t.tracking.notFound);
-      if (interactiveExperience.pipEnabled) {
-        setPipLiveReaction({
-          source: 'tracking',
-          expression: 'cross',
-          headMotion: 'shake',
-          motionNonce: Date.now(),
-          messageBn: 'সঠিক ট্র্যাকিং আইডি দিন (যেমন: TRK-123456)!',
-          messageEn: 'Please enter a valid Tracking ID (e.g. TRK-123456)!',
-          tone: 'error',
-        });
-      }
       return;
     }
 
     setLoading(true);
-    if (interactiveExperience.pipEnabled) {
-      setPipLiveReaction({
-        source: 'tracking',
-        expression: 'thinking',
-        headMotion: 'rise',
-        motionNonce: Date.now(),
-        messageBn: 'অর্ডার তথ্য খুঁজে দেখছি...',
-        messageEn: 'Looking up your parcel status...',
-        tone: 'neutral',
-      });
-    }
     try {
       const found = await lookupOrderTracking(cleanTrack);
       if (!found) {
         setErrorMsg(t.tracking.notFound);
-        if (interactiveExperience.pipEnabled) {
-          setPipLiveReaction({
-            source: 'tracking',
-            expression: 'cross',
-            headMotion: 'shake',
-            motionNonce: Date.now(),
-            messageBn: 'দুঃখিত! এই ট্র্যাকিং আইডিতে অর্ডার পাওয়া যায়নি।',
-            messageEn: 'Tracking ID not found. Please check and retry!',
-            tone: 'error',
-          });
-        }
       } else {
         setResult(found);
-        if (interactiveExperience.pipEnabled) {
-          if (found.status === 'Delivered') {
-            setPipLiveReaction({
-              source: 'tracking',
-              expression: 'love',
-              headMotion: 'rise',
-              motionNonce: Date.now(),
-              messageBn: 'অভিনন্দন! আপনার পার্সেল ডেলিভারি সম্পন্ন ♥',
-              messageEn: 'Your parcel has been delivered ♥',
-              tone: 'success',
-            });
-          } else if (found.status === 'Shipped to Courier') {
-            setPipLiveReaction({
-              source: 'tracking',
-              expression: 'star',
-              headMotion: 'rise',
-              motionNonce: Date.now(),
-              messageBn: 'পার্সেল কুরিয়ারে পৌঁছে গেছে ★',
-              messageEn: 'Shipped! Parcel is with courier ★',
-              tone: 'success',
-            });
-          } else if (found.status === 'Confirmed') {
-            setPipLiveReaction({
-              source: 'tracking',
-              expression: 'happy',
-              headMotion: 'nod',
-              motionNonce: Date.now(),
-              messageBn: 'আপনার অর্ডার কনফার্ম হয়েছে ✓',
-              messageEn: 'Order confirmed & scheduled ✓',
-              tone: 'success',
-            });
-          } else if (found.status === 'Cancelled' || found.status === 'Returned') {
-            setPipLiveReaction({
-              source: 'tracking',
-              expression: 'worried',
-              headMotion: 'none',
-              motionNonce: Date.now(),
-              messageBn: 'অর্ডারটি রিটার্ন বা বাতিল হয়েছে।',
-              messageEn: 'This order was returned or cancelled.',
-              tone: 'error',
-            });
-          } else {
-            setPipLiveReaction({
-              source: 'tracking',
-              expression: 'thinking',
-              headMotion: 'nod',
-              motionNonce: Date.now(),
-              messageBn: 'আপনার পার্সেল প্যাক ও প্রসেস হচ্ছে!',
-              messageEn: 'Order received — preparing parcel!',
-              tone: 'neutral',
-            });
-          }
-        }
       }
     } catch {
       setErrorMsg(t.tracking.notFound);
-      if (interactiveExperience.pipEnabled) {
-        setPipLiveReaction({
-          source: 'tracking',
-          expression: 'cross',
-          headMotion: 'shake',
-          motionNonce: Date.now(),
-          messageBn: 'তথ্য খুঁজতে সমস্যা হয়েছে — আবার চেষ্টা করুন!',
-          messageEn: 'Lookup failed — please try again!',
-          tone: 'error',
-        });
-      }
     } finally {
       setLoading(false);
     }
@@ -209,36 +101,10 @@ export const OrderTrackingPage: React.FC = () => {
               type="text"
               required
               value={trackingId}
-              onFocus={() => {
-                if (interactiveExperience.pipEnabled && !result) {
-                  setPipLiveReaction({
-                    source: 'tracking',
-                    expression: 'read',
-                    gazeX: Math.max(-0.9, Math.min(0.9, (trackingId.length / 12) * 1.8 - 0.9)),
-                    messageBn: 'আপনার TRK-... কোড লিখুন!',
-                    messageEn: 'Enter your TRK-... code!',
-                    tone: 'neutral',
-                  });
-                }
-              }}
               onChange={(e) => {
                 const v = e.target.value;
                 setTrackingId(v);
                 if (errorMsg) setErrorMsg('');
-                if (interactiveExperience.pipEnabled) {
-                  setPipLiveReaction({
-                    source: 'tracking',
-                    expression: 'read',
-                    gazeX: Math.max(-0.9, Math.min(0.9, (v.length / 12) * 1.8 - 0.9)),
-                    messageBn: v.trim()
-                      ? `ট্র্যাকিং কোড পড়া হচ্ছে: ${v.trim().toUpperCase()}`
-                      : 'আপনার TRK-... কোড লিখুন!',
-                    messageEn: v.trim()
-                      ? `Reading code: ${v.trim().toUpperCase()}`
-                      : 'Enter your TRK-... code!',
-                    tone: 'neutral',
-                  });
-                }
               }}
               placeholder={t.tracking.trackingIdPlaceholder}
               className="flex-1 min-w-0 h-12 px-4 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm font-mono-tabular uppercase focus:outline-none focus:border-[var(--dhr-accent)]"
@@ -246,18 +112,6 @@ export const OrderTrackingPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              onMouseEnter={() => {
-                if (!loading && trackingId.trim().length >= 4 && interactiveExperience.pipEnabled) {
-                  setPipLiveReaction({
-                    source: 'tracking',
-                    expression: 'star',
-                    headMotion: 'rise',
-                    messageBn: 'অর্ডার খুঁজতে ক্লিক করুন ★',
-                    messageEn: 'Click to verify parcel status ★',
-                    tone: 'success',
-                  });
-                }
-              }}
               className="h-12 px-6 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
             >
               <SearchLottieAnim

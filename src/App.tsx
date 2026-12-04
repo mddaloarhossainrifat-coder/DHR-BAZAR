@@ -9,7 +9,6 @@ import { PromoPopupModal } from './components/PromoPopupModal';
 import { SearchOverlayModal } from './components/SearchOverlayModal';
 import { SeoManager } from './components/SeoManager';
 import { LayoutSizeStyleInjector } from './components/LayoutSizeStyleInjector';
-import { PipPageDock } from './components/PipPageDock';
 import { BrandedSplashScreen, RouteTransitionBar } from './components/BrandedLoader';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
@@ -79,7 +78,6 @@ const AppRouter: React.FC = () => {
       {!isAdminDashboard && <CartDrawer />}
       {!isAdminDashboard && <SearchOverlayModal />}
       {!isAdminDashboard && !isAdminLogin && <PromoPopupModal />}
-      {!isAdminDashboard && !isAdminLogin && <PipPageDock />}
 
       {toast && (
         <div

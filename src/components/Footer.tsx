@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Instagram, Mail, MapPin, Phone, Youtube } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, Instagram, Mail, MapPin, Phone, Youtube } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
@@ -292,9 +292,30 @@ export const Footer: React.FC = () => {
           )}
         </div>
 
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--dhr-muted)]">
-          <span>{footer.copyrightText}</span>
-          <span>{footer.creditText}</span>
+        <div className="pt-6 space-y-3">
+          <div className="flex flex-col items-center sm:items-start gap-0.5 leading-tight">
+            <span className="text-[11px] text-[var(--dhr-muted)]/85 tracking-wide">
+              Crafted with creativity by
+            </span>
+            <a
+              href="https://dhrifat.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="group inline-flex items-center gap-0.5 text-xs font-semibold tracking-wider text-[var(--dhr-accent)] hover:text-emerald-500 transition-all duration-200 hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.45)]"
+            >
+              <span>DH.RIFAT</span>
+              <ArrowUpRight
+                className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                aria-hidden="true"
+              />
+            </a>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--dhr-muted)]">
+            <span>{footer.copyrightText}</span>
+            <span>{footer.creditText}</span>
+          </div>
         </div>
       </div>
 

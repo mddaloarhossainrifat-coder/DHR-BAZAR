@@ -6,12 +6,11 @@ import { useT } from '../i18n/translations';
 import { BagArrowAnim, BoxOpenAnim, CheckboxAnim, DeliveryTruckAnim, SearchLottieAnim } from '../components/Animations';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { OrderSuccessOverlay } from '../components/OrderSuccessOverlay';
-import { PipRobotCompanion } from '../components/PipRobotCompanion';
 
 const ORDER_SUCCESS_ANIM_KEY = 'dhr_order_success_anim_id';
 
 export const OrderConfirmationPage: React.FC = () => {
-  const { lang, lastConfirmedOrder, navigate, interactiveExperience } = useStore();
+  const { lang, lastConfirmedOrder, navigate } = useStore();
   const t = useT(lang);
   const [copied, setCopied] = useState(false);
   const [showSuccessOverlay, setShowSuccessOverlay] = useState<boolean>(() => {
@@ -100,29 +99,8 @@ export const OrderConfirmationPage: React.FC = () => {
       <Breadcrumbs items={[{ label: t.confirmation.title }]} />
       <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-6 md:p-8 space-y-6 text-center shadow-sm">
         <div className="flex flex-col items-center gap-3">
-          {interactiveExperience.pipEnabled &&
-          interactiveExperience.pageVisibility.orderConfirmation ? (
-            <div className="flex flex-col items-center gap-2">
-              <PipRobotCompanion
-                expression="heart"
-                antennaState="success"
-                headMotion="rise"
-                size="md"
-                autoCycle={false}
-                statusMessage={
-                  lang === 'bn'
-                    ? 'অর্ডার সফলভাবে কনফার্ম হয়েছে!'
-                    : 'Your order is confirmed!'
-                }
-                statusTone="success"
-              />
-            </div>
-          ) : (
-            <>
-              <DeliveryTruckAnim />
-              <CheckboxAnim className="w-12 h-12" triggerKey={1} label={t.confirmation.title} />
-            </>
-          )}
+          <DeliveryTruckAnim />
+          <CheckboxAnim className="w-12 h-12" triggerKey={1} label={t.confirmation.title} />
         </div>
 
         <div className="space-y-2">
