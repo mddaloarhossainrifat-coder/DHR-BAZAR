@@ -212,8 +212,27 @@ svg {
   .dhr-loaded-parcel,
   .dhr-wheel-spin,
   .dhr-final-check,
-  .dhr-final-check-path {
+  .dhr-final-check-path,
+  .dhr-3d-turntable,
+  .dhr-3d-float,
+  .dhr-3d-shadow-pulse,
+  .dhr-3d-sheen-glide,
+  .dhr-3d-aura-breathe,
+  .dhr-3d-stage-enter,
+  .dhr-luxury-progress {
     animation: none !important;
+  }
+  .dhr-3d-turntable {
+    transform: rotateX(4deg) rotateY(0deg) !important;
+  }
+  .dhr-3d-sheen-glide {
+    opacity: 0.25 !important;
+    transform: none !important;
+  }
+  .dhr-luxury-progress {
+    transform: translateX(0%) !important;
+    width: 100% !important;
+    opacity: 0.65 !important;
   }
   .dhr-pickup-van,
   .dhr-parcel-box,
@@ -272,6 +291,90 @@ svg {
 
 .dhr-route-progress {
   animation: dhr-route-progress-kf 0.9s ease-in-out infinite;
+}
+
+/* Cinematic 3D Metallic & Glass Logo Loader (GPU-composited) */
+@keyframes dhr-3d-stage-enter-kf {
+  0% { opacity: 0; transform: translateY(8px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes dhr-3d-turntable-kf {
+  0% { transform: rotateX(6deg) rotateY(0deg); }
+  50% { transform: rotateX(6deg) rotateY(180deg); }
+  100% { transform: rotateX(6deg) rotateY(360deg); }
+}
+
+@keyframes dhr-3d-float-kf {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes dhr-3d-shadow-pulse-kf {
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.42; }
+  50% { transform: scaleX(0.86) scaleY(0.88); opacity: 0.24; }
+}
+
+@keyframes dhr-3d-sheen-glide-kf {
+  0% { transform: translateX(-135%) skewX(-22deg); opacity: 0; }
+  25% { opacity: 0.85; }
+  65% { opacity: 0.55; }
+  100% { transform: translateX(155%) skewX(-22deg); opacity: 0; }
+}
+
+@keyframes dhr-3d-aura-breathe-kf {
+  0%, 100% { transform: scale(0.96); opacity: 0.68; }
+  50% { transform: scale(1.06); opacity: 0.96; }
+}
+
+@keyframes dhr-luxury-progress-kf {
+  0% { transform: translateX(-110%); width: 34%; }
+  50% { transform: translateX(48%); width: 52%; }
+  100% { transform: translateX(270%); width: 30%; }
+}
+
+.dhr-3d-stage-enter {
+  animation: dhr-3d-stage-enter-kf 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dhr-3d-perspective {
+  perspective: 980px;
+}
+
+.dhr-3d-float {
+  will-change: transform;
+  animation: dhr-3d-float-kf 3.8s ease-in-out infinite;
+}
+
+.dhr-3d-turntable {
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: dhr-3d-turntable-kf var(--dhr-3d-spin-dur, 6.2s) linear infinite;
+}
+
+.dhr-3d-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.dhr-3d-shadow-pulse {
+  will-change: transform, opacity;
+  animation: dhr-3d-shadow-pulse-kf 3.8s ease-in-out infinite;
+}
+
+.dhr-3d-sheen-glide {
+  will-change: transform, opacity;
+  animation: dhr-3d-sheen-glide-kf 3.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.dhr-3d-aura-breathe {
+  will-change: transform, opacity;
+  animation: dhr-3d-aura-breathe-kf 4s ease-in-out infinite;
+}
+
+.dhr-luxury-progress {
+  will-change: transform;
+  animation: dhr-luxury-progress-kf 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* Order Success Cartoon Sequence (finite GPU-composited transform + opacity) */
