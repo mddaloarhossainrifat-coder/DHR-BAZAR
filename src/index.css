@@ -213,20 +213,26 @@ svg {
   .dhr-wheel-spin,
   .dhr-final-check,
   .dhr-final-check-path,
-  .dhr-3d-turntable,
-  .dhr-3d-float,
+  .dhr-cinematic-light-bloom,
+  .dhr-logo-cinematic-reveal,
+  .dhr-logo-gentle-float,
+  .dhr-logo-surface-sheen,
+  .dhr-light-trail-a,
+  .dhr-light-trail-b,
+  .dhr-particle-drift,
+  .dhr-text-reveal,
   .dhr-3d-shadow-pulse,
-  .dhr-3d-sheen-glide,
-  .dhr-3d-aura-breathe,
-  .dhr-3d-stage-enter,
   .dhr-luxury-progress {
     animation: none !important;
   }
-  .dhr-3d-turntable {
-    transform: rotateX(4deg) rotateY(0deg) !important;
-  }
-  .dhr-3d-sheen-glide {
+  .dhr-logo-surface-sheen,
+  .dhr-light-trail-a,
+  .dhr-light-trail-b {
     opacity: 0.25 !important;
+    transform: none !important;
+  }
+  .dhr-text-reveal {
+    opacity: 1 !important;
     transform: none !important;
   }
   .dhr-luxury-progress {
@@ -293,38 +299,71 @@ svg {
   animation: dhr-route-progress-kf 0.9s ease-in-out infinite;
 }
 
-/* Cinematic 3D Metallic & Glass Logo Loader (GPU-composited) */
-@keyframes dhr-3d-stage-enter-kf {
-  0% { opacity: 0; transform: translateY(8px) scale(0.95); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+/* Cinematic Official Logo Reveal Animation (GPU-composited) */
+@keyframes dhr-cinematic-light-bloom-kf {
+  0% { opacity: 0.2; transform: scale(0.84); }
+  50% { opacity: 0.95; transform: scale(1.03); }
+  100% { opacity: 0.82; transform: scale(1); }
 }
 
-@keyframes dhr-3d-turntable-kf {
-  0% { transform: rotateX(6deg) rotateY(0deg); }
-  50% { transform: rotateX(6deg) rotateY(180deg); }
-  100% { transform: rotateX(6deg) rotateY(360deg); }
+@keyframes dhr-logo-cinematic-reveal-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, -38px) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
-@keyframes dhr-3d-float-kf {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
+@keyframes dhr-logo-gentle-float-kf {
+  0%, 100% { transform: translate3d(0, 0px, 0); }
+  50% { transform: translate3d(0, -5px, 0); }
+}
+
+@keyframes dhr-logo-surface-sheen-kf {
+  0% { transform: translateX(-130%) skewX(-20deg); opacity: 0; }
+  22% { opacity: 0.9; }
+  68% { opacity: 0.7; }
+  100% { transform: translateX(145%) skewX(-20deg); opacity: 0; }
+}
+
+@keyframes dhr-light-trail-orbit-kf {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -760; }
+}
+
+@keyframes dhr-light-trail-orbit-rev-kf {
+  0% { stroke-dashoffset: -180; }
+  100% { stroke-dashoffset: 580; }
+}
+
+@keyframes dhr-particle-drift-kf {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(0.9);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translate3d(4px, -12px, 0) scale(1.12);
+    opacity: 0.58;
+  }
+}
+
+@keyframes dhr-text-reveal-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @keyframes dhr-3d-shadow-pulse-kf {
   0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.42; }
-  50% { transform: scaleX(0.86) scaleY(0.88); opacity: 0.24; }
-}
-
-@keyframes dhr-3d-sheen-glide-kf {
-  0% { transform: translateX(-135%) skewX(-22deg); opacity: 0; }
-  25% { opacity: 0.85; }
-  65% { opacity: 0.55; }
-  100% { transform: translateX(155%) skewX(-22deg); opacity: 0; }
-}
-
-@keyframes dhr-3d-aura-breathe-kf {
-  0%, 100% { transform: scale(0.96); opacity: 0.68; }
-  50% { transform: scale(1.06); opacity: 0.96; }
+  50% { transform: scaleX(0.88) scaleY(0.9); opacity: 0.24; }
 }
 
 @keyframes dhr-luxury-progress-kf {
@@ -333,43 +372,62 @@ svg {
   100% { transform: translateX(270%); width: 30%; }
 }
 
-.dhr-3d-stage-enter {
-  animation: dhr-3d-stage-enter-kf 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+.dhr-cinematic-light-bloom {
+  will-change: transform, opacity;
+  animation: dhr-cinematic-light-bloom-kf 2.8s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .dhr-3d-perspective {
-  perspective: 980px;
+  perspective: 920px;
 }
 
-.dhr-3d-float {
+.dhr-logo-cinematic-reveal {
+  will-change: transform, opacity;
+  animation: dhr-logo-cinematic-reveal-kf 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dhr-logo-gentle-float {
   will-change: transform;
-  animation: dhr-3d-float-kf 3.8s ease-in-out infinite;
+  animation: dhr-logo-gentle-float-kf 4.2s ease-in-out infinite;
 }
 
-.dhr-3d-turntable {
-  transform-style: preserve-3d;
-  will-change: transform;
-  animation: dhr-3d-turntable-kf var(--dhr-3d-spin-dur, 6.2s) linear infinite;
+.dhr-logo-surface-sheen {
+  will-change: transform, opacity;
+  animation: dhr-logo-surface-sheen-kf 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation-delay: 0.35s;
 }
 
-.dhr-3d-face {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+.dhr-logo-masked-overlay {
+  opacity: 0;
+}
+
+@supports ((mask-image: url("")) or (-webkit-mask-image: url(""))) {
+  .dhr-logo-masked-overlay {
+    opacity: 1;
+  }
+}
+
+.dhr-light-trail-a {
+  animation: dhr-light-trail-orbit-kf var(--dhr-trail-dur, 4.4s) linear infinite;
+}
+
+.dhr-light-trail-b {
+  animation: dhr-light-trail-orbit-rev-kf var(--dhr-trail-dur-b, 5.8s) linear infinite;
+}
+
+.dhr-particle-drift {
+  will-change: transform, opacity;
+  animation: dhr-particle-drift-kf 6.2s ease-in-out infinite;
+}
+
+.dhr-text-reveal {
+  will-change: transform, opacity;
+  animation: dhr-text-reveal-kf 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .dhr-3d-shadow-pulse {
   will-change: transform, opacity;
-  animation: dhr-3d-shadow-pulse-kf 3.8s ease-in-out infinite;
-}
-
-.dhr-3d-sheen-glide {
-  will-change: transform, opacity;
-  animation: dhr-3d-sheen-glide-kf 3.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-.dhr-3d-aura-breathe {
-  will-change: transform, opacity;
-  animation: dhr-3d-aura-breathe-kf 4s ease-in-out infinite;
+  animation: dhr-3d-shadow-pulse-kf 4.2s ease-in-out infinite;
 }
 
 .dhr-luxury-progress {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { DEFAULT_LOADING_EXPERIENCE } from '../data/initialData';
 import { Language, LoadingExperienceSettings, LoadingSpeed } from '../types';
@@ -13,13 +13,27 @@ function speedToDuration(speed: LoadingSpeed): string {
   return '1.3s';
 }
 
-function speedTo3dSpinDuration(speed: LoadingSpeed): string {
-  if (speed === 'slow') return '8.4s';
-  if (speed === 'fast') return '4.2s';
-  return '6.2s';
+function speedToTrailDuration(speed: LoadingSpeed): { primary: string; secondary: string } {
+  if (speed === 'slow') return { primary: '6.2s', secondary: '7.8s' };
+  if (speed === 'fast') return { primary: '3.1s', secondary: '4.1s' };
+  return { primary: '4.4s', secondary: '5.8s' };
 }
 
-const RIM_DEPTH_OFFSETS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5];
+const AMBIENT_PARTICLES: {
+  top: string;
+  left: string;
+  size: number;
+  delay: string;
+  duration: string;
+}[] = [
+  { top: '22%', left: '20%', size: 4, delay: '0s', duration: '6.4s' },
+  { top: '30%', left: '78%', size: 3, delay: '1.1s', duration: '5.6s' },
+  { top: '58%', left: '16%', size: 3, delay: '0.6s', duration: '7.1s' },
+  { top: '64%', left: '82%', size: 4, delay: '1.9s', duration: '6.0s' },
+  { top: '18%', left: '54%', size: 3, delay: '2.4s', duration: '6.8s' },
+  { top: '72%', left: '34%', size: 3, delay: '0.9s', duration: '5.4s' },
+  { top: '42%', left: '88%', size: 2.5, delay: '1.5s', duration: '6.6s' },
+];
 
 interface BrandedSplashCardProps {
   config: LoadingExperienceSettings;
@@ -32,6 +46,10 @@ export const BrandedSplashCard: React.FC<BrandedSplashCardProps> = ({
   lang,
   compact = false,
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const gradAId = `dhr-trail-grad-a-${uid}`;
+  const gradBId = `dhr-trail-grad-b-${uid}`;
+
   const isMidnight = config.style === 'midnight_crest';
   const isGlass = config.style === 'glass_minimal';
 
@@ -75,107 +93,15 @@ export const BrandedSplashCard: React.FC<BrandedSplashCardProps> = ({
   const tagline = lang === 'bn' ? normalizedTaglineBn : normalizedTaglineEn;
 
   const durationCss = speedToDuration(config.speed || 'normal');
-  const spinDurationCss = speedTo3dSpinDuration(config.speed || 'normal');
+  const trailDurations = speedToTrailDuration(config.speed || 'normal');
 
   const canvasBackdrop = isMidnight
-    ? `radial-gradient(circle at 50% 42%, #17345A 0%, ${bgColor} 58%, #071426 100%)`
+    ? `radial-gradient(ellipse 85% 75% at 50% 42%, #17345A 0%, ${bgColor} 58%, #071426 100%)`
     : isGlass
-    ? `radial-gradient(circle at 50% 42%, #FFFFFF 0%, ${bgColor} 52%, #E5EEF9 100%)`
+    ? `radial-gradient(ellipse 85% 75% at 50% 42%, #FFFFFF 0%, ${bgColor} 52%, #E5EEF9 100%)`
     : isDefaultCreamBg
-    ? 'radial-gradient(circle at 50% 41%, #FFFDF8 0%, #FAF3E6 48%, #F3EBDD 100%)'
-    : `radial-gradient(circle at 50% 41%, #FFFDF8 0%, ${bgColor} 55%, #F3EBDD 100%)`;
-
-  const metallicRimGradient = isMidnight
-    ? 'linear-gradient(135deg, #475569 0%, #CBD5E1 26%, #1E293B 50%, #94A3B8 74%, #334155 100%)'
-    : 'linear-gradient(135deg, #CBB186 0%, #FFFDF8 24%, #9A7847 48%, #EFE2CB 74%, #B08E59 100%)';
-
-  const bezelConicGradient = isMidnight
-    ? 'conic-gradient(from 32deg, #64748B, #F8FAFC, #334155, #BAE6FD, #1E293B, #E2E8F0, #64748B)'
-    : 'conic-gradient(from 32deg, #D8C29C, #FFFDF8, #A88652, #F3EBDD, #8E6D3D, #FFF9EE, #D8C29C)';
-
-  const glassLensGradient = isMidnight
-    ? 'linear-gradient(148deg, rgba(22, 46, 80, 0.94) 0%, rgba(10, 25, 48, 0.9) 54%, rgba(30, 62, 104, 0.92) 100%)'
-    : 'linear-gradient(148deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 253, 248, 0.84) 48%, rgba(243, 235, 221, 0.9) 100%)';
-
-  const emblemSizeClass = compact
-    ? 'w-28 h-28'
-    : 'w-36 h-36 sm:w-44 sm:h-44';
-
-  const renderMedallionFace = (isBack: boolean) => (
-    <div
-      style={{
-        transform: isBack
-          ? 'rotateY(180deg) translateZ(5.5px)'
-          : 'translateZ(5.5px)',
-        background: bezelConicGradient,
-        boxShadow: isMidnight
-          ? '0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.55)'
-          : '0 14px 34px rgba(122, 78, 45, 0.16), inset 0 1px 2px rgba(255, 255, 255, 0.9)',
-      }}
-      className="dhr-3d-face absolute inset-0 rounded-full p-[5px] sm:p-[6px] flex items-center justify-center"
-    >
-      {/* Inner Metallic Chamfer Lip */}
-      <div
-        style={{
-          background: glassLensGradient,
-          boxShadow: isMidnight
-            ? 'inset 0 2px 10px rgba(0, 0, 0, 0.55), inset 0 -1px 4px rgba(186, 230, 253, 0.3)'
-            : 'inset 0 2px 10px rgba(122, 78, 45, 0.12), inset 0 -2px 8px rgba(255, 255, 255, 0.95)',
-        }}
-        className={`relative w-full h-full rounded-full overflow-hidden flex items-center justify-center border ${
-          isMidnight ? 'border-sky-200/30' : 'border-white/90'
-        }`}
-      >
-        {/* Subtle Glass Dome Upper Arc Reflection */}
-        <div
-          aria-hidden="true"
-          style={{
-            background: isMidnight
-              ? 'radial-gradient(ellipse at 50% -10%, rgba(255, 255, 255, 0.28) 0%, rgba(186, 230, 253, 0.08) 46%, transparent 66%)'
-              : 'radial-gradient(ellipse at 50% -8%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 253, 248, 0.45) 44%, transparent 68%)',
-          }}
-          className="absolute inset-0 pointer-events-none rounded-full"
-        />
-
-        {/* Delicate Inner Hairline Frame */}
-        <div
-          aria-hidden="true"
-          className={`absolute inset-[5px] rounded-full border pointer-events-none ${
-            isMidnight ? 'border-white/15' : 'border-[#9A7847]/20'
-          }`}
-        />
-
-        {/* Official DHR Bazar Logo (Preserved Authentic Proportions) */}
-        <img
-          src={effectiveLogo}
-          alt={title}
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const fallback = isMidnight ? OFFICIAL_LOGO_LIGHT : OFFICIAL_LOGO_DARK;
-            if (!e.currentTarget.src.endsWith(fallback)) {
-              e.currentTarget.src = fallback;
-            }
-          }}
-          className={`relative z-10 w-[80%] h-auto max-h-[58%] object-contain select-none ${
-            isMidnight
-              ? 'drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]'
-              : 'drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]'
-          }`}
-        />
-
-        {/* Specular Crystal Glass Sheen Sweep */}
-        <div
-          aria-hidden="true"
-          style={{
-            background: isMidnight
-              ? 'linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.34) 50%, transparent 85%)'
-              : 'linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.78) 50%, transparent 85%)',
-          }}
-          className="dhr-3d-sheen-glide absolute inset-y-0 w-[62%] left-0 z-20 pointer-events-none"
-        />
-      </div>
-    </div>
-  );
+    ? 'radial-gradient(ellipse 85% 75% at 50% 42%, #FFFDF8 0%, #FAF4EA 50%, #F3EBDD 100%)'
+    : `radial-gradient(ellipse 85% 75% at 50% 42%, #FFFDF8 0%, ${bgColor} 55%, #F3EBDD 100%)`;
 
   return (
     <div
@@ -185,14 +111,15 @@ export const BrandedSplashCard: React.FC<BrandedSplashCardProps> = ({
           backgroundImage: canvasBackdrop,
           color: textColor,
           '--dhr-loader-dur': durationCss,
-          '--dhr-3d-spin-dur': spinDurationCss,
+          '--dhr-trail-dur': trailDurations.primary,
+          '--dhr-trail-dur-b': trailDurations.secondary,
         } as React.CSSProperties
       }
       className={`relative flex flex-col items-center justify-center text-center select-none overflow-hidden ${
         compact ? 'w-full h-full min-h-[270px] rounded-2xl p-5' : 'w-full h-full p-6'
       }`}
     >
-      {/* Subtle Circular Ambient Light Halo Behind the 3D Object */}
+      {/* 1. Soft Cinematic Overhead Spotlight & Warm Stage Illumination */}
       <div
         aria-hidden="true"
         className="absolute inset-0 flex items-center justify-center pointer-events-none"
@@ -200,113 +127,217 @@ export const BrandedSplashCard: React.FC<BrandedSplashCardProps> = ({
         <div
           style={{
             background: isMidnight
-              ? `radial-gradient(circle, ${accentColor}38 0%, rgba(56,189,248,0.08) 42%, transparent 70%)`
-              : 'radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(236,219,189,0.52) 38%, rgba(243,235,221,0.16) 62%, transparent 75%)',
+              ? `radial-gradient(ellipse 68% 58% at 50% 42%, ${accentColor}2e 0%, rgba(56, 189, 248, 0.08) 46%, transparent 74%)`
+              : 'radial-gradient(ellipse 68% 58% at 50% 42%, rgba(255, 255, 255, 0.98) 0%, rgba(232, 212, 178, 0.42) 40%, rgba(243, 235, 221, 0.14) 64%, transparent 78%)',
           }}
-          className={`dhr-3d-aura-breathe rounded-full -translate-y-8 ${
-            compact ? 'w-56 h-56' : 'w-72 h-72 sm:w-96 sm:h-96'
+          className={`dhr-cinematic-light-bloom ${
+            compact ? 'w-64 h-48' : 'w-[340px] sm:w-[480px] h-64 sm:h-80'
           }`}
         />
       </div>
 
-      {/* Main Centered Stage */}
+      {/* 5. Subtle Atmospheric Depth Particles */}
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
+        {AMBIENT_PARTICLES.map((particle, idx) => (
+          <span
+            key={idx}
+            style={{
+              top: particle.top,
+              left: particle.left,
+              width: `${particle.size}px`,
+              height: `${particle.size}px`,
+              animationDelay: particle.delay,
+              animationDuration: particle.duration,
+              backgroundColor: isMidnight
+                ? 'rgba(186, 230, 253, 0.55)'
+                : 'rgba(154, 120, 71, 0.34)',
+              boxShadow: isMidnight
+                ? '0 0 8px rgba(56, 189, 248, 0.45)'
+                : '0 0 8px rgba(216, 194, 156, 0.55)',
+            }}
+            className="dhr-particle-drift absolute rounded-full"
+          />
+        ))}
+      </div>
+
+      {/* Main Centered Reveal Stage */}
       <div
-        className={`dhr-3d-stage-enter relative z-10 flex flex-col items-center ${
-          compact ? 'gap-3.5 px-5 py-4' : 'gap-5 sm:gap-6 px-6 py-8'
+        className={`relative z-10 flex flex-col items-center ${
+          compact ? 'gap-3.5 px-4 py-4' : 'gap-5 sm:gap-6 px-5 py-7'
         } ${
           isGlass
-            ? 'rounded-3xl bg-white/65 backdrop-blur-xl border border-white/90 shadow-[0_20px_50px_rgba(31,26,22,0.08)]'
+            ? 'rounded-3xl bg-white/60 backdrop-blur-xl border border-white/85 shadow-[0_20px_50px_rgba(31,26,22,0.07)]'
             : isMidnight
-            ? 'rounded-3xl bg-white/[0.03] border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.4)]'
+            ? 'rounded-3xl bg-white/[0.02] border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.35)]'
             : ''
         }`}
       >
-        {/* 3D Medallion Stage + Circular Light Effect */}
-        <div className="relative flex flex-col items-center justify-center">
-          {/* Subtle Circular Halo Ring Framing the Rotating Emblem */}
-          <div
+        {/* Logo Depth Reveal + 3D Orbital Light Trails (Behind/Around) + Surface Reflection */}
+        <div className="dhr-3d-perspective relative flex flex-col items-center justify-center">
+          {/* 3. Elegant 3D Elliptical Light Trails Sweeping Behind & Around Logo */}
+          <svg
             aria-hidden="true"
-            style={{
-              borderColor: isMidnight ? `${accentColor}40` : 'rgba(154, 120, 71, 0.22)',
-              boxShadow: isMidnight
-                ? `0 0 36px ${accentColor}26`
-                : '0 0 42px rgba(216, 194, 156, 0.35), inset 0 0 24px rgba(255, 255, 255, 0.75)',
-            }}
-            className={`absolute rounded-full border pointer-events-none ${
-              compact ? 'w-36 h-36' : 'w-44 h-44 sm:w-52 sm:h-52'
+            viewBox="0 0 380 150"
+            fill="none"
+            className={`absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[2] ${
+              compact ? 'w-[245px] h-[96px]' : 'w-[290px] sm:w-[390px] h-[115px] sm:h-[150px]'
             }`}
-          />
+          >
+            <defs>
+              <linearGradient id={gradAId} x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop
+                  offset="0%"
+                  stopColor={isMidnight ? '#38BDF8' : '#C8A977'}
+                  stopOpacity="0.1"
+                />
+                <stop
+                  offset="50%"
+                  stopColor={isMidnight ? '#E0F2FE' : '#9A7847'}
+                  stopOpacity="0.85"
+                />
+                <stop
+                  offset="100%"
+                  stopColor={isMidnight ? '#38BDF8' : '#FFFDF8'}
+                  stopOpacity="0.95"
+                />
+              </linearGradient>
+              <linearGradient id={gradBId} x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop
+                  offset="0%"
+                  stopColor={isMidnight ? '#7DD3FC' : '#D9C096'}
+                  stopOpacity="0.15"
+                />
+                <stop
+                  offset="55%"
+                  stopColor={isMidnight ? '#BAE6FD' : '#B5925B'}
+                  stopOpacity="0.65"
+                />
+                <stop
+                  offset="100%"
+                  stopColor={isMidnight ? '#F8FAFC' : '#FFFDF8'}
+                  stopOpacity="0.8"
+                />
+              </linearGradient>
+            </defs>
 
-          {/* Optional Accent Motion Ring / Orbit Pearls */}
-          {config.animationStyle === 'pulse_ring' && (
-            <span
-              aria-hidden="true"
-              style={{ borderColor: isMidnight ? `${accentColor}66` : 'rgba(154, 120, 71, 0.32)' }}
-              className={`dhr-pulse-ring absolute rounded-full border pointer-events-none ${
-                compact ? 'w-36 h-36' : 'w-44 h-44 sm:w-52 sm:h-52'
-              }`}
+            {/* Ambient Soft Under-Glow Trail A */}
+            <ellipse
+              cx="190"
+              cy="75"
+              rx="168"
+              ry="28"
+              pathLength={760}
+              transform="rotate(-9 190 75)"
+              stroke={isMidnight ? '#38BDF8' : '#C8A977'}
+              strokeOpacity="0.22"
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray="130 630"
+              className="dhr-light-trail-a"
             />
-          )}
+            {/* Crisp Primary 3D Light Ribbon A */}
+            <ellipse
+              cx="190"
+              cy="75"
+              rx="168"
+              ry="28"
+              pathLength={760}
+              transform="rotate(-9 190 75)"
+              stroke={`url(#${gradAId})`}
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeDasharray="130 630"
+              className="dhr-light-trail-a"
+            />
 
-          {config.animationStyle === 'orbit_dots' && (
-            <div
-              aria-hidden="true"
-              className={`dhr-orbit-spin absolute pointer-events-none ${
-                compact ? 'w-36 h-36' : 'w-44 h-44 sm:w-52 sm:h-52'
-              }`}
-            >
-              <span
-                style={{ backgroundColor: isMidnight ? accentColor : '#9A7847' }}
-                className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full shadow-sm"
-              />
-              <span
-                style={{ backgroundColor: isMidnight ? accentColor : '#CBB186' }}
-                className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full opacity-75"
-              />
-            </div>
-          )}
+            {/* Secondary Counter-Angled 3D Light Ribbon B */}
+            <ellipse
+              cx="190"
+              cy="75"
+              rx="154"
+              ry="24"
+              pathLength={760}
+              transform="rotate(8 190 75)"
+              stroke={`url(#${gradBId})`}
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeDasharray="95 665"
+              className="dhr-light-trail-b"
+            />
+          </svg>
 
-          {/* Floating Levitation Wrapper + 3D Perspective Turntable */}
-          <div className="dhr-3d-float dhr-3d-perspective relative z-10 flex items-center justify-center">
-            <div className={`dhr-3d-turntable relative ${emblemSizeClass}`}>
-              {/* Extruded 3D Metallic Rim Thickness Layers */}
-              {RIM_DEPTH_OFFSETS.map((zOffset) => (
+          {/* 2 & 6. Official Unframed Logo Reveal + Gentle Floating Depth */}
+          <div className="dhr-logo-cinematic-reveal relative z-10">
+            <div className="dhr-logo-gentle-float relative">
+              <div
+                className={`relative ${
+                  compact ? 'w-40' : 'w-48 sm:w-64 md:w-[272px]'
+                }`}
+              >
+                <img
+                  src={effectiveLogo}
+                  alt={title}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    const fallback = isMidnight ? OFFICIAL_LOGO_LIGHT : OFFICIAL_LOGO_DARK;
+                    if (!e.currentTarget.src.endsWith(fallback)) {
+                      e.currentTarget.src = fallback;
+                    }
+                  }}
+                  className={`block w-full h-auto object-contain select-none ${
+                    isMidnight
+                      ? 'drop-shadow-[0_12px_22px_rgba(0,0,0,0.48)]'
+                      : 'drop-shadow-[0_10px_18px_rgba(31,26,22,0.11)]'
+                  }`}
+                />
+
+                {/* 4. Sophisticated Moving Light Reflection Masked Strictly Across Logo Strokes */}
                 <div
-                  key={zOffset}
                   aria-hidden="true"
                   style={{
-                    transform: `translateZ(${zOffset}px)`,
-                    background: metallicRimGradient,
+                    WebkitMaskImage: `url(${effectiveLogo})`,
+                    maskImage: `url(${effectiveLogo})`,
+                    WebkitMaskSize: 'contain',
+                    maskSize: 'contain',
+                    WebkitMaskRepeat: 'no-repeat',
+                    maskRepeat: 'no-repeat',
+                    WebkitMaskPosition: 'center',
+                    maskPosition: 'center',
                   }}
-                  className="absolute inset-0 rounded-full opacity-95 pointer-events-none"
-                />
-              ))}
-
-              {/* Front & Back Crystal Glass + Official Logo Plates */}
-              {renderMedallionFace(false)}
-              {renderMedallionFace(true)}
+                  className="dhr-logo-masked-overlay absolute inset-0 z-10 pointer-events-none overflow-hidden"
+                >
+                  <div
+                    style={{
+                      background: isMidnight
+                        ? 'linear-gradient(108deg, transparent 18%, rgba(255, 255, 255, 0.72) 48%, rgba(186, 230, 253, 0.45) 56%, transparent 80%)'
+                        : 'linear-gradient(108deg, transparent 18%, rgba(255, 253, 248, 0.85) 48%, rgba(216, 194, 156, 0.62) 56%, transparent 80%)',
+                    }}
+                    className="dhr-logo-surface-sheen absolute inset-y-0 left-0 w-[56%]"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Soft Studio Contact Shadow Beneath Floating 3D Emblem */}
+          {/* 6. Realistic Soft Contact Shadow Beneath Floating Logo */}
           <div
             aria-hidden="true"
             style={{
               background: isMidnight
-                ? 'radial-gradient(ellipse at center, rgba(0,0,0,0.65) 0%, transparent 72%)'
-                : 'radial-gradient(ellipse at center, rgba(122,78,45,0.24) 0%, rgba(122,78,45,0.08) 46%, transparent 74%)',
+                ? 'radial-gradient(ellipse at center, rgba(0,0,0,0.58) 0%, transparent 72%)'
+                : 'radial-gradient(ellipse at center, rgba(122,78,45,0.19) 0%, rgba(122,78,45,0.06) 48%, transparent 74%)',
             }}
-            className={`dhr-3d-shadow-pulse rounded-full pointer-events-none ${
-              compact ? 'w-20 h-3 mt-2' : 'w-28 sm:w-32 h-3.5 mt-3.5'
+            className={`dhr-3d-shadow-pulse rounded-full pointer-events-none relative z-[5] ${
+              compact ? 'w-32 h-2.5 mt-3' : 'w-44 sm:w-56 h-3 mt-4'
             }`}
           />
         </div>
 
-        {/* Brand Display Title & Subtitle */}
+        {/* 7 & 8. Staggered Reveal Typography & Subtle Loading Indicator */}
         <div className="space-y-1.5 max-w-xs">
           <div
-            style={{ color: textColor }}
-            className={`font-display font-bold tracking-[0.2em] ${
+            style={{ color: textColor, animationDelay: '220ms' }}
+            className={`dhr-text-reveal font-display font-bold tracking-[0.22em] ${
               compact ? 'text-sm' : 'text-lg sm:text-xl'
             }`}
           >
@@ -314,8 +345,8 @@ export const BrandedSplashCard: React.FC<BrandedSplashCardProps> = ({
           </div>
           {tagline && (
             <div
-              style={{ color: textColor }}
-              className={`opacity-70 font-medium tracking-[0.04em] leading-snug ${
+              style={{ color: textColor, animationDelay: '340ms' }}
+              className={`dhr-text-reveal opacity-70 font-medium tracking-[0.04em] leading-snug ${
                 compact ? 'text-[11px]' : 'text-xs sm:text-[13px]'
               }`}
             >
@@ -330,14 +361,17 @@ export const BrandedSplashCard: React.FC<BrandedSplashCardProps> = ({
             backgroundColor: isMidnight
               ? 'rgba(248, 250, 252, 0.14)'
               : 'rgba(122, 78, 45, 0.13)',
+            animationDelay: '420ms',
           }}
-          className={`${compact ? 'w-36' : 'w-44 sm:w-52'} h-[3px] rounded-full overflow-hidden relative`}
+          className={`dhr-text-reveal ${
+            compact ? 'w-36' : 'w-44 sm:w-52'
+          } h-[2.5px] rounded-full overflow-hidden relative`}
         >
           <div
             style={{
               background: isMidnight
                 ? `linear-gradient(90deg, transparent, ${accentColor}, #E0F2FE, transparent)`
-                : `linear-gradient(90deg, ${accentColor}, #B08E59, ${accentColor})`,
+                : `linear-gradient(90deg, ${accentColor}, #C8A977, ${accentColor})`,
             }}
             className="dhr-luxury-progress h-full rounded-full"
           />
@@ -369,7 +403,7 @@ export const BrandedSplashScreen: React.FC = () => {
       setDismissed(true);
       return;
     }
-    const minMs = Math.min(2400, Math.max(0, Number(cfg.minDurationMs) || 650));
+    const minMs = Math.min(2400, Math.max(0, Number(cfg.minDurationMs) || 950));
     const t = window.setTimeout(() => setMinElapsed(true), minMs);
     // Hard safety cap so splash never hangs even on degraded offline connections
     const maxCap = window.setTimeout(() => setMinElapsed(true), 2800);

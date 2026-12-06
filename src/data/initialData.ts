@@ -571,7 +571,7 @@ export const DEFAULT_SETTINGS: AllSettings = {
     textColor: '#1F1A16',
     animationStyle: 'pulse_ring',
     speed: 'normal',
-    minDurationMs: 650,
+    minDurationMs: 950,
     showInitialSplash: true,
     routeBarEnabled: true,
     skeletonEnabled: true,
