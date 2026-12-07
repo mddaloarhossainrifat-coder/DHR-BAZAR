@@ -19,6 +19,7 @@ import { DEFAULT_SETTINGS, THEME_PRESETS } from '../../data/initialData';
 import { createStaffAuthAccount, firebaseConfig } from '../../firebase';
 import { BagArrowAnim, BoxDelAnim, BoxOpenAnim, CartLottieAnim, CheckboxAnim, SearchLottieAnim, WhatsAppLottieAnim } from '../../components/Animations';
 import { BrandLogo } from '../../components/BrandLogo';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 import {
   clearAuditLogsAdmin,
   deleteAdminInviteDoc,
@@ -1467,8 +1468,14 @@ export const AdminLogoPanel: React.FC = () => {
           onClick={handleSave}
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
-          <Check className="w-4 h-4" />
-          <span>{saving ? 'Saving...' : 'Save Logo Settings'}</span>
+          {saving ? (
+            <ActionButtonLoader inverted label="Saving..." />
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>Save Logo Settings</span>
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -1501,7 +1508,7 @@ const ALL_MODULES: { key: AdminModuleKey; label: string }[] = [
   { key: 'sections', label: 'হোমপেজ ও মেনু' },
   { key: 'menuDesign', label: 'মেনু ডিজাইন ম্যানেজার' },
   { key: 'interactiveExperience', label: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স' },
-  { key: 'loadingExperience', label: 'লোডিং ও স্কেলেটন' },
+  { key: 'loadingExperience', label: 'লোডিং স্ক্রিন সেটিংস' },
   { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং' },
   { key: 'locations', label: 'লোকেশন' },
   { key: 'delivery', label: 'ডেলিভারি চার্জ' },

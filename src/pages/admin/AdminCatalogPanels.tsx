@@ -55,6 +55,7 @@ import { Banner, Category, Coupon, Product, ProductAttribute } from '../../types
 import { BoxDelAnim } from '../../components/Animations';
 import { ProductMediaUploader } from '../../components/admin/ProductMediaUploader';
 import { DhrAiAssistantPanel } from '../../components/admin/DhrAiAssistantPanel';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 
 const PRODUCT_DRAFT_STORAGE_KEY = 'dhr_admin_product_draft_v1';
 
@@ -1132,9 +1133,9 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
             >
-              {saving ? 'Saving...' : t.common.saveChanges}
+              {saving ? <ActionButtonLoader inverted label="Saving..." /> : t.common.saveChanges}
             </button>
             <button
               type="button"

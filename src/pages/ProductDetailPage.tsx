@@ -13,7 +13,7 @@ import { useT } from '../i18n/translations';
 import { submitProductReview, uploadProductMedia } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BagArrowAnim, CheckboxAnim } from '../components/Animations';
-import { ProductDetailSkeleton } from '../components/BrandedLoader';
+import { ActionButtonLoader, ProductDetailSkeleton } from '../components/BrandedLoader';
 
 export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }) => {
   const {
@@ -658,16 +658,14 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               <div className="flex flex-wrap items-center gap-2">
                 {reviewImages.length < 3 && (
                   <label className="px-3 py-1.5 rounded-lg bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--dhr-surface)]">
-                    <ImagePlus className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
-                    <span>
-                      {uploadingPhoto
-                        ? lang === 'bn'
-                          ? 'আপলোড হচ্ছে...'
-                          : 'Uploading...'
-                        : lang === 'bn'
-                        ? 'ছবি যোগ করুন'
-                        : 'Add Photo'}
-                    </span>
+                    {uploadingPhoto ? (
+                      <ActionButtonLoader label={lang === 'bn' ? 'আপলোড হচ্ছে...' : 'Uploading...'} />
+                    ) : (
+                      <>
+                        <ImagePlus className="w-3.5 h-3.5 text-[var(--dhr-accent)]" />
+                        <span>{lang === 'bn' ? 'ছবি যোগ করুন' : 'Add Photo'}</span>
+                      </>
+                    )}
                     <input
                       type="file"
                       accept="image/*"
@@ -698,14 +696,20 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
                 disabled={submittingReview || uploadingPhoto}
                 className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
-                <CheckboxAnim
-                  className="w-4 h-4 shrink-0"
-                  inverted
-                  triggerKey={reviewKey}
-                  playOnClick={false}
-                  label={t.product.submitReview}
-                />
-                <span>{t.product.submitReview}</span>
+                {submittingReview ? (
+                  <ActionButtonLoader inverted label={t.common.loading} />
+                ) : (
+                  <>
+                    <CheckboxAnim
+                      className="w-4 h-4 shrink-0"
+                      inverted
+                      triggerKey={reviewKey}
+                      playOnClick={false}
+                      label={t.product.submitReview}
+                    />
+                    <span>{t.product.submitReview}</span>
+                  </>
+                )}
               </button>
             </form>
           )}

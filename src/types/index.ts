@@ -613,10 +613,93 @@ export interface BuilderDesignTokens {
   cardShadow: 'none' | 'subtle' | 'elevated';
 }
 
+export type VisualBreakpointKey = 'desktop' | 'tablet' | 'mobile';
+
+export interface VisualElementStyleProps {
+  // Layout & Positioning
+  offsetX?: number;
+  offsetY?: number;
+  widthPx?: number | null;
+  heightPx?: number | null;
+  marginTopPx?: number | null;
+  marginRightPx?: number | null;
+  marginBottomPx?: number | null;
+  marginLeftPx?: number | null;
+  paddingTopPx?: number | null;
+  paddingRightPx?: number | null;
+  paddingBottomPx?: number | null;
+  paddingLeftPx?: number | null;
+  zIndex?: number | null;
+  displayMode?: 'default' | 'block' | 'flex' | 'inline-flex' | 'none';
+  // Typography
+  fontFamily?: 'inherit' | 'editorial' | 'modern' | 'classic' | 'mono';
+  fontSizePx?: number | null;
+  fontWeight?: '300' | '400' | '500' | '600' | '700' | '800';
+  lineHeight?: number | null;
+  letterSpacingEm?: number | null;
+  textAlign?: 'left' | 'center' | 'right' | 'justify';
+  color?: string;
+  opacity?: number | null;
+  // Background, Borders & Images
+  backgroundColor?: string;
+  gradientBg?: string;
+  borderWidthPx?: number | null;
+  borderStyle?: 'solid' | 'dashed' | 'dotted' | 'none';
+  borderColor?: string;
+  borderRadiusPx?: number | null;
+  objectFit?: 'cover' | 'contain' | 'fill' | 'none';
+  // Decorative & Effects
+  boxShadowPreset?: 'none' | 'subtle' | 'medium' | 'elevated' | 'glow';
+  customShadowColor?: string;
+  backdropBlurPx?: number | null;
+  hoverEffect?: 'none' | 'lift' | 'scale' | 'glow';
+  entranceAnimation?: 'none' | 'fade-up' | 'fade-in' | 'zoom-in' | 'slide-left';
+  transitionDurationMs?: number | null;
+}
+
+export interface VisualElementOverride {
+  selector: string;
+  pageScope: string; // 'global' or route path e.g. '/' or '/shop'
+  label: string;
+  tagName?: string;
+  locked?: boolean;
+  hidden?: boolean;
+  textEn?: string;
+  textBn?: string;
+  imageUrl?: string;
+  linkHref?: string;
+  styles: Partial<Record<VisualBreakpointKey, VisualElementStyleProps>>;
+}
+
+export type VisualCustomElementType = 'heading' | 'text' | 'button' | 'image' | 'divider' | 'shape';
+
+export interface VisualCustomElement {
+  id: string;
+  type: VisualCustomElementType;
+  pagePath: string; // e.g. '/', '/shop', 'global'
+  anchorSelector?: string;
+  positionMode: 'flow' | 'floating';
+  label: string;
+  textEn?: string;
+  textBn?: string;
+  imageUrl?: string;
+  linkHref?: string;
+  locked?: boolean;
+  hidden?: boolean;
+  styles: Partial<Record<VisualBreakpointKey, VisualElementStyleProps>>;
+}
+
+export interface VisualOverridesConfig {
+  elements: Record<string, VisualElementOverride>;
+  addedElements: VisualCustomElement[];
+  updatedAtIso?: string;
+}
+
 export interface BuilderConfig {
   sections: BuilderSectionBlock[];
   footerColumns: BuilderFooterColumn[];
   design: BuilderDesignTokens;
+  visualOverrides?: VisualOverridesConfig;
   updatedAtIso?: string;
 }
 
@@ -645,6 +728,7 @@ export interface VisualDraftOverrides {
   theme?: ThemeConfig;
   footer?: FooterSettings;
   announcement?: AnnouncementSettings;
+  visualOverrides?: VisualOverridesConfig;
   updatedAtIso?: string;
 }
 
@@ -705,8 +789,55 @@ export interface InteractiveExperienceSettings {
 }
 
 export type LoadingExperienceStyle = 'editorial' | 'glass_minimal' | 'midnight_crest';
-export type LoadingAnimationStyle = 'pulse_ring' | 'shimmer_sweep' | 'orbit_dots' | 'minimal_fade';
+export type LoadingAnimationStyle =
+  | 'flip_3d'
+  | 'pixel_assemble'
+  | 'liquid_morph'
+  | 'cube_transform'
+  | 'line_drawing'
+  | 'portal_opening'
+  | 'magnetic_assemble'
+  | 'digital_glitch'
+  | 'hologram_scan'
+  | 'elastic_bounce'
+  | 'origami_fold'
+  | 'smoke_reveal'
+  | 'shutter_reveal'
+  | 'spotlight_reveal'
+  | 'particle_swarm'
+  | 'liquid_glass'
+  | 'perspective_zoom_3d'
+  | 'ribbon_unfold'
+  | 'neon_stroke'
+  | 'radial_burst'
+  | 'wave_distortion'
+  | 'rotating_layers'
+  | 'magnetic_orbit'
+  | 'curtain_reveal'
+  // Legacy preset keys mapped seamlessly at runtime for backward compatibility
+  | 'cinematic_light'
+  | 'glass_reveal'
+  | 'metallic_3d'
+  | 'holographic_reveal'
+  | 'particle_explosion'
+  | 'laser_scan'
+  | 'floating_3d'
+  | 'light_waves'
+  | 'magnetic_reveal'
+  | 'light_beam'
+  | 'deep_dimension'
+  | 'orbital_particles'
+  | 'silk_shimmer'
+  | 'pulse_halo'
+  | 'aurora_mist'
+  | 'minimal_luxury'
+  | 'pulse_ring'
+  | 'shimmer_sweep'
+  | 'orbit_dots'
+  | 'minimal_fade';
 export type LoadingSpeed = 'slow' | 'normal' | 'fast';
+export type LoadingLogoSize = 'compact' | 'medium' | 'large';
+export type LoadingIntensity = 'subtle' | 'balanced' | 'vivid';
 
 export interface LoadingPageToggles {
   homepage: boolean;
@@ -729,6 +860,10 @@ export interface LoadingExperienceSettings {
   textColor: string;
   animationStyle: LoadingAnimationStyle;
   speed: LoadingSpeed;
+  logoSize?: LoadingLogoSize;
+  showLogo?: boolean;
+  showLoadingText?: boolean;
+  intensity?: LoadingIntensity;
   minDurationMs: number;
   showInitialSplash: boolean;
   routeBarEnabled: boolean;

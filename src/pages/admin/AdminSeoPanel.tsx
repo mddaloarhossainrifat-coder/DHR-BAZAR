@@ -4,6 +4,7 @@ import { useStore } from '../../context/StoreContext';
 import { DEFAULT_SEO } from '../../data/initialData';
 import { saveSettingsSectionAdmin, uploadProductMedia } from '../../services/firestoreService';
 import { SeoPageOverride, SeoSettings } from '../../types';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 
 interface AdminSeoPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
@@ -376,8 +377,14 @@ export const AdminSeoPanel: React.FC<AdminSeoPanelProps> = ({ onDirtyChange }) =
           disabled={saving}
           className="px-6 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Check className="w-4 h-4" />
-          <span>{saving ? 'Saving...' : 'Save SEO & Indexing Settings'}</span>
+          {saving ? (
+            <ActionButtonLoader inverted label="Saving..." />
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>Save SEO & Indexing Settings</span>
+            </>
+          )}
         </button>
       </form>
     </div>

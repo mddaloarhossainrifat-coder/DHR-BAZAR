@@ -14,6 +14,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -142,7 +146,12 @@ service cloud.firestore {
 
     function isValidBanner(data) {
       return data.keys().hasAll(['id', 'titleEn', 'titleBn', 'image', 'order', 'isActive']) &&
-        data.keys().hasOnly(['id', 'titleEn', 'titleBn', 'subtitleEn', 'subtitleBn', 'ctaTextEn', 'ctaTextBn', 'ctaLink', 'image', 'order', 'isActive']) &&
+        data.keys().hasOnly([
+          'id', 'titleEn', 'titleBn', 'subtitleEn', 'subtitleBn',
+          'ctaTextEn', 'ctaTextBn', 'ctaLink', 'image', 'mobileImage',
+          'imagePosition', 'mobileImagePosition', 'imageFit', 'aspectRatio',
+          'overlayColor', 'overlayOpacity', 'order', 'isActive'
+        ]) &&
         isValidId(data.id) &&
         data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160 &&
         data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 160 &&
@@ -152,6 +161,13 @@ service cloud.firestore {
         (!('ctaTextBn' in data) || (data.ctaTextBn is string && data.ctaTextBn.size() <= 60)) &&
         (!('ctaLink' in data) || (data.ctaLink is string && data.ctaLink.size() <= 200)) &&
         data.image is string && data.image.size() >= 1 && data.image.size() <= 1000 &&
+        (!('mobileImage' in data) || (data.mobileImage is string && data.mobileImage.size() <= 1000)) &&
+        (!('imagePosition' in data) || (data.imagePosition is string && data.imagePosition.size() <= 64)) &&
+        (!('mobileImagePosition' in data) || (data.mobileImagePosition is string && data.mobileImagePosition.size() <= 64)) &&
+        (!('imageFit' in data) || data.imageFit in ['cover', 'contain']) &&
+        (!('aspectRatio' in data) || data.aspectRatio in ['auto', '16/9', '21/9', '4/3', '3/2', '3/1']) &&
+        (!('overlayColor' in data) || (data.overlayColor is string && data.overlayColor.size() <= 32)) &&
+        (!('overlayOpacity' in data) || (data.overlayOpacity is number && data.overlayOpacity >= 0 && data.overlayOpacity <= 100)) &&
         data.order is number && data.order >= 0 &&
         data.isActive is bool;
     }
@@ -237,15 +253,25 @@ service cloud.firestore {
 
     function isValidCustomerProfile(data, uid) {
       return data.keys().hasAll(['uid', 'name', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'savedAddresses', 'wishlistIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'username', 'email', 'phone', 'photoURL', 'authType', 'savedAddresses', 'wishlistIds', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
         (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+        (!('authType' in data) || data.authType in ['google', 'mobile_password']) &&
         (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 10)) &&
         (!('wishlistIds' in data) || (data.wishlistIds is list && data.wishlistIds.size() <= 100)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidHandleReservation(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.createdAt is timestamp;
     }
 
     function isValidReview(data) {
@@ -357,21 +383,137 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidSiteVersionSnapshot(data) {
+      return data.keys().hasAll(['id', 'orderIndex', 'actionLabelBn', 'actionLabelEn', 'module', 'actorUid', 'actorName', 'createdAtIso', 'snapshot', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'orderIndex', 'actionLabelBn', 'actionLabelEn', 'module', 'actorUid', 'actorName', 'createdAtIso', 'snapshot', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.orderIndex is number && data.orderIndex >= 0 &&
+        data.actionLabelBn is string && data.actionLabelBn.size() >= 1 && data.actionLabelBn.size() <= 160 &&
+        data.actionLabelEn is string && data.actionLabelEn.size() >= 1 && data.actionLabelEn.size() <= 160 &&
+        data.module is string && data.module.size() >= 1 && data.module.size() <= 64 &&
+        data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 64 &&
+        data.snapshot is map &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRecycleBinItem(data) {
+      return data.keys().hasAll(['id', 'itemType', 'originalId', 'titleEn', 'titleBn', 'deletedBy', 'deletedAtIso', 'payload', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'itemType', 'originalId', 'titleEn', 'titleBn', 'deletedBy', 'deletedAtIso', 'payload', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.itemType in ['banner', 'category', 'coupon', 'popup', 'builderSection', 'siteSnapshot'] &&
+        data.originalId is string && data.originalId.size() >= 1 && data.originalId.size() <= 128 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+        data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 200 &&
+        data.deletedBy is string && data.deletedBy.size() >= 1 && data.deletedBy.size() <= 120 &&
+        data.deletedAtIso is string && data.deletedAtIso.size() >= 10 && data.deletedAtIso.size() <= 64 &&
+        data.payload is map &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAiConversation(data) {
+      return data.keys().hasAll(['id', 'adminUid', 'title', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'adminUid', 'title', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.lastMessagePreview is string && data.lastMessagePreview.size() <= 400 &&
+        data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 2000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiMessage(data) {
+      return data.keys().hasAll(['id', 'conversationId', 'adminUid', 'role', 'text', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'conversationId', 'adminUid', 'role', 'text',
+          'images', 'productDraft', 'pendingAction', 'metricsCard', 'toolNames', 'model', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.conversationId) &&
+        data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        data.role in ['user', 'assistant'] &&
+        data.text is string && data.text.size() <= 20000 &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 10)) &&
+        (!('productDraft' in data) || data.productDraft is map) &&
+        (!('pendingAction' in data) || data.pendingAction is map) &&
+        (!('metricsCard' in data) || data.metricsCard is map) &&
+        (!('toolNames' in data) || (data.toolNames is list && data.toolNames.size() <= 10)) &&
+        (!('model' in data) || (data.model is string && data.model.size() <= 80)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAiUsage(data) {
+      return data.keys().hasAll([
+          'uid', 'dateKey', 'hourKey', 'hourRequests', 'todayRequests',
+          'totalRequests', 'promptTokensEstimate', 'responseTokensEstimate', 'lastModel', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'dateKey', 'hourKey', 'hourRequests', 'todayRequests',
+          'totalRequests', 'promptTokensEstimate', 'responseTokensEstimate', 'lastModel', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 16 &&
+        data.hourKey is string && data.hourKey.size() >= 10 && data.hourKey.size() <= 20 &&
+        data.hourRequests is number && data.hourRequests >= 0 &&
+        data.todayRequests is number && data.todayRequests >= 0 &&
+        data.totalRequests is number && data.totalRequests >= 0 &&
+        data.promptTokensEstimate is number && data.promptTokensEstimate >= 0 &&
+        data.responseTokensEstimate is number && data.responseTokensEstimate >= 0 &&
+        data.lastModel is string && data.lastModel.size() <= 80 &&
+        data.updatedAt is timestamp;
+    }
+
+    function canManageVisualHistory() {
+      return isSuperAdmin() ||
+        hasPermission('history') ||
+        hasPermission('builder') ||
+        hasPermission('sections') ||
+        hasPermission('layoutSize') ||
+        hasPermission('menuDesign') ||
+        hasPermission('interactiveExperience') ||
+        hasPermission('loadingExperience') ||
+        hasPermission('website') ||
+        hasPermission('theme') ||
+        hasPermission('logo') ||
+        hasPermission('animations') ||
+        hasPermission('footer') ||
+        hasPermission('contact');
+    }
+
+    function canManageRecycleBin() {
+      return isSuperAdmin() ||
+        hasPermission('recycleBin') ||
+        hasPermission('banners') ||
+        hasPermission('categories') ||
+        hasPermission('coupons') ||
+        hasPermission('popups') ||
+        hasPermission('builder') ||
+        hasPermission('sections');
+    }
+
     function canEditSettingKey(settingKey) {
       return isSuperAdmin() || (
         settingKey in [
           'logo', 'theme', 'delivery', 'language', 'footer', 'contact',
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
-          'promotions', 'announcement', 'flashSale', 'popups', 'seo',
-          'builderDraft', 'builderPublished', 'builderHistory'
+          'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
+          'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'versionControl',
+          'menuDesign', 'interactiveExperience', 'loadingExperience', 'layoutSize'
         ] &&
         (
           hasPermission(settingKey) ||
           (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
-          (settingKey in ['builderDraft', 'builderPublished', 'builderHistory'] && (hasPermission('builder') || hasPermission('sections'))) ||
+          (settingKey == 'layoutSize' && (hasPermission('layoutSize') || hasPermission('builder') || hasPermission('sections'))) ||
+          (settingKey in ['menuDesign', 'interactiveExperience'] && (hasPermission('menuDesign') || hasPermission('interactiveExperience') || hasPermission('sections'))) ||
+          (settingKey == 'loadingExperience' && (hasPermission('loadingExperience') || hasPermission('animations') || hasPermission('theme') || hasPermission('sections'))) ||
+          (settingKey in ['builderDraft', 'builderPublished', 'builderHistory', 'visualDraft'] && (hasPermission('builder') || hasPermission('sections'))) ||
+          (settingKey == 'versionControl' && canManageVisualHistory()) ||
           (settingKey in ['announcement', 'flashSale', 'popups'] && (hasPermission('banners') || hasPermission('popups') || hasPermission('flashSale'))) ||
-          (settingKey == 'seo' && (hasPermission('seo') || hasPermission('website')))
+          (settingKey == 'seo' && (hasPermission('seo') || hasPermission('website'))) ||
+          (settingKey == 'customerAuth' && (hasPermission('authSettings') || hasPermission('website')))
         )
       );
     }
@@ -469,6 +611,30 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /customerPhones/{phoneHash} {
+      allow get: if isValidHashId(phoneHash);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(phoneHash) &&
+        isSignedIn() &&
+        isValidHandleReservation(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidHashId(phoneHash) && (isSuperAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+    }
+
+    match /customerUsernames/{usernameHash} {
+      allow get: if isValidHashId(usernameHash);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(usernameHash) &&
+        isSignedIn() &&
+        isValidHandleReservation(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidHashId(usernameHash) && (isSuperAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
     }
 
     match /reviews/{reviewId} {
@@ -594,6 +760,93 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(subId) && isAdmin();
+    }
+
+    match /siteVersions/{versionId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(versionId) &&
+        canManageVisualHistory() &&
+        isValidSiteVersionSnapshot(incoming()) &&
+        incoming().id == versionId &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(versionId) && canManageVisualHistory();
+    }
+
+    match /recycleBin/{itemId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(itemId) &&
+        canManageRecycleBin() &&
+        isValidRecycleBinItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(itemId) && canManageRecycleBin();
+    }
+
+    match /aiConversations/{convId} {
+      allow get: if isValidId(convId) && isAdmin() && existing().adminUid == request.auth.uid;
+      allow list: if isAdmin() && resource.data.adminUid == request.auth.uid;
+      allow create: if isValidId(convId) &&
+        isAdmin() &&
+        isValidAiConversation(incoming()) &&
+        incoming().id == convId &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(convId) &&
+        isAdmin() &&
+        existing().adminUid == request.auth.uid &&
+        isValidAiConversation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().adminUid == existing().adminUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(convId) && isAdmin() && existing().adminUid == request.auth.uid;
+
+      match /messages/{msgId} {
+        allow get, list: if isValidId(convId) &&
+          isAdmin() &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid;
+        allow create: if isValidId(convId) &&
+          isValidId(msgId) &&
+          isAdmin() &&
+          isValidAiMessage(incoming()) &&
+          incoming().id == msgId &&
+          incoming().conversationId == convId &&
+          incoming().adminUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/aiConversations/$(convId)) &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid;
+        allow update: if isValidId(convId) &&
+          isValidId(msgId) &&
+          isAdmin() &&
+          existing().adminUid == request.auth.uid &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid &&
+          isValidAiMessage(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().conversationId == existing().conversationId &&
+          incoming().adminUid == existing().adminUid &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(convId) &&
+          isValidId(msgId) &&
+          isAdmin() &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid;
+      }
+    }
+
+    match /aiUsage/{uid} {
+      allow get: if isValidId(uid) && isAdmin() && (isOwner(uid) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(uid) &&
+        isAdmin() &&
+        isOwner(uid) &&
+        isValidAiUsage(incoming()) &&
+        incoming().uid == uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isSuperAdmin();
     }
   }
 }

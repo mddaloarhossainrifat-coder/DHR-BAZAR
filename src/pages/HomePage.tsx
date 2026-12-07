@@ -22,7 +22,7 @@ import { ProductCard } from '../components/ProductCard';
 import { FlashSaleSection } from '../components/FlashSaleSection';
 import { BoxOpenAnim } from '../components/Animations';
 import { FadeImage, HeroSkeleton, ProductGridSkeleton, RevealSection } from '../components/MotionPrimitives';
-import { CategoryGridSkeleton } from '../components/BrandedLoader';
+import { ActionButtonLoader, CategoryGridSkeleton } from '../components/BrandedLoader';
 import { subscribeNewsletter } from '../services/firestoreService';
 import { BuilderSectionBlock } from '../types';
 import { isExternalHref, sanitizeHref } from '../utils/urlSafety';
@@ -1375,7 +1375,11 @@ export const HomePage: React.FC = () => {
                       disabled={submittingNewsletter}
                       className="h-11 px-5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs sm:text-sm font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
                     >
-                      {submittingNewsletter ? t.common.loading : nlCta}
+                      {submittingNewsletter ? (
+                        <ActionButtonLoader inverted label={t.common.loading} />
+                      ) : (
+                        nlCta
+                      )}
                     </button>
                   )}
                 </form>

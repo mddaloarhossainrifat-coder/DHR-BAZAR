@@ -6,6 +6,7 @@
 3. **Zero-PII Public Order Tracking**: Public tracking uses `/trackingLookups/{trackingId_phoneLast4}` which supports `allow get` ONLY (never `allow list`), contains zero PII (no name, no phone, no street address), and must be created atomically alongside `/orders/{orderId}` using `existsAfter`.
 4. **Catalog Integrity**: Only verified admins can create, update, or delete `/products`, `/categories`, `/banners`, `/coupons`, `/locations`, and `/settings`.
 5. **Temporal & Volumetric Integrity**: All `createdAt`/`updatedAt` timestamps on server-validated writes match `request.time`, all IDs match `^[a-zA-Z0-9_\-]+$` (`<= 128` chars), and all strings/arrays enforce strict `.size()` bounds.
+6. **AI Chat & Usage Isolation**: `/aiConversations/{convId}` and subcollection `/messages/{msgId}` are strictly scoped to the owning admin (`adminUid == request.auth.uid`). `/aiUsage/{uid}` may only be created/updated by the owning admin and listed only by `super_admin`.
 
 ## 2. The "Dirty Dozen" Attack Payloads (Must Return PERMISSION_DENIED)
 1. **Self-Admin Escalation**: Random signed-in user tries to `create` `/admins/{theirUid}` with `{ role: "super_admin", active: true }`.
@@ -20,3 +21,5 @@
 10. **Path ID Poisoning**: Attacker attempts to write `/orders/invalid$id*with>128chars...` violating `isValidId()`.
 11. **Timestamp Forgery**: User submits `/orders/o1` with a backdated `createdAt` not equal to `request.time`.
 12. **Review Approval Spoofing**: Customer submits `/reviews/r1` with `userId` belonging to another user or tries to delete someone else's review.
+13. **Cross-Admin AI Chat Snooping**: Admin A tries to `get` or `create` a message under Admin B's `/aiConversations/{convId}/messages/{msgId}`.
+

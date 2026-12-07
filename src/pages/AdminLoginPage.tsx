@@ -9,6 +9,7 @@ import {
   signInStaffWithMobilePassword,
   signInWithGooglePopup,
 } from '../firebase';
+import { ActionButtonLoader } from '../components/BrandedLoader';
 
 export const AdminLoginPage: React.FC = () => {
   const { lang, navigate, user, authReady, adminAccount, refreshAdminSession } = useStore();
@@ -157,9 +158,9 @@ export const AdminLoginPage: React.FC = () => {
               type="button"
               disabled={loading}
               onClick={handleGoogleAdmin}
-              className="w-full h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+              className="w-full h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center"
             >
-              {loading ? t.common.loading : t.account.googleBtn}
+              {loading ? <ActionButtonLoader inverted label={t.common.loading} /> : t.account.googleBtn}
             </button>
           </div>
         ) : (
@@ -190,8 +191,14 @@ export const AdminLoginPage: React.FC = () => {
               disabled={loading}
               className="w-full h-12 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
             >
-              <KeyRound className="w-4 h-4" />
-              <span>{loading ? t.common.loading : t.admin.signInBtn}</span>
+              {loading ? (
+                <ActionButtonLoader inverted label={t.common.loading} />
+              ) : (
+                <>
+                  <KeyRound className="w-4 h-4" />
+                  <span>{t.admin.signInBtn}</span>
+                </>
+              )}
             </button>
           </form>
         )}

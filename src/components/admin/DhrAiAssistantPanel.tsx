@@ -4,11 +4,11 @@ import {
   Check,
   Copy,
   Eye,
-  Loader2,
   RefreshCw,
   Sparkles,
   Wand2,
 } from 'lucide-react';
+import { ActionButtonLoader } from '../BrandedLoader';
 import { Category, Language } from '../../types';
 import {
   AdminContentAiResult,
@@ -393,17 +393,18 @@ export const DhrAiAssistantPanel: React.FC<DhrAiAssistantPanelProps> = ({
               className="inline-flex items-center gap-2 rounded-xl bg-[#7A4E2D] px-4 py-2.5 text-xs font-bold text-[#FFFDF8] hover:opacity-95 disabled:opacity-60 transition"
             >
               {productLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <ActionButtonLoader
+                  inverted
+                  label={lang === 'bn' ? 'AI তৈরি করছে...' : 'Generating...'}
+                />
               ) : (
-                <Wand2 className="w-4 h-4" />
+                <>
+                  <Wand2 className="w-4 h-4" />
+                  <span>
+                    {lang === 'bn' ? 'AI বর্ণনা তৈরি করুন' : 'Generate Bilingual Descriptions'}
+                  </span>
+                </>
               )}
-              {productLoading
-                ? lang === 'bn'
-                  ? 'AI তৈরি করছে...'
-                  : 'Generating...'
-                : lang === 'bn'
-                ? 'AI বর্ণনা তৈরি করুন'
-                : 'Generate Bilingual Descriptions'}
             </button>
 
             {productResult && (
@@ -729,8 +730,14 @@ export const DhrAiAssistantPanel: React.FC<DhrAiAssistantPanelProps> = ({
             onClick={handleGenerateGeneral}
             className="inline-flex items-center gap-2 rounded-xl bg-[#7A4E2D] px-4 py-2.5 text-xs font-bold text-[#FFFDF8] hover:opacity-95 disabled:opacity-60"
           >
-            {generalLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-            {generalLoading ? 'Generating...' : 'Generate Copy'}
+            {generalLoading ? (
+              <ActionButtonLoader inverted label="Generating..." />
+            ) : (
+              <>
+                <Wand2 className="w-4 h-4" />
+                <span>Generate Copy</span>
+              </>
+            )}
           </button>
 
           {generalResult && (

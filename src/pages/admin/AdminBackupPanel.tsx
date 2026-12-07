@@ -8,6 +8,7 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 import { useStore } from '../../context/StoreContext';
 import { fetchFullDatabaseBackupAdmin } from '../../services/firestoreService';
 import { restoreVersionById } from '../../services/versionHistoryService';
@@ -104,7 +105,7 @@ export const AdminBackupPanel: React.FC = () => {
           onClick={loadSnapshot}
           className="min-h-[40px] px-4 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          {loading ? <ActionButtonLoader inverted /> : <RefreshCw className="w-4 h-4" />}
           <span>
             {loading
               ? 'ডাটাবেজ পড়া হচ্ছে...'

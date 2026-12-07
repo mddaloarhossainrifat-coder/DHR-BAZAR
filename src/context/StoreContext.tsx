@@ -23,7 +23,9 @@ import {
   SiteVersionSnapshot,
   ThemeConfig,
   VisualDraftOverrides,
+  VisualOverridesConfig,
 } from '../types';
+import { EMPTY_VISUAL_OVERRIDES } from '../utils/visualCustomizerUtils';
 import {
   DEFAULT_BUILDER_CONFIG,
   DEFAULT_INTERACTIVE_EXPERIENCE,
@@ -113,6 +115,7 @@ interface StoreContextValue {
 
   // Visual Builder & Preview Helpers
   activeBuilderConfig: BuilderConfig;
+  activeVisualOverrides: VisualOverridesConfig;
   isBuilderDraftPreview: boolean;
   highlightSectionId: string | null;
   setHighlightSectionId: (id: string | null) => void;
@@ -264,6 +267,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (builderPrev && !nextParams.get('builderPreview')) {
         nextParams.set('builderPreview', builderPrev);
       }
+      const visualEditorMode = currentParams.get('visualEditorMode');
+      if (visualEditorMode && !nextParams.get('visualEditorMode')) {
+        nextParams.set('visualEditorMode', visualEditorMode);
+      }
     }
 
     const nextQueryString = nextParams.toString();
@@ -277,6 +284,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  useEffect(() => {
+    if (!isCustomerPreview) return;
+    const onNavMsg = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'DHR_VISUAL_NAVIGATE_PAGE' && typeof event.data.path === 'string') {
+        const target = event.data.path.startsWith('/') ? event.data.path : `/${event.data.path}`;
+        if (!target.startsWith('/admin')) {
+          navigate(target);
+        }
+      }
+    };
+    window.addEventListener('message', onNavMsg);
+    return () => window.removeEventListener('message', onNavMsg);
+  }, [isCustomerPreview, navigate]);
 
   // Language
   const [lang, setLangState] = useState<Language>(() => {
@@ -664,6 +686,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return settings.builderPublished || DEFAULT_BUILDER_CONFIG;
   }, [isBuilderDraftPreview, liveDraftSync, settings.builderDraft, settings.builderPublished]);
 
+  const activeVisualOverrides: VisualOverridesConfig = useMemo(() => {
+    if (isBuilderDraftPreview) {
+      return (
+        liveDraftSync?.visualDraft?.visualOverrides ||
+        settings.visualDraft?.visualOverrides ||
+        settings.builderPublished?.visualOverrides ||
+        EMPTY_VISUAL_OVERRIDES
+      );
+    }
+    return settings.builderPublished?.visualOverrides || EMPTY_VISUAL_OVERRIDES;
+  }, [
+    isBuilderDraftPreview,
+    liveDraftSync,
+    settings.visualDraft?.visualOverrides,
+    settings.builderPublished?.visualOverrides,
+  ]);
+
   // Persistent Global Undo / Redo computed state
   const versionIds = baseSettings.versionControl?.versionIds?.length
     ? baseSettings.versionControl.versionIds
@@ -892,6 +931,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     logout,
     refreshAdminSession,
     activeBuilderConfig,
+    activeVisualOverrides,
     isBuilderDraftPreview,
     highlightSectionId,
     setHighlightSectionId,

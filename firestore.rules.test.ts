@@ -123,4 +123,13 @@ export const DIRTY_DOZEN_SPECS: SecurityTestCase[] = [
     expectedOutcome: 'PERMISSION_DENIED',
     enforcedBy: 'isSignedIn() && incoming().userId == request.auth.uid',
   },
+  {
+    id: 'DD-13',
+    name: 'Cross-Admin AI Chat Snooping',
+    collection: '/aiConversations/{convId}/messages/{msgId}',
+    operation: 'get',
+    payload: { adminUid: 'other_admin_uid' },
+    expectedOutcome: 'PERMISSION_DENIED',
+    enforcedBy: 'get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid',
+  },
 ];

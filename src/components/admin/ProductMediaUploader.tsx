@@ -8,7 +8,6 @@ import {
   GripVertical,
   ImagePlus,
   Link2,
-  Loader2,
   RefreshCw,
   RotateCcw,
   Star,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Language } from '../../types';
 import { uploadMediaToCloudinary, validateMediaFile } from '../../services/cloudinaryService';
+import { ActionButtonLoader } from '../BrandedLoader';
 
 interface UploadQueueItem {
   id: string;
@@ -441,8 +441,7 @@ export const ProductMediaUploader: React.FC<ProductMediaUploaderProps> = ({
                         />
                       </div>
                       <p className="text-[11px] text-[#6B5E52] flex items-center gap-1">
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                        {item.progress}%
+                        <ActionButtonLoader label={`${item.progress}%`} />
                       </p>
                     </div>
                   ) : (

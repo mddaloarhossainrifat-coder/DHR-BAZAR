@@ -360,6 +360,59 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "itemType", "originalId", "titleEn", "titleBn", "deletedBy", "deletedAtIso", "payload", "createdAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "DHR AI Manager persistent conversation thread scoped to an authorized admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "lastMessagePreview": { "type": "string", "maxLength": 400 },
+        "messageCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminUid", "title", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Individual message turn inside a DHR AI Manager conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string", "maxLength": 20000 },
+        "images": { "type": "array" },
+        "productDraft": { "type": "object" },
+        "pendingAction": { "type": "object" },
+        "metricsCard": { "type": "object" },
+        "toolNames": { "type": "array" },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "adminUid", "role", "text", "createdAt"]
+    },
+    "AiUsage": {
+      "title": "AiUsage",
+      "description": "Per-admin Gemini API usage and rate-limit monitoring metrics",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "hourKey": { "type": "string", "maxLength": 20 },
+        "hourRequests": { "type": "number" },
+        "todayRequests": { "type": "number" },
+        "totalRequests": { "type": "number" },
+        "promptTokensEstimate": { "type": "number" },
+        "responseTokensEstimate": { "type": "number" },
+        "lastModel": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateKey", "hourKey", "hourRequests", "todayRequests", "totalRequests", "promptTokensEstimate", "responseTokensEstimate", "lastModel", "updatedAt"]
     }
   },
   "firestore": {
@@ -438,6 +491,18 @@
     "/recycleBin/{itemId}": {
       "schema": { "$ref": "#/entities/RecycleBinItem" },
       "description": "Soft-deleted banners, categories, coupons, popups, and builder sections"
+    },
+    "/aiConversations/{convId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "DHR AI Manager persistent admin conversations"
+    },
+    "/aiConversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "Individual messages within a DHR AI Manager conversation"
+    },
+    "/aiUsage/{uid}": {
+      "schema": { "$ref": "#/entities/AiUsage" },
+      "description": "Per-admin Gemini API usage and quota monitoring counters"
     }
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '../components/Animations';
 import { TrackingStepIcon } from '../components/TrackingIcon';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { ActionButtonLoader, InlineLoader } from '../components/BrandedLoader';
 
 export const OrderTrackingPage: React.FC = () => {
   const { lang, queryParams, settings } = useStore();
@@ -114,14 +115,20 @@ export const OrderTrackingPage: React.FC = () => {
               disabled={loading}
               className="h-12 px-6 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
             >
-              <SearchLottieAnim
-                className="w-5 h-5 shrink-0"
-                inverted
-                triggerKey={trackBtnKey}
-                playOnClick={false}
-                label={t.tracking.verifyBtn}
-              />
-              <span>{loading ? t.common.loading : t.tracking.verifyBtn}</span>
+              {loading ? (
+                <ActionButtonLoader inverted label={t.common.loading} />
+              ) : (
+                <>
+                  <SearchLottieAnim
+                    className="w-5 h-5 shrink-0"
+                    inverted
+                    triggerKey={trackBtnKey}
+                    playOnClick={false}
+                    label={t.tracking.verifyBtn}
+                  />
+                  <span>{t.tracking.verifyBtn}</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -131,6 +138,15 @@ export const OrderTrackingPage: React.FC = () => {
           <span>{t.tracking.privacyNote}</span>
         </div>
       </form>
+
+      {loading && (
+        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-6">
+          <InlineLoader
+            size="md"
+            label={lang === 'bn' ? 'অর্ডার তথ্য যাচাই করা হচ্ছে...' : 'Checking order status...'}
+          />
+        </div>
+      )}
 
       {errorMsg && (
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 text-center">

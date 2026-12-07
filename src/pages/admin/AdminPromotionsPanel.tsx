@@ -4,6 +4,7 @@ import { useStore } from '../../context/StoreContext';
 import { DEFAULT_ANNOUNCEMENT, DEFAULT_FLASH_SALE } from '../../data/initialData';
 import { saveSettingsSectionAdmin } from '../../services/firestoreService';
 import { AnnouncementSettings, FlashSaleSettings } from '../../types';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 
 interface AdminPromotionsPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
@@ -244,8 +245,14 @@ export const AdminPromotionsPanel: React.FC<AdminPromotionsPanelProps> = ({
           disabled={savingAnn}
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Check className="w-4 h-4" />
-          <span>{savingAnn ? 'Saving...' : 'Save Announcement Bar'}</span>
+          {savingAnn ? (
+            <ActionButtonLoader inverted label="Saving..." />
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>Save Announcement Bar</span>
+            </>
+          )}
         </button>
       </form>
 
@@ -500,8 +507,14 @@ export const AdminPromotionsPanel: React.FC<AdminPromotionsPanelProps> = ({
           disabled={savingFlash}
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Check className="w-4 h-4" />
-          <span>{savingFlash ? 'Saving...' : 'Save Flash Sale Campaign'}</span>
+          {savingFlash ? (
+            <ActionButtonLoader inverted label="Saving..." />
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>Save Flash Sale Campaign</span>
+            </>
+          )}
         </button>
       </form>
     </div>

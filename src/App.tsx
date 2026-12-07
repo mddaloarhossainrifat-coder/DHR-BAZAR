@@ -9,6 +9,7 @@ import { PromoPopupModal } from './components/PromoPopupModal';
 import { SearchOverlayModal } from './components/SearchOverlayModal';
 import { SeoManager } from './components/SeoManager';
 import { LayoutSizeStyleInjector } from './components/LayoutSizeStyleInjector';
+import { VisualCustomizerBridge } from './components/VisualCustomizerBridge';
 import { BrandedSplashScreen, RouteTransitionBar } from './components/BrandedLoader';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
@@ -61,7 +62,7 @@ const AppRouter: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen min-w-0 w-full overflow-x-clip flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
+    <div className="relative min-h-screen min-w-0 w-full overflow-x-clip flex flex-col bg-[var(--dhr-canvas)] text-[var(--dhr-ink)]">
       <SeoManager />
       {!isAdminDashboard && <LayoutSizeStyleInjector />}
       <RouteTransitionBar />
@@ -72,6 +73,7 @@ const AppRouter: React.FC = () => {
         className={`flex-1 min-w-0 animate-page-enter ${!isAdminDashboard ? 'pb-24 md:pb-0' : ''}`}
       >
         {renderPage()}
+        {!isAdminDashboard && <VisualCustomizerBridge />}
       </div>
       {!isAdminDashboard && !isAdminLogin && <Footer />}
       {!isAdminDashboard && !isAdminLogin && <WhatsAppButton />}

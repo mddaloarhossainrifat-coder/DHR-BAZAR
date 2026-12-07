@@ -128,12 +128,42 @@ interface FadeImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
 
 export const FadeImage: React.FC<FadeImageProps> = ({
   className = '',
-  wrapperClassName,
+  wrapperClassName = '',
   onLoad,
   onError,
   ...rest
 }) => {
+  const { loadingExperience } = useStore();
   const [loaded, setLoaded] = useState(false);
+  const accent = loadingExperience?.accentColor || '#7A4E2D';
+
+  if (wrapperClassName) {
+    return (
+      <div className={`relative overflow-hidden ${wrapperClassName}`}>
+        {!loaded && (
+          <div
+            aria-hidden="true"
+            style={{ backgroundColor: `${accent}14` }}
+            className="absolute inset-0 skeleton-shimmer pointer-events-none"
+          />
+        )}
+        <img
+          {...rest}
+          onLoad={(e) => {
+            setLoaded(true);
+            onLoad?.(e);
+          }}
+          onError={(e) => {
+            setLoaded(true);
+            onError?.(e);
+          }}
+          className={`${className} transition-opacity duration-300 ease-out ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </div>
+    );
+  }
 
   return (
     <img
@@ -146,8 +176,9 @@ export const FadeImage: React.FC<FadeImageProps> = ({
         setLoaded(true);
         onError?.(e);
       }}
+      style={!loaded ? { backgroundColor: `${accent}12` } : undefined}
       className={`${className} transition-opacity duration-300 ease-out ${
-        loaded ? 'opacity-100' : 'opacity-0'
+        loaded ? 'opacity-100' : 'opacity-0 skeleton-shimmer'
       }`}
     />
   );

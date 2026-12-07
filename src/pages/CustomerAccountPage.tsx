@@ -35,7 +35,7 @@ import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
 import { PipRobotCompanion } from '../components/PipRobotCompanion';
-import { LocalizedLoader, OrderListSkeleton } from '../components/BrandedLoader';
+import { ActionButtonLoader, InlineLoader, OrderListSkeleton } from '../components/BrandedLoader';
 
 type AuthViewMode = 'login' | 'signup' | 'forgot';
 
@@ -828,7 +828,11 @@ export const CustomerAccountPage: React.FC = () => {
                           disabled={authBusy || isCustomerPreview}
                           className="w-full h-11 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                         >
-                          {authBusy ? 'প্রবেশ করা হচ্ছে...' : 'সাইন ইন'}
+                          {authBusy ? (
+                            <ActionButtonLoader inverted label="প্রবেশ করা হচ্ছে..." />
+                          ) : (
+                            'সাইন ইন'
+                          )}
                         </button>
 
                         {authCfg.registrationEnabled && (
@@ -1321,7 +1325,11 @@ export const CustomerAccountPage: React.FC = () => {
                     disabled={authBusy || isCustomerPreview}
                     className="w-full h-11 mt-2 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-sm font-semibold shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                   >
-                    {authBusy ? 'অ্যাকাউন্ট তৈরি হচ্ছে...' : 'অ্যাকাউন্ট তৈরি করুন'}
+                    {authBusy ? (
+                      <ActionButtonLoader inverted label="অ্যাকাউন্ট তৈরি হচ্ছে..." />
+                    ) : (
+                      'অ্যাকাউন্ট তৈরি করুন'
+                    )}
                   </button>
                 </form>
               ) : (
@@ -1563,7 +1571,7 @@ export const CustomerAccountPage: React.FC = () => {
             settings.loadingExperience?.pageToggles?.accountOrders ? (
               <OrderListSkeleton count={3} />
             ) : (
-              <LocalizedLoader label={t.common.loading} />
+              <InlineLoader label={t.common.loading} />
             )
           ) : myOrders.length === 0 ? (
             <div className="p-8 text-center rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-3">

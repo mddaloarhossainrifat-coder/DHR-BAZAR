@@ -25,6 +25,7 @@ import {
   LayoutSizeTargetKey,
   ResponsiveBoxSize,
 } from '../../types';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 
 interface TargetMeta {
   key: LayoutSizeTargetKey;
@@ -558,8 +559,14 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
             disabled={saving}
             className="h-9 px-4 rounded-xl bg-[#0E223D] hover:bg-[#16345C] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm disabled:opacity-60 cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Saving...' : 'Save & Publish Globally'}</span>
+            {saving ? (
+              <ActionButtonLoader inverted label="Saving..." />
+            ) : (
+              <>
+                <Save className="w-3.5 h-3.5" />
+                <span>Save & Publish Globally</span>
+              </>
+            )}
           </button>
         </div>
       </div>

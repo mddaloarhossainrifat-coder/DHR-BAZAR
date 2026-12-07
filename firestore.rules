@@ -412,6 +412,59 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAiConversation(data) {
+      return data.keys().hasAll(['id', 'adminUid', 'title', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'adminUid', 'title', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.lastMessagePreview is string && data.lastMessagePreview.size() <= 400 &&
+        data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 2000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiMessage(data) {
+      return data.keys().hasAll(['id', 'conversationId', 'adminUid', 'role', 'text', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'conversationId', 'adminUid', 'role', 'text',
+          'images', 'productDraft', 'pendingAction', 'metricsCard', 'toolNames', 'model', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.conversationId) &&
+        data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        data.role in ['user', 'assistant'] &&
+        data.text is string && data.text.size() <= 20000 &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 10)) &&
+        (!('productDraft' in data) || data.productDraft is map) &&
+        (!('pendingAction' in data) || data.pendingAction is map) &&
+        (!('metricsCard' in data) || data.metricsCard is map) &&
+        (!('toolNames' in data) || (data.toolNames is list && data.toolNames.size() <= 10)) &&
+        (!('model' in data) || (data.model is string && data.model.size() <= 80)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAiUsage(data) {
+      return data.keys().hasAll([
+          'uid', 'dateKey', 'hourKey', 'hourRequests', 'todayRequests',
+          'totalRequests', 'promptTokensEstimate', 'responseTokensEstimate', 'lastModel', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'dateKey', 'hourKey', 'hourRequests', 'todayRequests',
+          'totalRequests', 'promptTokensEstimate', 'responseTokensEstimate', 'lastModel', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 16 &&
+        data.hourKey is string && data.hourKey.size() >= 10 && data.hourKey.size() <= 20 &&
+        data.hourRequests is number && data.hourRequests >= 0 &&
+        data.todayRequests is number && data.todayRequests >= 0 &&
+        data.totalRequests is number && data.totalRequests >= 0 &&
+        data.promptTokensEstimate is number && data.promptTokensEstimate >= 0 &&
+        data.responseTokensEstimate is number && data.responseTokensEstimate >= 0 &&
+        data.lastModel is string && data.lastModel.size() <= 80 &&
+        data.updatedAt is timestamp;
+    }
+
     function canManageVisualHistory() {
       return isSuperAdmin() ||
         hasPermission('history') ||
@@ -730,6 +783,70 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(itemId) && canManageRecycleBin();
+    }
+
+    match /aiConversations/{convId} {
+      allow get: if isValidId(convId) && isAdmin() && existing().adminUid == request.auth.uid;
+      allow list: if isAdmin() && resource.data.adminUid == request.auth.uid;
+      allow create: if isValidId(convId) &&
+        isAdmin() &&
+        isValidAiConversation(incoming()) &&
+        incoming().id == convId &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(convId) &&
+        isAdmin() &&
+        existing().adminUid == request.auth.uid &&
+        isValidAiConversation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().adminUid == existing().adminUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(convId) && isAdmin() && existing().adminUid == request.auth.uid;
+
+      match /messages/{msgId} {
+        allow get, list: if isValidId(convId) &&
+          isAdmin() &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid;
+        allow create: if isValidId(convId) &&
+          isValidId(msgId) &&
+          isAdmin() &&
+          isValidAiMessage(incoming()) &&
+          incoming().id == msgId &&
+          incoming().conversationId == convId &&
+          incoming().adminUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/aiConversations/$(convId)) &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid;
+        allow update: if isValidId(convId) &&
+          isValidId(msgId) &&
+          isAdmin() &&
+          existing().adminUid == request.auth.uid &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid &&
+          isValidAiMessage(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().conversationId == existing().conversationId &&
+          incoming().adminUid == existing().adminUid &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(convId) &&
+          isValidId(msgId) &&
+          isAdmin() &&
+          get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid;
+      }
+    }
+
+    match /aiUsage/{uid} {
+      allow get: if isValidId(uid) && isAdmin() && (isOwner(uid) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(uid) &&
+        isAdmin() &&
+        isOwner(uid) &&
+        isValidAiUsage(incoming()) &&
+        incoming().uid == uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isSuperAdmin();
     }
   }
 }

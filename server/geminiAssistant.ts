@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify';
+import { resolveGeminiApiVersion, resolveGeminiModel } from './aiManager';
 
-const MODEL_ID = 'gemini-4-hydrogen';
 const HOURLY_LIMIT = 40;
 const MIN_INTERVAL_MS = 1500;
 
@@ -85,6 +85,7 @@ function getGenAiClient(): GoogleGenAI {
   }
   return new GoogleGenAI({
     apiKey,
+    apiVersion: resolveGeminiApiVersion(),
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
@@ -100,6 +101,7 @@ export async function handleAiGenerate(
   const user = await verifyFirebaseBearerToken(authHeader, { requireAdmin: true });
   const quota = enforceRateLimit(user.uid);
   const ai = getGenAiClient();
+  const modelId = resolveGeminiModel();
 
   if (body?.mode === 'product') {
     const cleanName = (body.nameEn || body.nameBn || '').trim();
@@ -131,7 +133,7 @@ export async function handleAiGenerate(
       .join('\n');
 
     const response = await ai.models.generateContent({
-      model: MODEL_ID,
+      model: modelId,
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -194,7 +196,7 @@ export async function handleAiGenerate(
       .join('\n');
 
     const response = await ai.models.generateContent({
-      model: MODEL_ID,
+      model: modelId,
       contents: prompt,
       config: {
         responseMimeType: 'application/json',

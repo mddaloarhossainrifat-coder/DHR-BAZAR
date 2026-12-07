@@ -18,7 +18,7 @@ import { placeOrderAtomic } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CartLottieAnim, CheckboxAnim } from '../components/Animations';
 import { PipRobotCompanion } from '../components/PipRobotCompanion';
-import { CartPageSkeleton } from '../components/BrandedLoader';
+import { ActionButtonLoader, CartPageSkeleton } from '../components/BrandedLoader';
 import { Order, PipExpression } from '../types';
 import {
   validateBdPhone,
@@ -1393,16 +1393,20 @@ export const CartAndCheckoutPage: React.FC = () => {
                   }}
                   className="sm:w-2/3 h-12 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60 cursor-pointer"
                 >
-                  <CheckboxAnim
-                    className="w-5 h-5 shrink-0"
-                    inverted
-                    triggerKey={confirmBtnKey}
-                    playOnClick={false}
-                    label={t.checkout.confirmPlaceOrder}
-                  />
-                  <span>
-                    {isSubmitting ? t.checkout.placingOrder : t.checkout.confirmPlaceOrder}
-                  </span>
+                  {isSubmitting ? (
+                    <ActionButtonLoader inverted label={t.checkout.placingOrder} />
+                  ) : (
+                    <>
+                      <CheckboxAnim
+                        className="w-5 h-5 shrink-0"
+                        inverted
+                        triggerKey={confirmBtnKey}
+                        playOnClick={false}
+                        label={t.checkout.confirmPlaceOrder}
+                      />
+                      <span>{t.checkout.confirmPlaceOrder}</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

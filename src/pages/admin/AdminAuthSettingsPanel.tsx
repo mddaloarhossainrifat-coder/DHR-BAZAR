@@ -5,6 +5,7 @@ import { DEFAULT_CUSTOMER_AUTH } from '../../data/initialData';
 import { recordAdminAuditLog, saveSettingsSectionAdmin } from '../../services/firestoreService';
 import { buildWhatsappRecoveryUrl } from '../../services/authService';
 import { CustomerAuthSettings } from '../../types';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 
 interface AdminAuthSettingsPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
@@ -96,16 +97,14 @@ export const AdminAuthSettingsPanel: React.FC<AdminAuthSettingsPanelProps> = ({
           disabled={saving}
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
-          <Check className="w-4 h-4" />
-          <span>
-            {saving
-              ? lang === 'bn'
-                ? 'সংরক্ষণ হচ্ছে...'
-                : 'Saving...'
-              : lang === 'bn'
-              ? 'সেটিংস সংরক্ষণ করুন'
-              : 'Save Auth Settings'}
-          </span>
+          {saving ? (
+            <ActionButtonLoader inverted label={lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'} />
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>{lang === 'bn' ? 'সেটিংস সংরক্ষণ করুন' : 'Save Auth Settings'}</span>
+            </>
+          )}
         </button>
       </div>
 

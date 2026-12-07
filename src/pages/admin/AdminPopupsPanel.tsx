@@ -18,6 +18,7 @@ import { saveSettingsSectionAdmin, uploadProductMedia } from '../../services/fir
 import { moveToRecycleBin } from '../../services/versionHistoryService';
 import { PopupCampaign, PopupDeviceTarget, PopupFrequency, PopupSlide } from '../../types';
 import { PromoPopupCard } from '../../components/PromoPopupModal';
+import { ActionButtonLoader } from '../../components/BrandedLoader';
 
 interface AdminPopupsPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
@@ -758,9 +759,9 @@ export const AdminPopupsPanel: React.FC<AdminPopupsPanelProps> = ({ onDirtyChang
               <button
                 type="submit"
                 disabled={saving || uploadingMedia}
-                className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
-                {saving ? 'Saving...' : 'Save Popup Campaign'}
+                {saving ? <ActionButtonLoader inverted label="Saving..." /> : 'Save Popup Campaign'}
               </button>
               <button
                 type="button"

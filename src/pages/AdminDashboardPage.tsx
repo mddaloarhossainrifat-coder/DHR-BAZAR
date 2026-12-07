@@ -50,6 +50,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { ActionButtonLoader, FullScreenLoader } from '../components/BrandedLoader';
 import { DEFAULT_TRACKING_STATUSES } from '../data/initialData';
 import { STATUS_LABELS, useT } from '../i18n/translations';
 import {
@@ -111,7 +112,7 @@ import { AdminMenuDesignPanel } from './admin/AdminMenuDesignPanel';
 import { AdminInteractiveExperiencePanel } from './admin/AdminInteractiveExperiencePanel';
 import { AdminLoadingExperiencePanel } from './admin/AdminLoadingExperiencePanel';
 import { AdminLayoutSizeManagerPanel } from './admin/AdminLayoutSizeManagerPanel';
-import { DhrAiAssistantPanel } from '../components/admin/DhrAiAssistantPanel';
+import { DhrAiManagerPanel } from '../components/admin/DhrAiManagerPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
 
@@ -377,11 +378,7 @@ export const AdminDashboardPage: React.FC = () => {
   }, [orders, orderStatusFilter, orderSearch]);
 
   if (!adminAccount) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--dhr-canvas)]">
-        <p className="text-sm text-[var(--dhr-muted)]">{t.common.loading}</p>
-      </div>
-    );
+    return <FullScreenLoader open label={t.common.loading} />;
   }
 
   interface NavItemDef {
@@ -417,7 +414,7 @@ export const AdminDashboardPage: React.FC = () => {
         { key: 'layoutSize', label: 'রেসপনসিভ লেআউট ও সাইজ', icon: Maximize2 },
         { key: 'menuDesign', label: 'মেনু ডিজাইন ম্যানেজার', icon: Layers },
         { key: 'interactiveExperience', label: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স', icon: Bot },
-        { key: 'loadingExperience', label: 'লোডিং ও স্কেলেটন', icon: Loader2 },
+        { key: 'loadingExperience', label: 'লোডিং স্ক্রিন সেটিংস', icon: Loader2 },
         { key: 'banners', label: 'হিরো ব্যানার', icon: ImageIcon },
         { key: 'sections', label: 'হোমপেজ ও মেনু', icon: Layout },
         { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং', icon: ImagePlus },
@@ -479,7 +476,7 @@ export const AdminDashboardPage: React.FC = () => {
       labelEn: 'AI ও নিরাপত্তা',
       labelBn: 'AI ও নিরাপত্তা',
       items: [
-        { key: 'ai', label: 'DHR AI অ্যাসিস্ট্যান্ট', icon: Wand2 },
+        { key: 'ai', label: 'DHR AI Manager', icon: Wand2 },
         { key: 'authSettings', label: 'গ্রাহক লগইন ও নিরাপত্তা', icon: KeyRound },
         { key: 'admins', label: 'অ্যাডমিন টিম', icon: Shield },
       ],
@@ -1931,10 +1928,12 @@ export const AdminDashboardPage: React.FC = () => {
           )}
           {effectiveModule === 'backup' && <AdminBackupPanel />}
           {effectiveModule === 'ai' && (
-            <DhrAiAssistantPanel
+            <DhrAiManagerPanel
               lang={lang}
+              adminUid={adminAccount.uid}
               categories={categories}
               geminiConfigured={serviceHealth?.geminiConfigured ?? null}
+              cloudinaryConfigured={serviceHealth?.cloudinaryConfigured ?? null}
               showToast={showToast}
             />
           )}
@@ -2274,9 +2273,9 @@ export const AdminDashboardPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={editSaving}
-                className="px-5 py-2 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
-                {editSaving ? 'Saving...' : 'Save Order Details'}
+                {editSaving ? <ActionButtonLoader inverted label="Saving..." /> : 'Save Order Details'}
               </button>
             </div>
           </form>

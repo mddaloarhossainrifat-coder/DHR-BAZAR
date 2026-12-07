@@ -5,6 +5,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getCloudinaryEnvStatus, handleCloudinarySign } from './server/cloudinarySign';
 import { handleAiGenerate } from './server/geminiAssistant';
+import {
+  handleAiManagerAction,
+  handleAiManagerChat,
+  handleAiManagerUsage,
+  handleAiTestConnection,
+  isGeminiConfigured,
+  resolveGeminiApiVersion,
+  resolveGeminiModel,
+} from './server/aiManager';
 import { handleCustomerLogin, handleCustomerRegister } from './server/customerAuth';
 import { ApiHttpError } from './server/firebaseAuthVerify';
 import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed';
@@ -29,16 +38,23 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     const cloudinaryStatus = getCloudinaryEnvStatus();
-    const hasGemini = Boolean(
-      process.env.GEMINI_API_KEY?.trim() &&
-        process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
-    );
+    let geminiModel = 'gemini-2.5-flash';
+    let geminiApiVersion = 'v1beta';
+    try {
+      geminiModel = resolveGeminiModel();
+      geminiApiVersion = resolveGeminiApiVersion();
+    } catch {
+      geminiModel = process.env.GEMINI_MODEL?.trim() || 'invalid';
+    }
     res.json({
       ok: true,
       services: {
         cloudinaryConfigured: cloudinaryStatus.configured,
         cloudinaryReason: cloudinaryStatus.reason || null,
-        geminiConfigured: hasGemini,
+        geminiConfigured: isGeminiConfigured(),
+        geminiProvider: 'Google Gemini',
+        geminiModel,
+        geminiApiVersion,
       },
     });
   });
@@ -107,6 +123,74 @@ async function startServer() {
       res.status(500).json({
         error: error instanceof Error ? error.message : 'AI generation request failed.',
         code: 'AI_GENERATION_FAILED',
+      });
+    }
+  });
+
+  app.post('/api/ai/manager', async (req, res) => {
+    try {
+      const result = await handleAiManagerChat(req.headers.authorization, req.body || {});
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      console.error('DHR AI Manager error:', error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'AI Manager request failed.',
+        code: 'AI_MANAGER_FAILED',
+      });
+    }
+  });
+
+  app.post('/api/ai/manager-action', async (req, res) => {
+    try {
+      const result = await handleAiManagerAction(req.headers.authorization, req.body || {});
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      console.error('DHR AI Manager action error:', error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'AI Manager action failed.',
+        code: 'AI_MANAGER_ACTION_FAILED',
+      });
+    }
+  });
+
+  app.get('/api/ai/usage', async (req, res) => {
+    try {
+      const result = await handleAiManagerUsage(req.headers.authorization);
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      console.error('DHR AI Manager usage error:', error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'Failed to fetch AI usage.',
+        code: 'AI_USAGE_FAILED',
+      });
+    }
+  });
+
+  app.post('/api/ai/test-connection', async (req, res) => {
+    try {
+      const result = await handleAiTestConnection(req.headers.authorization);
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      console.error('DHR AI test connection error:', error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'Gemini connection test failed.',
+        code: 'AI_TEST_CONNECTION_FAILED',
       });
     }
   });
