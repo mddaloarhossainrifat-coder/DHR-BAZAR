@@ -9,7 +9,7 @@ interface FirebaseProjectMeta {
   firestoreDatabaseId: string;
 }
 
-function loadFirebaseMeta(): FirebaseProjectMeta {
+export function loadFirebaseMeta(): FirebaseProjectMeta {
   let projectId =
     process.env.FIREBASE_PROJECT_ID ||
     process.env.VITE_FIREBASE_PROJECT_ID ||
@@ -56,7 +56,8 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   }
 
   const res = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    { signal: AbortSignal.timeout(8000) }
   );
   if (!res.ok) {
     throw new ApiHttpError(502, 'Failed to fetch Firebase verification certificates.', 'AUTH_CERT_FETCH_FAILED');
@@ -104,6 +105,7 @@ async function checkFirestoreAdminDoc(
     headers: {
       Authorization: `Bearer ${idToken}`,
     },
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) {
     return false;

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ApiHttpError, VerifiedFirebaseUser } from './firebaseAuthVerify';
+import { ApiHttpError, VerifiedFirebaseUser } from './firebaseAuthVerify.js';
 
 export interface FirestoreProjectMeta {
   projectId: string;
@@ -151,6 +151,7 @@ export async function getRawFirestoreDoc(
   const url = `${getBaseApiUrl(meta)}/${docPath.replace(/^\/+/, '')}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(8000),
   });
   if (res.status === 404) return null;
   if (!res.ok) {
@@ -184,6 +185,7 @@ export async function listFirestoreCollection(
 
     const res = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(9000),
     });
     if (res.status === 404) break;
     if (!res.ok) {
@@ -254,6 +256,7 @@ export async function commitFirestoreWrites(
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ writes: bodyWrites }),
+    signal: AbortSignal.timeout(9000),
   });
 
   if (!res.ok) {

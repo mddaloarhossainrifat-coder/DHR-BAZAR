@@ -3,8 +3,8 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCloudinaryEnvStatus, handleCloudinarySign } from './server/cloudinarySign';
-import { handleAiGenerate } from './server/geminiAssistant';
+import { getCloudinaryEnvStatus, handleCloudinarySign } from './server/cloudinarySign.js';
+import { handleAiGenerate } from './server/geminiAssistant.js';
 import {
   handleAiManagerAction,
   handleAiManagerChat,
@@ -13,10 +13,11 @@ import {
   isGeminiConfigured,
   resolveGeminiApiVersion,
   resolveGeminiModel,
-} from './server/aiManager';
-import { handleCustomerLogin, handleCustomerRegister } from './server/customerAuth';
-import { ApiHttpError } from './server/firebaseAuthVerify';
-import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed';
+} from './server/aiManager.js';
+import { createRequestId, logApiFailure } from './server/apiRuntime.js';
+import { handleCustomerLogin, handleCustomerRegister } from './server/customerAuth.js';
+import { ApiHttpError, loadFirebaseMeta } from './server/firebaseAuthVerify.js';
+import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed.js';
 
 function extractClientIp(req: express.Request): string {
   const fwd = req.headers['x-forwarded-for'];
@@ -36,18 +37,69 @@ async function startServer() {
 
   app.use(express.json({ limit: '1mb' }));
 
+  const runExpressApi = async (
+    req: express.Request,
+    res: express.Response,
+    route: string,
+    fallbackMsg: string,
+    fallbackCode: string,
+    fn: () => Promise<unknown>
+  ) => {
+    const startedAt = Date.now();
+    const requestId = createRequestId();
+    res.setHeader('X-Request-Id', requestId);
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const result = await fn();
+      res.status(200).json(result);
+    } catch (error) {
+      const durationMs = Date.now() - startedAt;
+      if (error instanceof ApiHttpError) {
+        logApiFailure({
+          requestId,
+          route,
+          method: req.method,
+          status: error.status,
+          code: error.code,
+          error,
+          durationMs,
+        });
+        res.status(error.status).json({ error: error.message, code: error.code, requestId });
+        return;
+      }
+      logApiFailure({
+        requestId,
+        route,
+        method: req.method,
+        status: 500,
+        code: fallbackCode,
+        error,
+        durationMs,
+      });
+      res.status(500).json({
+        error: `${error instanceof Error ? error.message : fallbackMsg} (Ref: ${requestId})`,
+        code: fallbackCode,
+        requestId,
+      });
+    }
+  };
+
   app.get('/api/health', (_req, res) => {
     const cloudinaryStatus = getCloudinaryEnvStatus();
+    const firebaseMeta = loadFirebaseMeta();
     let geminiModel = 'gemini-2.5-flash';
     let geminiApiVersion = 'v1beta';
+    let geminiModelError: string | null = null;
     try {
       geminiModel = resolveGeminiModel();
       geminiApiVersion = resolveGeminiApiVersion();
-    } catch {
+    } catch (err) {
       geminiModel = process.env.GEMINI_MODEL?.trim() || 'invalid';
+      geminiModelError = err instanceof Error ? err.message : 'Invalid model configuration';
     }
     res.json({
       ok: true,
+      runtime: 'express-server',
       services: {
         cloudinaryConfigured: cloudinaryStatus.configured,
         cloudinaryReason: cloudinaryStatus.reason || null,
@@ -55,145 +107,99 @@ async function startServer() {
         geminiProvider: 'Google Gemini',
         geminiModel,
         geminiApiVersion,
+        geminiModelError,
+        firebaseProjectConfigured: Boolean(firebaseMeta.projectId && firebaseMeta.firestoreDatabaseId),
       },
     });
   });
 
-  app.post('/api/auth/register', async (req, res) => {
-    try {
-      const result = await handleCustomerRegister(req.body || {}, extractClientIp(req));
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('Customer register error:', error);
-      res.status(500).json({
-        error: 'অ্যাকাউন্ট তৈরি করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।',
-        code: 'INTERNAL_ERROR',
-      });
-    }
-  });
+  app.post('/api/auth/register', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/auth/register',
+      'অ্যাকাউন্ট তৈরি করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।',
+      'INTERNAL_ERROR',
+      () => handleCustomerRegister(req.body || {}, extractClientIp(req))
+    )
+  );
 
-  app.post('/api/auth/login', async (req, res) => {
-    try {
-      const result = await handleCustomerLogin(req.body || {}, extractClientIp(req));
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('Customer login error:', error);
-      res.status(500).json({
-        error: 'সাইন ইন করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।',
-        code: 'INTERNAL_ERROR',
-      });
-    }
-  });
+  app.post('/api/auth/login', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/auth/login',
+      'সাইন ইন করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।',
+      'INTERNAL_ERROR',
+      () => handleCustomerLogin(req.body || {}, extractClientIp(req))
+    )
+  );
 
-  app.post('/api/cloudinary/sign', async (req, res) => {
-    try {
-      const result = await handleCloudinarySign(req.headers.authorization, req.body || {});
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('Cloudinary sign error:', error);
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Failed to generate upload signature.',
-        code: 'INTERNAL_ERROR',
-      });
-    }
-  });
+  app.post('/api/cloudinary/sign', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/cloudinary/sign',
+      'Failed to generate upload signature.',
+      'INTERNAL_ERROR',
+      () => handleCloudinarySign(req.headers.authorization, req.body || {})
+    )
+  );
 
-  app.post('/api/ai/generate', async (req, res) => {
-    try {
-      const result = await handleAiGenerate(req.headers.authorization, req.body);
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('Gemini assistant error:', error);
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'AI generation request failed.',
-        code: 'AI_GENERATION_FAILED',
-      });
-    }
-  });
+  app.post('/api/ai/generate', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/generate',
+      'AI generation request failed.',
+      'AI_GENERATION_FAILED',
+      () => handleAiGenerate(req.headers.authorization, req.body)
+    )
+  );
 
-  app.post('/api/ai/manager', async (req, res) => {
-    try {
-      const result = await handleAiManagerChat(req.headers.authorization, req.body || {});
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('DHR AI Manager error:', error);
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'AI Manager request failed.',
-        code: 'AI_MANAGER_FAILED',
-      });
-    }
-  });
+  app.post('/api/ai/manager', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/manager',
+      'AI Manager request failed.',
+      'AI_MANAGER_FAILED',
+      () => handleAiManagerChat(req.headers.authorization, req.body || {})
+    )
+  );
 
-  app.post('/api/ai/manager-action', async (req, res) => {
-    try {
-      const result = await handleAiManagerAction(req.headers.authorization, req.body || {});
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('DHR AI Manager action error:', error);
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'AI Manager action failed.',
-        code: 'AI_MANAGER_ACTION_FAILED',
-      });
-    }
-  });
+  app.post('/api/ai/manager-action', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/manager-action',
+      'AI Manager action failed.',
+      'AI_MANAGER_ACTION_FAILED',
+      () => handleAiManagerAction(req.headers.authorization, req.body || {})
+    )
+  );
 
-  app.get('/api/ai/usage', async (req, res) => {
-    try {
-      const result = await handleAiManagerUsage(req.headers.authorization);
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('DHR AI Manager usage error:', error);
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Failed to fetch AI usage.',
-        code: 'AI_USAGE_FAILED',
-      });
-    }
-  });
+  app.get('/api/ai/usage', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/usage',
+      'Failed to fetch AI usage.',
+      'AI_USAGE_FAILED',
+      () => handleAiManagerUsage(req.headers.authorization)
+    )
+  );
 
-  app.post('/api/ai/test-connection', async (req, res) => {
-    try {
-      const result = await handleAiTestConnection(req.headers.authorization);
-      res.status(200).json(result);
-    } catch (error) {
-      if (error instanceof ApiHttpError) {
-        res.status(error.status).json({ error: error.message, code: error.code });
-        return;
-      }
-      console.error('DHR AI test connection error:', error);
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Gemini connection test failed.',
-        code: 'AI_TEST_CONNECTION_FAILED',
-      });
-    }
-  });
+  app.post('/api/ai/test-connection', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/test-connection',
+      'Gemini connection test failed.',
+      'AI_TEST_CONNECTION_FAILED',
+      () => handleAiTestConnection(req.headers.authorization)
+    )
+  );
 
   app.get('/sitemap.xml', async (req, res) => {
     try {

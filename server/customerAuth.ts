@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ApiHttpError } from './firebaseAuthVerify';
+import { ApiHttpError } from './firebaseAuthVerify.js';
 
 interface FirebaseClientConfig {
   projectId: string;

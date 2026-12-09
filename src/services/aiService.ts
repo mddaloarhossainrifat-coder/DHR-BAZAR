@@ -56,6 +56,22 @@ export interface AiQuotaInfo {
   limit: number;
 }
 
+async function parseApiJson<T>(res: Response): Promise<{ data: T; rawErrorText?: string }> {
+  const rawText = await res.text().catch(() => '');
+  if (!rawText) {
+    return { data: {} as T };
+  }
+  try {
+    return { data: JSON.parse(rawText) as T };
+  } catch {
+    const cleanSnippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+    return {
+      data: {} as T,
+      rawErrorText: cleanSnippet || undefined,
+    };
+  }
+}
+
 export async function generateProductAiCopy(
   payload: ProductAiPayload
 ): Promise<{ data: ProductAiResult; quota: AiQuotaInfo }> {
@@ -282,10 +298,14 @@ export async function sendAiManagerMessage(payload: {
     },
     body: JSON.stringify(payload),
   });
-  const json = (await res.json().catch(() => ({}))) as Partial<AiManagerChatResponse> & {
-    text?: string;
-    error?: string;
-  };
+  const { data: json, rawErrorText } = await parseApiJson<
+    Partial<AiManagerChatResponse> & {
+      text?: string;
+      error?: string;
+      code?: string;
+      requestId?: string;
+    }
+  >(res);
   const resolvedReply =
     typeof json.replyText === 'string' && json.replyText.trim()
       ? json.replyText
@@ -293,7 +313,11 @@ export async function sendAiManagerMessage(payload: {
       ? json.text
       : '';
   if (!res.ok || !resolvedReply) {
-    throw new Error(json.error || `AI Manager request failed (${res.status}).`);
+    const detail =
+      json.error ||
+      (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+      `AI Manager request failed (${res.status}).`;
+    throw new Error(detail);
   }
   return {
     ...(json as AiManagerChatResponse),
@@ -408,11 +432,15 @@ export async function testGeminiApiConnection(): Promise<GeminiConnectionTestRes
       Authorization: `Bearer ${token}`,
     },
   });
-  const json = (await res.json().catch(() => ({}))) as Partial<GeminiConnectionTestResult> & {
-    error?: string;
-  };
+  const { data: json, rawErrorText } = await parseApiJson<
+    Partial<GeminiConnectionTestResult> & { error?: string }
+  >(res);
   if (!res.ok || !json.connected) {
-    throw new Error(json.error || `Gemini API connection test failed (${res.status}).`);
+    throw new Error(
+      json.error ||
+        (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+        `Gemini API connection test failed (${res.status}).`
+    );
   }
   return json as GeminiConnectionTestResult;
 }

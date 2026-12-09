@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify';
+import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify.js';
 
 const ALLOWED_FOLDERS = new Set([
   'dhr-bazar/products',

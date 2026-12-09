@@ -1,5 +1,5 @@
 import { Content, FunctionDeclaration, GoogleGenAI, Part, Type } from '@google/genai';
-import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify';
+import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify.js';
 import {
   checkPersistentHourlyQuota,
   executeCreateCategoryServer,
@@ -14,7 +14,7 @@ import {
   querySearchProducts,
   readPersistentAiUsage,
   recordPersistentAiUsage,
-} from './firestoreRest';
+} from './firestoreRest.js';
 
 const DEFAULT_MODEL_ID = 'gemini-2.5-flash';
 const DEFAULT_API_VERSION = 'v1beta';
@@ -115,6 +115,19 @@ function mapGeminiError(err: unknown): never {
       502,
       'Server Gemini API key was rejected by Google AI. Please verify GEMINI_API_KEY in server environment settings.',
       'GEMINI_AUTH_FAILED'
+    );
+  }
+  if (
+    lower.includes('timeout') ||
+    lower.includes('abort') ||
+    lower.includes('etimedout') ||
+    lower.includes('econnreset') ||
+    lower.includes('fetch failed')
+  ) {
+    throw new ApiHttpError(
+      504,
+      'Upstream connection to Gemini or Firebase timed out. Please retry in a moment.',
+      'UPSTREAM_TIMEOUT'
     );
   }
   throw new ApiHttpError(

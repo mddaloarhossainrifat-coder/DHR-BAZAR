@@ -1,25 +1,15 @@
-import { handleAiManagerAction } from '../../server/aiManager';
-import { ApiHttpError } from '../../server/firebaseAuthVerify';
+import { handleAiManagerAction } from '../../server/aiManager.js';
+import { parseJsonBody, runVercelApiRoute } from '../../server/apiRuntime.js';
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed', code: 'METHOD_NOT_ALLOWED' });
-    return;
-  }
-
-  try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const result = await handleAiManagerAction(req.headers?.authorization, body);
-    res.status(200).json(result);
-  } catch (error) {
-    if (error instanceof ApiHttpError) {
-      res.status(error.status).json({ error: error.message, code: error.code });
-      return;
-    }
-    console.error('Vercel AI manager action error:', error);
-    res.status(500).json({
-      error: error instanceof Error ? error.message : 'AI Manager action failed.',
-      code: 'AI_MANAGER_ACTION_FAILED',
-    });
-  }
+  await runVercelApiRoute(req, res, {
+    route: '/api/ai/manager-action',
+    allowedMethods: ['POST'],
+    fallbackErrorMessage: 'AI Manager action failed.',
+    fallbackCode: 'AI_MANAGER_ACTION_FAILED',
+    handler: async () => {
+      const body = parseJsonBody<Record<string, unknown>>(req);
+      return handleAiManagerAction(req.headers?.authorization, body as any);
+    },
+  });
 }

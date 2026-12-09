@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai';
-import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify';
-import { resolveGeminiApiVersion, resolveGeminiModel } from './aiManager';
+import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify.js';
+import { resolveGeminiApiVersion, resolveGeminiModel } from './aiManager.js';
 
 const HOURLY_LIMIT = 40;
 const MIN_INTERVAL_MS = 1500;
