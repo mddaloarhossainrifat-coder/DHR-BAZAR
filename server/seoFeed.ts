@@ -56,7 +56,6 @@ function getFirebaseIds(): { projectId: string; databaseId: string } {
       process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || 'dhr-bazar',
     databaseId:
       process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
-      process.env.FIRESTORE_DATABASE_ID ||
       process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
       'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153',
   };

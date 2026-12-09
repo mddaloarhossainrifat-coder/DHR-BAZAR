@@ -1,4 +1,13 @@
 import { Content, FunctionDeclaration, GoogleGenAI, Part, Type } from '@google/genai';
+import {
+  DEFAULT_GEMINI_API_VERSION,
+  DEFAULT_GEMINI_MODEL_ID,
+  getConfiguredGeminiApiKey,
+  getGeminiConfigDiagnostic,
+  isGeminiConfigured,
+  resolveGeminiApiVersion,
+  resolveGeminiModel,
+} from './envConfig.js';
 import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify.js';
 import {
   checkPersistentHourlyQuota,
@@ -16,76 +25,33 @@ import {
   recordPersistentAiUsage,
 } from './firestoreRest.js';
 
-const DEFAULT_MODEL_ID = 'gemini-2.5-flash';
-const DEFAULT_API_VERSION = 'v1beta';
-const DEPRECATED_PREFIXES = ['gemini-1.0', 'gemini-1.5', 'gemini-2.0', 'gemini-pro'];
+export {
+  getConfiguredGeminiApiKey,
+  isGeminiConfigured,
+  resolveGeminiApiVersion,
+  resolveGeminiModel,
+};
+
 const HOURLY_LIMIT = 60;
 const MIN_INTERVAL_MS = 750;
 const GEMINI_TIMEOUT_MS = 25000;
 
 const lastBurstMap = new Map<string, number>();
 
-export function getConfiguredGeminiApiKey(): string | null {
-  let raw = (process.env.GEMINI_API_KEY || '').trim();
-  if (
-    (raw.startsWith('"') && raw.endsWith('"')) ||
-    (raw.startsWith("'") && raw.endsWith("'"))
-  ) {
-    raw = raw.slice(1, -1).trim();
-  }
-  if (!raw || raw.length < 12) return null;
-  const lower = raw.toLowerCase();
-  if (
-    raw === 'MY_GEMINI_API_KEY' ||
-    lower.startsWith('<') ||
-    lower.startsWith('your_') ||
-    lower.startsWith('your-') ||
-    lower.includes('placeholder') ||
-    lower.includes('replace_with')
-  ) {
-    return null;
-  }
-  return raw;
-}
-
-export function resolveGeminiModel(): string {
-  const rawConfigured = process.env.GEMINI_MODEL?.trim().replace(/^models\//i, '') || '';
-  const model = /^gemini-/i.test(rawConfigured) ? rawConfigured : DEFAULT_MODEL_ID;
-  const lower = model.toLowerCase();
-  if (DEPRECATED_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
-    throw new ApiHttpError(
-      503,
-      `Configured GEMINI_MODEL "${model}" is deprecated. Set GEMINI_MODEL to an active model such as "${DEFAULT_MODEL_ID}".`,
-      'DEPRECATED_GEMINI_MODEL'
-    );
-  }
-  return model;
-}
-
-export function resolveGeminiApiVersion(): string {
-  const configured = process.env.GEMINI_API_VERSION?.trim();
-  if (!configured) return DEFAULT_API_VERSION;
-  if (configured === 'v1alpha') {
-    throw new ApiHttpError(
-      503,
-      `Configured GEMINI_API_VERSION "${configured}" is unsupported for production. Use "${DEFAULT_API_VERSION}" or "v1".`,
-      'UNSUPPORTED_API_VERSION'
-    );
-  }
-  return configured;
-}
-
-export function isGeminiConfigured(): boolean {
-  return Boolean(getConfiguredGeminiApiKey());
-}
-
 export function createGeminiClient(): GoogleGenAI {
   const apiKey = getConfiguredGeminiApiKey();
   if (!apiKey) {
+    const diag = getGeminiConfigDiagnostic();
     throw new ApiHttpError(
       503,
-      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY to your server or Vercel environment variables.',
-      'GEMINI_NOT_CONFIGURED'
+      diag.reason ||
+        'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY to your server or Vercel environment variables.',
+      'GEMINI_NOT_CONFIGURED',
+      {
+        missingEnvVars: diag.missingEnvVars,
+        invalidEnvVars: diag.invalidEnvVars,
+        vercelEnv: diag.vercelEnv,
+      }
     );
   }
   return new GoogleGenAI({
@@ -928,15 +894,13 @@ export async function handleAiManagerAction(
 export async function handleAiManagerUsage(authHeader: string | undefined) {
   const user = await verifyFirebaseBearerToken(authHeader, { requireAdmin: true });
   const usage = await readPersistentAiUsage(user.token, user.uid, HOURLY_LIMIT);
-  let activeModel = DEFAULT_MODEL_ID;
-  let apiVersion = DEFAULT_API_VERSION;
-  let modelError: string | null = null;
-  try {
-    activeModel = resolveGeminiModel();
-    apiVersion = resolveGeminiApiVersion();
-  } catch (err) {
-    modelError = err instanceof Error ? err.message : 'Invalid GEMINI_MODEL';
-  }
+  const diag = getGeminiConfigDiagnostic();
+  const activeModel = diag.model || DEFAULT_GEMINI_MODEL_ID;
+  const apiVersion = diag.apiVersion || DEFAULT_GEMINI_API_VERSION;
+  const modelError =
+    diag.status === 'invalid_model' || diag.status === 'invalid_api_version'
+      ? diag.reason
+      : null;
   const rawProjectNum = process.env.GEMINI_PROJECT_NUMBER?.trim();
   const maskedProjectNumber =
     rawProjectNum && rawProjectNum.length > 5
@@ -944,7 +908,12 @@ export async function handleAiManagerUsage(authHeader: string | undefined) {
       : rawProjectNum || null;
 
   return {
-    geminiConfigured: isGeminiConfigured(),
+    geminiConfigured: diag.configured,
+    geminiStatus: diag.status,
+    geminiDiagnostic: diag.reason,
+    missingEnvVars: diag.missingEnvVars,
+    invalidEnvVars: diag.invalidEnvVars,
+    vercelEnv: diag.vercelEnv,
     provider: 'Google Gemini',
     apiKeyEnvVar: 'GEMINI_API_KEY',
     apiKeyName: 'Gemini API Key',

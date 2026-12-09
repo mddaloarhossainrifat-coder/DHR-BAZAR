@@ -726,7 +726,7 @@ export async function readPersistentAiUsage(
         totalRequests: 0,
         promptTokensEstimate: 0,
         responseTokensEstimate: 0,
-        lastModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
+        lastModel: process.env.GEMINI_MODEL?.trim().replace(/^models\//i, '') || 'gemini-2.5-flash',
         limitPerHour: hourlyLimit,
         remainingThisHour: hourlyLimit,
       };

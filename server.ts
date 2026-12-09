@@ -1,23 +1,28 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCloudinaryEnvStatus, handleCloudinarySign } from './server/cloudinarySign.js';
+import { handleCloudinarySign } from './server/cloudinarySign.js';
 import { handleAiGenerate } from './server/geminiAssistant.js';
 import {
   handleAiManagerAction,
   handleAiManagerChat,
   handleAiManagerUsage,
   handleAiTestConnection,
-  isGeminiConfigured,
-  resolveGeminiApiVersion,
-  resolveGeminiModel,
 } from './server/aiManager.js';
 import { createRequestId, logApiFailure } from './server/apiRuntime.js';
 import { handleCustomerLogin, handleCustomerRegister } from './server/customerAuth.js';
-import { ApiHttpError, loadFirebaseMeta } from './server/firebaseAuthVerify.js';
+import { buildServerHealthPayload } from './server/envConfig.js';
+import { ApiHttpError } from './server/firebaseAuthVerify.js';
 import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed.js';
+
+// Load local .env.local / .env when running locally without overriding platform-injected secrets
+const envLocalPath = path.resolve(process.cwd(), '.env.local');
+if (fs.existsSync(envLocalPath)) {
+  dotenv.config({ path: envLocalPath });
+}
+dotenv.config();
 
 function extractClientIp(req: express.Request): string {
   const fwd = req.headers['x-forwarded-for'];
@@ -64,7 +69,12 @@ async function startServer() {
           error,
           durationMs,
         });
-        res.status(error.status).json({ error: error.message, code: error.code, requestId });
+        res.status(error.status).json({
+          error: error.message,
+          code: error.code,
+          requestId,
+          ...(error.details || {}),
+        });
         return;
       }
       logApiFailure({
@@ -85,32 +95,8 @@ async function startServer() {
   };
 
   app.get('/api/health', (_req, res) => {
-    const cloudinaryStatus = getCloudinaryEnvStatus();
-    const firebaseMeta = loadFirebaseMeta();
-    let geminiModel = 'gemini-2.5-flash';
-    let geminiApiVersion = 'v1beta';
-    let geminiModelError: string | null = null;
-    try {
-      geminiModel = resolveGeminiModel();
-      geminiApiVersion = resolveGeminiApiVersion();
-    } catch (err) {
-      geminiModel = process.env.GEMINI_MODEL?.trim() || 'invalid';
-      geminiModelError = err instanceof Error ? err.message : 'Invalid model configuration';
-    }
-    res.json({
-      ok: true,
-      runtime: 'express-server',
-      services: {
-        cloudinaryConfigured: cloudinaryStatus.configured,
-        cloudinaryReason: cloudinaryStatus.reason || null,
-        geminiConfigured: isGeminiConfigured(),
-        geminiProvider: 'Google Gemini',
-        geminiModel,
-        geminiApiVersion,
-        geminiModelError,
-        firebaseProjectConfigured: Boolean(firebaseMeta.projectId && firebaseMeta.firestoreDatabaseId),
-      },
-    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildServerHealthPayload('express-server'));
   });
 
   app.post('/api/auth/register', (req, res) =>

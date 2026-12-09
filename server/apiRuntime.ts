@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { getGeminiConfigDiagnostic } from './envConfig.js';
 import { ApiHttpError } from './firebaseAuthVerify.js';
 
 export interface StructuredApiLog {
@@ -14,8 +15,10 @@ export interface StructuredApiLog {
   runtime: string;
   envSummary?: {
     hasGeminiKey: boolean;
+    geminiStatus: string;
     geminiModel: string;
     geminiApiVersion: string;
+    vercelEnv: string | null;
     nodeVersion: string;
   };
   stack?: string;
@@ -88,13 +91,7 @@ export function logApiFailure(params: {
   const rawStack =
     params.error instanceof Error && params.error.stack ? params.error.stack : undefined;
 
-  const rawKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
-  const hasGeminiKey = Boolean(
-    rawKey &&
-      rawKey.length >= 12 &&
-      rawKey !== 'MY_GEMINI_API_KEY' &&
-      !rawKey.startsWith('<')
-  );
+  const diag = getGeminiConfigDiagnostic();
 
   const entry: StructuredApiLog = {
     level: params.status >= 500 ? 'error' : 'warn',
@@ -108,9 +105,11 @@ export function logApiFailure(params: {
     durationMs: params.durationMs,
     runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
     envSummary: {
-      hasGeminiKey,
-      geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash (default)',
-      geminiApiVersion: process.env.GEMINI_API_VERSION?.trim() || 'v1beta (default)',
+      hasGeminiKey: diag.configured,
+      geminiStatus: diag.status,
+      geminiModel: diag.model,
+      geminiApiVersion: diag.apiVersion,
+      vercelEnv: diag.vercelEnv,
       nodeVersion: process.version,
     },
     ...(params.status >= 500 && rawStack ? { stack: sanitizeLogText(rawStack).slice(0, 1500) } : {}),
@@ -168,6 +167,7 @@ export async function runVercelApiRoute(
         error: error.message,
         code: error.code,
         requestId,
+        ...(error.details || {}),
       });
       return;
     }
