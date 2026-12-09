@@ -1457,13 +1457,13 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                       </div>
                       <h3 className="text-lg sm:text-xl font-bold text-[#1F1A16]">
                         {lang === 'bn'
-                          ? 'হ্যালো! আমি DHR AI Manager'
-                          : 'Hello! I am DHR AI Manager'}
+                          ? 'হ্যালো ভাই! আমি আপনার DHR AI ম্যানেজার'
+                          : 'Hey there! I am your DHR AI Manager'}
                       </h3>
                       <p className="text-[13px] text-[#6B5E52] max-w-lg mx-auto leading-[1.7]">
                         {lang === 'bn'
-                          ? 'বাংলা, বাংলিশ বা ইংরেজিতে যেকোনো প্রশ্ন করুন — আজকের সেলস, স্টক রিপোর্ট, পেন্ডিং অর্ডার কিংবা ধাপে ধাপে নতুন প্রোডাক্ট তৈরি করুন।'
-                          : 'Ask anything in Bangla, Banglish, or English — check live sales, pending orders, restock alerts, or draft and publish products conversationally.'}
+                          ? 'কেমন আছেন? বাংলা, বাংলিশ বা ইংরেজিতে নির্দ্বিধায় কথা বলুন — আজকের সেলস, স্টক রিপোর্ট, পেন্ডিং অর্ডার কিংবা গল্পে গল্পে নতুন প্রোডাক্ট সাজাতে আমি সবসময় পাশে আছি।'
+                          : 'How can I help with your store today? Chat naturally in Bangla, Banglish, or English — check live sales, pending orders, restock alerts, or craft and publish products together.'}
                       </p>
                     </div>
 

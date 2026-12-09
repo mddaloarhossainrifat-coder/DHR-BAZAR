@@ -40,10 +40,15 @@ service cloud.firestore {
         request.auth.token.email.lower() == 'mddaloarhossainrifat@gmail.com';
     }
 
+    function adminDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
     function isActiveAdminDoc() {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+        (adminDoc().data.active == true || adminDoc().data.isActive == true) &&
+        adminDoc().data.role in ['super_admin', 'admin', 'manager', 'staff'];
     }
 
     function isAdmin() {
@@ -53,8 +58,10 @@ service cloud.firestore {
     function hasPermission(perm) {
       return isSuperAdmin() || (
         isActiveAdminDoc() &&
-        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions is list &&
-        perm in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
+        (
+          (adminDoc().data.permissions is list && (perm in adminDoc().data.permissions || '*' in adminDoc().data.permissions)) ||
+          (!('permissions' in adminDoc().data) && adminDoc().data.role == 'admin')
+        )
       );
     }
 
@@ -106,7 +113,7 @@ service cloud.firestore {
         (!('material' in data) || (data.material is string && data.material.size() <= 160)) &&
         (!('tags' in data) || (data.tags is list && data.tags.size() <= 30)) &&
         data.price is number && data.price >= 0 && data.price <= 1000000 &&
-        (!('discountPrice' in data) || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= data.price)) &&
+        (!('discountPrice' in data) || data.discountPrice == null || (data.discountPrice is number && data.discountPrice >= 0 && data.discountPrice <= data.price)) &&
         (!('images' in data) || (data.images is list && data.images.size() <= 30 && (data.images.size() == 0 || data.images[0] is string))) &&
         (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 1000)) &&
         (!('videos' in data) || (data.videos is list && data.videos.size() <= 10)) &&
@@ -134,14 +141,16 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
         data.nameBn is string && data.nameBn.size() >= 1 && data.nameBn.size() <= 100 &&
-        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 140 &&
         (!('image' in data) || (data.image is string && data.image.size() <= 1000)) &&
         (!('parentId' in data) || (data.parentId is string && data.parentId.size() <= 128)) &&
         (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 500)) &&
         (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 500)) &&
         (!('isFeatured' in data) || data.isFeatured is bool) &&
         data.order is number && data.order >= 0 &&
-        data.isActive is bool;
+        data.isActive is bool &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidBanner(data) {
@@ -319,8 +328,8 @@ service cloud.firestore {
     }
 
     function isValidAdminUser(data, adminUid) {
-      return data.keys().hasAll(['uid', 'name', 'authType', 'role', 'permissions', 'active', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'photoURL', 'authType', 'role', 'permissions', 'active', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['uid', 'name', 'authType', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'photoURL', 'authType', 'role', 'permissions', 'active', 'isActive', 'createdAt', 'updatedAt']) &&
         data.uid == adminUid &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
@@ -329,7 +338,7 @@ service cloud.firestore {
         data.authType in ['google', 'mobile_password'] &&
         data.role in ['super_admin', 'admin', 'manager', 'staff'] &&
         data.permissions is list && data.permissions.size() <= 40 &&
-        data.active is bool &&
+        (('active' in data && data.active is bool) || ('isActive' in data && data.isActive is bool)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }

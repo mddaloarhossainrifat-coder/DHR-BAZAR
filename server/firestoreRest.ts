@@ -188,9 +188,16 @@ export async function listFirestoreCollection(
     if (res.status === 404) break;
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
+      if (res.status === 403) {
+        throw new ApiHttpError(
+          403,
+          `Permission denied when reading "${collectionPath}" from Firestore. Please make sure hardened Firestore rules are deployed and your account is an active admin.`,
+          'FIRESTORE_PERMISSION_DENIED'
+        );
+      }
       throw new ApiHttpError(
-        res.status === 403 ? 403 : 502,
-        `Firestore collection query failed (${res.status}): ${errText.slice(0, 180)}`,
+        502,
+        `Firestore collection query failed (${res.status}) on "${collectionPath}": ${errText.slice(0, 180)}`,
         'FIRESTORE_QUERY_ERROR'
       );
     }
@@ -291,7 +298,7 @@ export async function getAdminAccessProfile(
   const perms = Array.isArray(docData.permissions)
     ? docData.permissions.map((p) => String(p))
     : [];
-  const active = docData.active === true;
+  const active = docData.active === true || docData.isActive === true;
   if (!active) {
     throw new ApiHttpError(403, 'Admin account is inactive.', 'FORBIDDEN');
   }

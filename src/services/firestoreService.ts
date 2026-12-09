@@ -608,15 +608,17 @@ export function resolveAdminAccount(
     }
 
     if (adminSnap.exists()) {
-      const adminData = adminSnap.data() as AdminUser;
+      const adminData = adminSnap.data() as AdminUser & { isActive?: boolean };
+      const isRecordActive = adminData.active === true || adminData.isActive === true;
       // Only SUPER_ADMIN_EMAIL may hold super_admin role
-      if (!adminData.active || adminData.role === 'super_admin') {
+      if (!isRecordActive || adminData.role === 'super_admin') {
         return null;
       }
 
       const sanitizedPerms = (adminData.permissions || []).filter((p) => p !== 'admins');
       const normalizedData: AdminUser = {
         ...adminData,
+        active: isRecordActive,
         permissions: sanitizedPerms,
       };
 
