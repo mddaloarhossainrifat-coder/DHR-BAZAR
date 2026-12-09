@@ -1,6 +1,10 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import { ApiHttpError, verifyFirebaseBearerToken } from './firebaseAuthVerify.js';
-import { resolveGeminiApiVersion, resolveGeminiModel } from './aiManager.js';
+import {
+  createGeminiClient,
+  mapGeminiError,
+  resolveGeminiModel,
+} from './aiManager.js';
 
 const HOURLY_LIMIT = 40;
 const MIN_INTERVAL_MS = 1500;
@@ -74,24 +78,20 @@ export interface AdminContentAiRequest {
 
 export type AiGenerateRequest = ProductAiRequest | AdminContentAiRequest;
 
-function getGenAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+function parseGeminiJsonOutput(rawText: string | undefined): Record<string, unknown> {
+  const cleaned = (rawText || '').trim();
+  if (!cleaned) {
+    throw new ApiHttpError(502, 'Gemini returned an empty response.', 'EMPTY_GEMINI_RESPONSE');
+  }
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
     throw new ApiHttpError(
-      503,
-      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY to environment variables.',
-      'GEMINI_NOT_CONFIGURED'
+      502,
+      'Gemini returned an unreadable JSON payload. Please retry.',
+      'INVALID_GEMINI_JSON'
     );
   }
-  return new GoogleGenAI({
-    apiKey,
-    apiVersion: resolveGeminiApiVersion(),
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
 }
 
 export async function handleAiGenerate(
@@ -100,7 +100,7 @@ export async function handleAiGenerate(
 ) {
   const user = await verifyFirebaseBearerToken(authHeader, { requireAdmin: true });
   const quota = enforceRateLimit(user.uid);
-  const ai = getGenAiClient();
+  const ai = createGeminiClient();
   const modelId = resolveGeminiModel();
 
   if (body?.mode === 'product') {
@@ -132,50 +132,53 @@ export async function handleAiGenerate(
       .filter(Boolean)
       .join('\n');
 
-    const response = await ai.models.generateContent({
-      model: modelId,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            titleEn: { type: Type.STRING, description: 'Clean polished English product title (max 80 chars)' },
-            titleBn: { type: Type.STRING, description: 'Natural Bengali product title (max 90 chars)' },
-            shortDescriptionEn: { type: Type.STRING, description: 'Concise 1-2 sentence English summary' },
-            shortDescriptionBn: { type: Type.STRING, description: 'Concise 1-2 sentence Bengali summary' },
-            descriptionEn: { type: Type.STRING, description: 'Detailed English product description with key highlights and care/fit notes' },
-            descriptionBn: { type: Type.STRING, description: 'Detailed natural Bengali product description with key highlights and care/fit notes' },
-            seoTitle: { type: Type.STRING, description: 'SEO meta title under 65 characters' },
-            seoDescription: { type: Type.STRING, description: 'SEO meta description under 155 characters' },
-            tags: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '5 relevant search tags/keywords',
+    try {
+      const response = await ai.models.generateContent({
+        model: modelId,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              titleEn: { type: Type.STRING, description: 'Clean polished English product title (max 80 chars)' },
+              titleBn: { type: Type.STRING, description: 'Natural Bengali product title (max 90 chars)' },
+              shortDescriptionEn: { type: Type.STRING, description: 'Concise 1-2 sentence English summary' },
+              shortDescriptionBn: { type: Type.STRING, description: 'Concise 1-2 sentence Bengali summary' },
+              descriptionEn: { type: Type.STRING, description: 'Detailed English product description with key highlights and care/fit notes' },
+              descriptionBn: { type: Type.STRING, description: 'Detailed natural Bengali product description with key highlights and care/fit notes' },
+              seoTitle: { type: Type.STRING, description: 'SEO meta title under 65 characters' },
+              seoDescription: { type: Type.STRING, description: 'SEO meta description under 155 characters' },
+              tags: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '5 relevant search tags/keywords',
+              },
             },
+            required: [
+              'titleEn',
+              'titleBn',
+              'shortDescriptionEn',
+              'shortDescriptionBn',
+              'descriptionEn',
+              'descriptionBn',
+              'seoTitle',
+              'seoDescription',
+              'tags',
+            ],
           },
-          required: [
-            'titleEn',
-            'titleBn',
-            'shortDescriptionEn',
-            'shortDescriptionBn',
-            'descriptionEn',
-            'descriptionBn',
-            'seoTitle',
-            'seoDescription',
-            'tags',
-          ],
         },
-      },
-    });
+      });
 
-    const rawText = response.text || '{}';
-    const parsed = JSON.parse(rawText);
-    return {
-      mode: 'product',
-      data: parsed,
-      quota,
-    };
+      const parsed = parseGeminiJsonOutput(response.text);
+      return {
+        mode: 'product',
+        data: parsed,
+        quota,
+      };
+    } catch (err) {
+      mapGeminiError(err);
+    }
   }
 
   if (body?.mode === 'admin_content') {
@@ -195,33 +198,37 @@ export async function handleAiGenerate(
       .filter(Boolean)
       .join('\n');
 
-    const response = await ai.models.generateContent({
-      model: modelId,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            headlineEn: { type: Type.STRING, description: 'Short catchy headline or subject in English' },
-            headlineBn: { type: Type.STRING, description: 'Short catchy headline or subject in Bengali' },
-            bodyEn: { type: Type.STRING, description: 'Main copy/message in English' },
-            bodyBn: { type: Type.STRING, description: 'Main copy/message in Bengali' },
-            ctaEn: { type: Type.STRING, description: 'Optional short CTA button label in English' },
-            ctaBn: { type: Type.STRING, description: 'Optional short CTA button label in Bengali' },
+    try {
+      const response = await ai.models.generateContent({
+        model: modelId,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              headlineEn: { type: Type.STRING, description: 'Short catchy headline or subject in English' },
+              headlineBn: { type: Type.STRING, description: 'Short catchy headline or subject in Bengali' },
+              bodyEn: { type: Type.STRING, description: 'Main copy/message in English' },
+              bodyBn: { type: Type.STRING, description: 'Main copy/message in Bengali' },
+              ctaEn: { type: Type.STRING, description: 'Optional short CTA button label in English' },
+              ctaBn: { type: Type.STRING, description: 'Optional short CTA button label in Bengali' },
+            },
+            required: ['headlineEn', 'headlineBn', 'bodyEn', 'bodyBn', 'ctaEn', 'ctaBn'],
           },
-          required: ['headlineEn', 'headlineBn', 'bodyEn', 'bodyBn', 'ctaEn', 'ctaBn'],
         },
-      },
-    });
+      });
 
-    const parsed = JSON.parse(response.text || '{}');
-    return {
-      mode: 'admin_content',
-      taskType: body.taskType,
-      data: parsed,
-      quota,
-    };
+      const parsed = parseGeminiJsonOutput(response.text);
+      return {
+        mode: 'admin_content',
+        taskType: body.taskType,
+        data: parsed,
+        quota,
+      };
+    } catch (err) {
+      mapGeminiError(err);
+    }
   }
 
   throw new ApiHttpError(400, 'Invalid AI generation mode.', 'INVALID_MODE');

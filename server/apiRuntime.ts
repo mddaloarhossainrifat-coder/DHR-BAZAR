@@ -32,7 +32,8 @@ export function createRequestId(): string {
 function sanitizeLogText(text: string): string {
   return text
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, 'AIza***REDACTED***')
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer ***REDACTED***');
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer ***REDACTED***')
+    .replace(/(key=)[^&\s"']+/gi, '$1***REDACTED***');
 }
 
 export function parseJsonBody<T = Record<string, unknown>>(req: { body?: unknown }): T {
@@ -87,6 +88,14 @@ export function logApiFailure(params: {
   const rawStack =
     params.error instanceof Error && params.error.stack ? params.error.stack : undefined;
 
+  const rawKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  const hasGeminiKey = Boolean(
+    rawKey &&
+      rawKey.length >= 12 &&
+      rawKey !== 'MY_GEMINI_API_KEY' &&
+      !rawKey.startsWith('<')
+  );
+
   const entry: StructuredApiLog = {
     level: params.status >= 500 ? 'error' : 'warn',
     timestamp: new Date().toISOString(),
@@ -99,10 +108,7 @@ export function logApiFailure(params: {
     durationMs: params.durationMs,
     runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
     envSummary: {
-      hasGeminiKey: Boolean(
-        process.env.GEMINI_API_KEY?.trim() &&
-          process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
-      ),
+      hasGeminiKey,
       geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash (default)',
       geminiApiVersion: process.env.GEMINI_API_VERSION?.trim() || 'v1beta (default)',
       nodeVersion: process.version,

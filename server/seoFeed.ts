@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import { resolveConfigFilePath } from './firebaseAuthVerify.js';
 
 interface FirestoreValue {
   stringValue?: string;
@@ -38,8 +38,8 @@ const DEFAULT_SEO_FEED: SeoFeedConfig = {
 
 function getFirebaseIds(): { projectId: string; databaseId: string } {
   try {
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
+    const cfgPath = resolveConfigFilePath('firebase-applet-config.json');
+    if (cfgPath) {
       const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
       if (parsed.projectId) {
         return {
@@ -52,9 +52,13 @@ function getFirebaseIds(): { projectId: string; databaseId: string } {
     // Fallback below
   }
   return {
-    projectId: process.env.FIREBASE_PROJECT_ID || 'dhr-bazar',
+    projectId:
+      process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || 'dhr-bazar',
     databaseId:
-      process.env.FIRESTORE_DATABASE_ID || 'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153',
+      process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
+      process.env.FIRESTORE_DATABASE_ID ||
+      process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+      'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153',
   };
 }
 

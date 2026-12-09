@@ -1,12 +1,29 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const PRIMARY_OWNER_EMAIL = 'mddaloarhossainrifat@gmail.com';
 
 interface FirebaseProjectMeta {
   projectId: string;
   firestoreDatabaseId: string;
+}
+
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+export function resolveConfigFilePath(filename: string): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), filename),
+    path.resolve(MODULE_DIR, '..', filename),
+    path.resolve(MODULE_DIR, filename),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 export function loadFirebaseMeta(): FirebaseProjectMeta {
@@ -16,12 +33,13 @@ export function loadFirebaseMeta(): FirebaseProjectMeta {
     'dhr-bazar';
   let firestoreDatabaseId =
     process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
+    process.env.FIRESTORE_DATABASE_ID ||
     process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
     'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
 
   try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
+    const configPath = resolveConfigFilePath('firebase-applet-config.json');
+    if (configPath) {
       const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       if (parsed?.projectId) projectId = parsed.projectId;
       if (parsed?.firestoreDatabaseId) firestoreDatabaseId = parsed.firestoreDatabaseId;
@@ -55,10 +73,20 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
     return certCache.certs;
   }
 
-  const res = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
-    { signal: AbortSignal.timeout(8000) }
-  );
+  let res: Response;
+  try {
+    res = await fetch(
+      'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+      { signal: AbortSignal.timeout(8000) }
+    );
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    throw new ApiHttpError(
+      isTimeout ? 504 : 502,
+      'Unable to reach Google authentication certificate service.',
+      isTimeout ? 'UPSTREAM_TIMEOUT' : 'AUTH_CERT_FETCH_FAILED'
+    );
+  }
   if (!res.ok) {
     throw new ApiHttpError(502, 'Failed to fetch Firebase verification certificates.', 'AUTH_CERT_FETCH_FAILED');
   }
@@ -101,12 +129,22 @@ async function checkFirestoreAdminDoc(
     meta.projectId
   )}/databases/${encodeURIComponent(dbId)}/documents/admins/${encodeURIComponent(uid)}`;
 
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-    },
-    signal: AbortSignal.timeout(8000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    throw new ApiHttpError(
+      isTimeout ? 504 : 502,
+      'Unable to verify admin role with Firestore right now.',
+      isTimeout ? 'UPSTREAM_TIMEOUT' : 'FIRESTORE_AUTH_CHECK_FAILED'
+    );
+  }
   if (!res.ok) {
     return false;
   }

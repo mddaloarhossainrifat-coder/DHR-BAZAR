@@ -21,8 +21,32 @@ const DEFAULT_API_VERSION = 'v1beta';
 const DEPRECATED_PREFIXES = ['gemini-1.0', 'gemini-1.5', 'gemini-2.0', 'gemini-pro'];
 const HOURLY_LIMIT = 60;
 const MIN_INTERVAL_MS = 750;
+const GEMINI_TIMEOUT_MS = 25000;
 
 const lastBurstMap = new Map<string, number>();
+
+export function getConfiguredGeminiApiKey(): string | null {
+  let raw = (process.env.GEMINI_API_KEY || '').trim();
+  if (
+    (raw.startsWith('"') && raw.endsWith('"')) ||
+    (raw.startsWith("'") && raw.endsWith("'"))
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+  if (!raw || raw.length < 12) return null;
+  const lower = raw.toLowerCase();
+  if (
+    raw === 'MY_GEMINI_API_KEY' ||
+    lower.startsWith('<') ||
+    lower.startsWith('your_') ||
+    lower.startsWith('your-') ||
+    lower.includes('placeholder') ||
+    lower.includes('replace_with')
+  ) {
+    return null;
+  }
+  return raw;
+}
 
 export function resolveGeminiModel(): string {
   const rawConfigured = process.env.GEMINI_MODEL?.trim().replace(/^models\//i, '') || '';
@@ -30,7 +54,7 @@ export function resolveGeminiModel(): string {
   const lower = model.toLowerCase();
   if (DEPRECATED_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
     throw new ApiHttpError(
-      500,
+      503,
       `Configured GEMINI_MODEL "${model}" is deprecated. Set GEMINI_MODEL to an active model such as "${DEFAULT_MODEL_ID}".`,
       'DEPRECATED_GEMINI_MODEL'
     );
@@ -43,7 +67,7 @@ export function resolveGeminiApiVersion(): string {
   if (!configured) return DEFAULT_API_VERSION;
   if (configured === 'v1alpha') {
     throw new ApiHttpError(
-      500,
+      503,
       `Configured GEMINI_API_VERSION "${configured}" is unsupported for production. Use "${DEFAULT_API_VERSION}" or "v1".`,
       'UNSUPPORTED_API_VERSION'
     );
@@ -52,12 +76,12 @@ export function resolveGeminiApiVersion(): string {
 }
 
 export function isGeminiConfigured(): boolean {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY' && apiKey.length > 8);
+  return Boolean(getConfiguredGeminiApiKey());
 }
 
-function getGenAiClient(): GoogleGenAI {
-  if (!isGeminiConfigured()) {
+export function createGeminiClient(): GoogleGenAI {
+  const apiKey = getConfiguredGeminiApiKey();
+  if (!apiKey) {
     throw new ApiHttpError(
       503,
       'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY to your server or Vercel environment variables.',
@@ -65,9 +89,10 @@ function getGenAiClient(): GoogleGenAI {
     );
   }
   return new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY!.trim(),
+    apiKey,
     apiVersion: resolveGeminiApiVersion(),
     httpOptions: {
+      timeout: GEMINI_TIMEOUT_MS,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -88,10 +113,13 @@ function enforceBurstLimit(uid: string) {
   lastBurstMap.set(uid, now);
 }
 
-function mapGeminiError(err: unknown): never {
+export function mapGeminiError(err: unknown): never {
   if (err instanceof ApiHttpError) throw err;
   const msg = err instanceof Error ? err.message : String(err);
-  const lower = msg.toLowerCase();
+  const sanitizedMsg = msg
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, 'AIza***REDACTED***')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer ***REDACTED***');
+  const lower = sanitizedMsg.toLowerCase();
   if (
     lower.includes('429') ||
     lower.includes('resource_exhausted') ||
@@ -118,6 +146,16 @@ function mapGeminiError(err: unknown): never {
     );
   }
   if (
+    lower.includes('404') &&
+    (lower.includes('not found') || lower.includes('is not supported'))
+  ) {
+    throw new ApiHttpError(
+      502,
+      `Gemini model "${resolveGeminiModel()}" or API version "${resolveGeminiApiVersion()}" was rejected upstream: ${sanitizedMsg.slice(0, 160)}`,
+      'GEMINI_MODEL_UNAVAILABLE'
+    );
+  }
+  if (
     lower.includes('timeout') ||
     lower.includes('abort') ||
     lower.includes('etimedout') ||
@@ -132,7 +170,7 @@ function mapGeminiError(err: unknown): never {
   }
   throw new ApiHttpError(
     500,
-    `AI Manager encountered an error: ${msg.slice(0, 220)}`,
+    `AI Manager encountered an error: ${sanitizedMsg.slice(0, 220)}`,
     'AI_MANAGER_ERROR'
   );
 }
@@ -141,7 +179,7 @@ export async function handleAiTestConnection(authHeader: string | undefined) {
   await verifyFirebaseBearerToken(authHeader, { requireAdmin: true });
   const model = resolveGeminiModel();
   const apiVersion = resolveGeminiApiVersion();
-  const ai = getGenAiClient();
+  const ai = createGeminiClient();
 
   const startedAt = Date.now();
   try {
@@ -424,7 +462,7 @@ export async function handleAiManagerChat(
 
   const model = resolveGeminiModel();
   const apiVersion = resolveGeminiApiVersion();
-  const ai = getGenAiClient();
+  const ai = createGeminiClient();
 
   // Sliding window history (max 12 recent turns) with strict role alternation
   const rawHistory = Array.isArray(body?.history) ? body.history.slice(-12) : [];

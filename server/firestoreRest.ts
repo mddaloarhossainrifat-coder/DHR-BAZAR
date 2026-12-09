@@ -1,6 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { ApiHttpError, VerifiedFirebaseUser } from './firebaseAuthVerify.js';
+import {
+  ApiHttpError,
+  loadFirebaseMeta,
+  VerifiedFirebaseUser,
+} from './firebaseAuthVerify.js';
 
 export interface FirestoreProjectMeta {
   projectId: string;
@@ -8,26 +10,7 @@ export interface FirestoreProjectMeta {
 }
 
 export function getFirestoreProjectMeta(): FirestoreProjectMeta {
-  let projectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    process.env.VITE_FIREBASE_PROJECT_ID ||
-    'dhr-bazar';
-  let firestoreDatabaseId =
-    process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
-    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
-
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (parsed?.projectId) projectId = parsed.projectId;
-      if (parsed?.firestoreDatabaseId) firestoreDatabaseId = parsed.firestoreDatabaseId;
-    }
-  } catch {
-    // Keep fallback constants
-  }
-  return { projectId, firestoreDatabaseId };
+  return loadFirebaseMeta();
 }
 
 function getBaseApiUrl(meta: FirestoreProjectMeta): string {
@@ -143,13 +126,28 @@ export function toFirestoreFields(obj: Record<string, unknown>): Record<string, 
   return fields;
 }
 
+async function fetchFirestoreSafe(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    throw new ApiHttpError(
+      isTimeout ? 504 : 502,
+      isTimeout
+        ? 'Firestore request timed out. Please retry in a moment.'
+        : 'Unable to reach Firestore REST API.',
+      isTimeout ? 'UPSTREAM_TIMEOUT' : 'FIRESTORE_NETWORK_ERROR'
+    );
+  }
+}
+
 export async function getRawFirestoreDoc(
   token: string,
   docPath: string
 ): Promise<RawFirestoreDoc | null> {
   const meta = getFirestoreProjectMeta();
   const url = `${getBaseApiUrl(meta)}/${docPath.replace(/^\/+/, '')}`;
-  const res = await fetch(url, {
+  const res = await fetchFirestoreSafe(url, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(8000),
   });
@@ -183,7 +181,7 @@ export async function listFirestoreCollection(
       url.searchParams.set('pageToken', pageToken);
     }
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchFirestoreSafe(url.toString(), {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(9000),
     });
@@ -249,7 +247,7 @@ export async function commitFirestoreWrites(
     return writeObj;
   });
 
-  const res = await fetch(commitUrl, {
+  const res = await fetchFirestoreSafe(commitUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

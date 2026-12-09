@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
-import { ApiHttpError } from './firebaseAuthVerify.js';
+import { ApiHttpError, resolveConfigFilePath } from './firebaseAuthVerify.js';
 
 interface FirebaseClientConfig {
   projectId: string;
@@ -20,12 +19,13 @@ function loadFirebaseClientConfig(): FirebaseClientConfig {
     '';
   let firestoreDatabaseId =
     process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
+    process.env.FIRESTORE_DATABASE_ID ||
     process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
     'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
 
   try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
+    const configPath = resolveConfigFilePath('firebase-applet-config.json');
+    if (configPath) {
       const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       if (parsed?.projectId) projectId = parsed.projectId;
       if (!apiKey && parsed?.apiKey) apiKey = parsed.apiKey;

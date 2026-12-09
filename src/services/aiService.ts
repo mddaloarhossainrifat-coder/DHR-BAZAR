@@ -87,13 +87,17 @@ export async function generateProductAiCopy(
     },
     body: JSON.stringify(payload),
   });
-  const json = (await res.json().catch(() => ({}))) as {
+  const { data: json, rawErrorText } = await parseApiJson<{
     error?: string;
     data?: ProductAiResult;
     quota?: AiQuotaInfo;
-  };
+  }>(res);
   if (!res.ok || !json.data) {
-    throw new Error(json.error || `AI request failed (${res.status}).`);
+    throw new Error(
+      json.error ||
+        (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+        `AI request failed (${res.status}).`
+    );
   }
   return {
     data: json.data,
@@ -116,13 +120,17 @@ export async function generateAdminContentAiCopy(
     },
     body: JSON.stringify(payload),
   });
-  const json = (await res.json().catch(() => ({}))) as {
+  const { data: json, rawErrorText } = await parseApiJson<{
     error?: string;
     data?: AdminContentAiResult;
     quota?: AiQuotaInfo;
-  };
+  }>(res);
   if (!res.ok || !json.data) {
-    throw new Error(json.error || `AI request failed (${res.status}).`);
+    throw new Error(
+      json.error ||
+        (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+        `AI request failed (${res.status}).`
+    );
   }
   return {
     data: json.data,
@@ -345,14 +353,18 @@ export async function executeAiManagerAction(payload: {
     },
     body: JSON.stringify(payload),
   });
-  const json = (await res.json().catch(() => ({}))) as {
+  const { data: json, rawErrorText } = await parseApiJson<{
     ok?: boolean;
     actionType?: string;
     result?: Record<string, unknown>;
     error?: string;
-  };
+  }>(res);
   if (!res.ok || !json.ok) {
-    throw new Error(json.error || `Action failed (${res.status}).`);
+    throw new Error(
+      json.error ||
+        (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+        `Action failed (${res.status}).`
+    );
   }
   return {
     ok: true,
@@ -381,7 +393,7 @@ export async function fetchAiManagerUsage(): Promise<{
       Authorization: `Bearer ${token}`,
     },
   });
-  const json = (await res.json().catch(() => ({}))) as {
+  const { data: json, rawErrorText } = await parseApiJson<{
     geminiConfigured?: boolean;
     provider?: string;
     apiKeyEnvVar?: string;
@@ -392,9 +404,13 @@ export async function fetchAiManagerUsage(): Promise<{
     modelError?: string | null;
     usage?: AiManagerUsageInfo;
     error?: string;
-  };
+  }>(res);
   if (!res.ok || !json.usage) {
-    throw new Error(json.error || `Failed to fetch usage (${res.status}).`);
+    throw new Error(
+      json.error ||
+        (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+        `Failed to fetch usage (${res.status}).`
+    );
   }
   return {
     geminiConfigured: Boolean(json.geminiConfigured),
