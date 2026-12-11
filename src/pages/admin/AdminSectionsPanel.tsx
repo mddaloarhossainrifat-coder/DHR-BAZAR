@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -14,38 +14,76 @@ import {
   DEFAULT_PROMOTIONS,
   DEFAULT_SECTIONS,
 } from '../../data/initialData';
-import { recordAdminAuditLog, saveSettingsSectionAdmin } from '../../services/firestoreService';
-import { recordGlobalVersion } from '../../services/versionHistoryService';
+import {
+  discardCustomizationDraftModule,
+  publishCustomizationModules,
+  recordAdminAuditLog,
+  saveCustomizationDraftModule,
+} from '../../services/firestoreService';
 import {
   HomeSectionConfig,
   NavigationSettings,
   NavItemConfig,
   PromotionSettings,
 } from '../../types';
+import { CustomizationPublishBar } from '../../components/admin/CustomizationPublishBar';
 
-export const AdminSectionsPanel: React.FC = () => {
-  const { settings, adminAccount, showToast } = useStore();
+export const AdminSectionsPanel: React.FC<{
+  onDirtyChange?: (dirty: boolean) => void;
+}> = ({ onDirtyChange }) => {
+  const { lang, settings, adminAccount, showToast } = useStore();
+  const hydratedSections =
+    (settings.visualDraft?.sections?.length
+      ? settings.visualDraft.sections
+      : settings.sections) || DEFAULT_SECTIONS;
+  const hydratedNav =
+    settings.visualDraft?.navigation || settings.navigation || DEFAULT_NAVIGATION;
+  const hydratedPromo =
+    settings.visualDraft?.promotions || settings.promotions || DEFAULT_PROMOTIONS;
+
   const [sections, setSections] = useState<HomeSectionConfig[]>(
-    settings.sections || DEFAULT_SECTIONS
+    [...hydratedSections].sort((a, b) => a.order - b.order)
   );
-  const [nav, setNav] = useState<NavigationSettings>(
-    settings.navigation || DEFAULT_NAVIGATION
-  );
-  const [promo, setPromo] = useState<PromotionSettings>(
-    settings.promotions || DEFAULT_PROMOTIONS
-  );
+  const [nav, setNav] = useState<NavigationSettings>(hydratedNav);
+  const [promo, setPromo] = useState<PromotionSettings>(hydratedPromo);
   const [newNavLabelEn, setNewNavLabelEn] = useState('');
   const [newNavLabelBn, setNewNavLabelBn] = useState('');
   const [newNavPath, setNewNavPath] = useState('/shop');
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
 
+  const hasSavedDraft = Boolean(
+    settings.visualDraft?.sections?.length ||
+      settings.visualDraft?.navigation ||
+      settings.visualDraft?.promotions
+  );
+
   useEffect(() => {
-    if (settings.sections?.length) {
-      setSections([...settings.sections].sort((a, b) => a.order - b.order));
+    if (dirtyRef.current) return;
+    if (hydratedSections.length) {
+      setSections([...hydratedSections].sort((a, b) => a.order - b.order));
     }
-    if (settings.navigation) setNav(settings.navigation);
-    if (settings.promotions) setPromo(settings.promotions);
-  }, [settings.sections, settings.navigation, settings.promotions]);
+    setNav(hydratedNav);
+    setPromo(hydratedPromo);
+    setIsDirty(false);
+    onDirtyChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    settings.sections,
+    settings.navigation,
+    settings.promotions,
+    settings.visualDraft?.sections,
+    settings.visualDraft?.navigation,
+    settings.visualDraft?.promotions,
+    onDirtyChange,
+  ]);
+
+  const markDirty = () => {
+    dirtyRef.current = true;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  };
 
   const moveSection = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
@@ -54,22 +92,67 @@ export const AdminSectionsPanel: React.FC = () => {
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
     setSections(next.map((s, i) => ({ ...s, order: i + 1 })));
+    markDirty();
+  };
+
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      let nextDraft = await saveCustomizationDraftModule(
+        'sections',
+        sections,
+        settings.visualDraft
+      );
+      nextDraft = await saveCustomizationDraftModule('navigation', nav, nextDraft);
+      await saveCustomizationDraftModule('promotions', promo, nextDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('হোমপেজ সেকশন ও মেনু ড্রাফটে সংরক্ষিত হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ড্রাফট সংরক্ষণ ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      let nextDraft = await discardCustomizationDraftModule('sections', settings.visualDraft);
+      nextDraft = await discardCustomizationDraftModule('navigation', nextDraft);
+      await discardCustomizationDraftModule('promotions', nextDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setSections([...(settings.sections || DEFAULT_SECTIONS)].sort((a, b) => a.order - b.order));
+      setNav(settings.navigation || DEFAULT_NAVIGATION);
+      setPromo(settings.promotions || DEFAULT_PROMOTIONS);
+      onDirtyChange?.(false);
+      showToast('ড্রাফট বাতিল করে লাইভ সেকশন ফিরিয়ে আনা হয়েছে।', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ড্রাফট বাতিল করতে সমস্যা হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveAll = async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      await Promise.all([
-        saveSettingsSectionAdmin('sections', sections),
-        saveSettingsSectionAdmin('navigation', nav),
-        saveSettingsSectionAdmin('promotions', promo),
-      ]);
-      await recordGlobalVersion({
-        nextSettings: { ...settings, sections, navigation: nav, promotions: promo },
-        previousSettings: settings,
+      await publishCustomizationModules({
+        updates: {
+          sections,
+          navigation: nav,
+          promotions: promo,
+        },
+        clearDraftKeys: ['sections', 'navigation', 'promotions'],
+        currentSettings: settings,
         actor: adminAccount,
-        actionLabelBn: 'হোমপেজ সেকশন ও মেনু পরিবর্তন',
-        actionLabelEn: 'Updated homepage sections & navigation',
+        actionLabelBn: 'হোমপেজ সেকশন ও মেনু পরিবর্তন প্রকাশ',
+        actionLabelEn: 'Published homepage sections & navigation',
         module: 'sections',
       });
       if (adminAccount) {
@@ -77,11 +160,16 @@ export const AdminSectionsPanel: React.FC = () => {
           adminAccount,
           'storefront_layout_updated',
           'settings',
-          'Updated homepage sections, navigation links, and promotional offer banner',
+          'Published homepage sections, navigation links, and promotional offer banner',
           'sections'
         );
       }
-      showToast('হোমপেজ সেকশন, অফার ও মেনু সফলভাবে সংরক্ষিত হয়েছে!', 'success');
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('হোমপেজ সেকশন, অফার ও মেনু লাইভ ওয়েবসাইটে প্রকাশিত হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'সেকশন সংরক্ষণে সমস্যা হয়েছে', 'error');
     } finally {
       setSaving(false);
     }
@@ -100,6 +188,7 @@ export const AdminSectionsPanel: React.FC = () => {
     setNav({ ...nav, headerLinks: [...nav.headerLinks, item] });
     setNewNavLabelEn('');
     setNewNavLabelBn('');
+    markDirty();
   };
 
   return (
@@ -121,9 +210,20 @@ export const AdminSectionsPanel: React.FC = () => {
           className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Check className="w-4 h-4" />
-          <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'লেআউট সংরক্ষণ করুন'}</span>
+          <span>{saving ? 'প্রকাশ হচ্ছে...' : 'লাইভ প্রকাশ করুন'}</span>
         </button>
       </div>
+
+      <CustomizationPublishBar
+        lang={lang}
+        isDirty={isDirty}
+        hasSavedDraft={hasSavedDraft}
+        publishMeta={settings.publishMeta}
+        busy={saving}
+        onSaveDraft={handleSaveDraft}
+        onDiscardDraft={handleDiscardDraft}
+        onPublishLive={handleSaveAll}
+      />
 
       {/* Homepage Section Ordering & Visibility */}
       <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3">
@@ -134,20 +234,22 @@ export const AdminSectionsPanel: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 min-w-[220px]">
                 <input
                   value={sec.titleEn}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setSections((prev) =>
                       prev.map((s) => (s.id === sec.id ? { ...s, titleEn: e.target.value } : s))
-                    )
-                  }
+                    );
+                    markDirty();
+                  }}
                   className="h-9 px-3 rounded-lg border border-[var(--dhr-border)] text-xs font-semibold"
                 />
                 <input
                   value={sec.titleBn}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setSections((prev) =>
                       prev.map((s) => (s.id === sec.id ? { ...s, titleBn: e.target.value } : s))
-                    )
-                  }
+                    );
+                    markDirty();
+                  }}
                   className="h-9 px-3 rounded-lg border border-[var(--dhr-border)] text-xs"
                 />
               </div>
@@ -170,11 +272,12 @@ export const AdminSectionsPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setSections((prev) =>
                       prev.map((s) => (s.id === sec.id ? { ...s, enabled: !s.enabled } : s))
-                    )
-                  }
+                    );
+                    markDirty();
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                     sec.enabled
                       ? 'bg-emerald-50 text-emerald-800'
@@ -200,7 +303,10 @@ export const AdminSectionsPanel: React.FC = () => {
             <input
               type="checkbox"
               checked={promo.enabled}
-              onChange={(e) => setPromo({ ...promo, enabled: e.target.checked })}
+              onChange={(e) => {
+                setPromo({ ...promo, enabled: e.target.checked });
+                markDirty();
+              }}
             />
             <span>Active</span>
           </label>
@@ -208,37 +314,55 @@ export const AdminSectionsPanel: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             value={promo.titleEn}
-            onChange={(e) => setPromo({ ...promo, titleEn: e.target.value })}
+            onChange={(e) => {
+              setPromo({ ...promo, titleEn: e.target.value });
+              markDirty();
+            }}
             placeholder="Promo Title (EN)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
           <input
             value={promo.titleBn}
-            onChange={(e) => setPromo({ ...promo, titleBn: e.target.value })}
+            onChange={(e) => {
+              setPromo({ ...promo, titleBn: e.target.value });
+              markDirty();
+            }}
             placeholder="প্রোমো শিরোনাম (বাংলা)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
           <input
             value={promo.subtitleEn}
-            onChange={(e) => setPromo({ ...promo, subtitleEn: e.target.value })}
+            onChange={(e) => {
+              setPromo({ ...promo, subtitleEn: e.target.value });
+              markDirty();
+            }}
             placeholder="Subtitle (EN)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
           <input
             value={promo.subtitleBn}
-            onChange={(e) => setPromo({ ...promo, subtitleBn: e.target.value })}
+            onChange={(e) => {
+              setPromo({ ...promo, subtitleBn: e.target.value });
+              markDirty();
+            }}
             placeholder="সাবটাইটেল (বাংলা)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
           <input
             value={promo.badgeEn}
-            onChange={(e) => setPromo({ ...promo, badgeEn: e.target.value, badgeBn: e.target.value })}
+            onChange={(e) => {
+              setPromo({ ...promo, badgeEn: e.target.value, badgeBn: e.target.value });
+              markDirty();
+            }}
             placeholder="Promo Code / Badge (e.g. WINTER10)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
           <input
             value={promo.ctaLink}
-            onChange={(e) => setPromo({ ...promo, ctaLink: e.target.value })}
+            onChange={(e) => {
+              setPromo({ ...promo, ctaLink: e.target.value });
+              markDirty();
+            }}
             placeholder="CTA Link (/shop?filter=offers)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
@@ -286,26 +410,28 @@ export const AdminSectionsPanel: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setNav({
                       ...nav,
                       headerLinks: nav.headerLinks.map((h) =>
                         h.id === item.id ? { ...h, enabled: !h.enabled } : h
                       ),
-                    })
-                  }
+                    });
+                    markDirty();
+                  }}
                   className="px-2.5 py-1 rounded bg-[var(--dhr-surface)] font-semibold cursor-pointer"
                 >
                   {item.enabled ? 'Enabled' : 'Hidden'}
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setNav({
                       ...nav,
                       headerLinks: nav.headerLinks.filter((h) => h.id !== item.id),
-                    })
-                  }
+                    });
+                    markDirty();
+                  }}
                   className="p-1 text-red-600 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

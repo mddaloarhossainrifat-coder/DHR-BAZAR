@@ -722,12 +722,33 @@ export interface NewsletterSubscriber {
   createdAt?: unknown;
 }
 
+export interface PublishMetaSettings {
+  lastPublishedAtIso: string;
+  lastPublishedBy: string;
+  publishedVersionId: string;
+  publishedCount: number;
+  lastDraftSavedAtIso?: string;
+  lastDraftSavedBy?: string;
+  draftModulesUpdatedAt?: Record<string, string>;
+}
+
 export interface VisualDraftOverrides {
   logo?: LogoSettings;
   website?: WebsiteSettings;
   theme?: ThemeConfig;
   footer?: FooterSettings;
+  contact?: ContactSettings;
+  delivery?: DeliverySettings;
+  language?: LanguageSettings;
   announcement?: AnnouncementSettings;
+  promotions?: PromotionSettings;
+  sections?: HomeSectionConfig[];
+  navigation?: NavigationSettings;
+  animations?: AnimationSettings;
+  menuDesign?: MenuDesignSettings;
+  interactiveExperience?: InteractiveExperienceSettings;
+  loadingExperience?: LoadingExperienceSettings;
+  layoutSize?: LayoutSizeSettings;
   visualOverrides?: VisualOverridesConfig;
   updatedAtIso?: string;
 }
@@ -992,6 +1013,7 @@ export interface AllSettings {
   builderPublished?: BuilderConfig;
   builderHistory?: BuilderHistorySettings;
   visualDraft?: VisualDraftOverrides;
+  publishMeta?: PublishMetaSettings;
   versionControl?: VersionControlState;
   menuDesign?: MenuDesignSettings;
   interactiveExperience?: InteractiveExperienceSettings;

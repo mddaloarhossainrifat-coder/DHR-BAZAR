@@ -312,7 +312,12 @@ export const HomePage: React.FC = () => {
 
     if (!isCustomerPreview) {
       return (
-        <div key={sec.id} style={outerStyle} className="min-w-0 w-full">
+        <div
+          key={sec.id}
+          data-builder-section={sec.id}
+          style={outerStyle}
+          className="min-w-0 w-full"
+        >
           {content}
         </div>
       );
@@ -330,12 +335,15 @@ export const HomePage: React.FC = () => {
             : 'hover:ring-1 hover:ring-[var(--dhr-accent)]/45 hover:ring-offset-2 hover:ring-offset-[var(--dhr-canvas)]'
         }`}
       >
+        {content}
         {isHighlighted && (
-          <div className="absolute -top-3 left-3 z-20 px-2.5 py-0.5 rounded-md bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-[10px] font-bold shadow-sm pointer-events-none">
+          <div
+            data-dhr-vis-overlay="true"
+            className="absolute -top-3 left-3 z-20 px-2.5 py-0.5 rounded-md bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-[10px] font-bold shadow-sm pointer-events-none"
+          >
             {lang === 'bn' ? sec.titleBn : sec.titleEn}
           </div>
         )}
-        {content}
       </div>
     );
   };

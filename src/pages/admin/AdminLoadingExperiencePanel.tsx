@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -14,11 +14,12 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { DEFAULT_LOADING_EXPERIENCE } from '../../data/initialData';
 import {
+  discardCustomizationDraftModule,
+  publishCustomizationModules,
   recordAdminAuditLog,
-  saveSettingsSectionAdmin,
+  saveCustomizationDraftModule,
   uploadProductMedia,
 } from '../../services/firestoreService';
-import { recordGlobalVersion } from '../../services/versionHistoryService';
 import {
   LoadingExperienceSettings,
   LoadingExperienceStyle,
@@ -35,6 +36,7 @@ import {
   LoadingPresetMeta,
   normalizeAnimationStyle,
 } from '../../utils/loadingPresets';
+import { CustomizationPublishBar } from '../../components/admin/CustomizationPublishBar';
 
 interface AdminLoadingExperiencePanelProps {
   onDirtyChange?: (dirty: boolean) => void;
@@ -95,13 +97,26 @@ export const AdminLoadingExperiencePanel: React.FC<AdminLoadingExperiencePanelPr
 }) => {
   const { lang, settings, adminAccount, showToast } = useStore();
   const saved = settings.loadingExperience || DEFAULT_LOADING_EXPERIENCE;
-  const savedCanonicalId = normalizeAnimationStyle(saved.animationStyle);
+  const draftOverride = settings.visualDraft?.loadingExperience;
+  const hydrated = draftOverride
+    ? {
+        ...saved,
+        ...draftOverride,
+        pageToggles: {
+          ...saved.pageToggles,
+          ...(draftOverride.pageToggles || {}),
+        },
+      }
+    : saved;
+  const savedCanonicalId = normalizeAnimationStyle(hydrated.animationStyle);
 
-  const [draft, setDraft] = useState<LoadingExperienceSettings>(saved);
+  const [draft, setDraft] = useState<LoadingExperienceSettings>(hydrated);
   const [previewPresetId, setPreviewPresetId] =
     useState<CanonicalLoadingAnimationId>(savedCanonicalId);
   const [categoryFilter, setCategoryFilter] =
     useState<'All' | LoadingPresetMeta['category']>('All');
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
@@ -109,16 +124,21 @@ export const AdminLoadingExperiencePanel: React.FC<AdminLoadingExperiencePanelPr
   const [fullScreenPreviewOpen, setFullScreenPreviewOpen] = useState(false);
 
   useEffect(() => {
-    setDraft(saved);
-    setPreviewPresetId(normalizeAnimationStyle(saved.animationStyle));
+    if (dirtyRef.current) return;
+    setDraft(hydrated);
+    setPreviewPresetId(normalizeAnimationStyle(hydrated.animationStyle));
+    setIsDirty(false);
     onDirtyChange?.(false);
-  }, [saved, onDirtyChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, draftOverride, onDirtyChange]);
 
   const updateDraft = (
     updater: (prev: LoadingExperienceSettings) => LoadingExperienceSettings
   ) => {
     setDraft((prev) => {
       const next = updater(prev);
+      dirtyRef.current = true;
+      setIsDirty(true);
       onDirtyChange?.(true);
       return next;
     });
@@ -183,42 +203,81 @@ export const AdminLoadingExperiencePanel: React.FC<AdminLoadingExperiencePanelPr
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-
+  const buildValidatedConfig = (): LoadingExperienceSettings | null => {
     const cleanLogo = (draft.logoUrl || '').trim();
     if (cleanLogo && !isValidBannerImageUrl(cleanLogo)) {
       showToast('Logo URL must start with https://, http://, or /', 'error');
-      return;
+      return null;
     }
+    const canonicalSelected = normalizeAnimationStyle(draft.animationStyle);
+    return {
+      ...draft,
+      animationStyle: canonicalSelected,
+      logoUrl: cleanLogo || '/brand/dhr-bazar-logo.png',
+      brandTitleEn: draft.brandTitleEn.trim() || 'DHR BAZAR',
+      brandTitleBn: draft.brandTitleBn.trim() || 'DHR BAZAR',
+      taglineEn: draft.taglineEn.trim(),
+      taglineBn: draft.taglineBn.trim(),
+      backgroundColor: draft.backgroundColor.trim() || '#FFFDF8',
+      accentColor: draft.accentColor.trim() || '#7A4E2D',
+      textColor: draft.textColor.trim() || '#1F1A16',
+      logoSize: draft.logoSize || 'medium',
+      showLogo: draft.showLogo !== false,
+      showLoadingText: draft.showLoadingText !== false,
+      intensity: draft.intensity || 'balanced',
+      minDurationMs: Math.min(2200, Math.max(0, Number(draft.minDurationMs) || 0)),
+      updatedAtIso: new Date().toISOString(),
+    };
+  };
+
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    const nextConfig = buildValidatedConfig();
+    if (!nextConfig) return;
+    setSaving(true);
+    try {
+      await saveCustomizationDraftModule('loadingExperience', nextConfig, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('Loading Screen saved to draft (not live yet).', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save draft', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule('loadingExperience', settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setDraft(saved);
+      setPreviewPresetId(normalizeAnimationStyle(saved.animationStyle));
+      onDirtyChange?.(false);
+      showToast('Draft discarded and reset to live loading settings.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to discard draft', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const publishLoadingSettings = async () => {
+    if (saving) return;
+    const nextConfig = buildValidatedConfig();
+    if (!nextConfig) return;
 
     setSaving(true);
     try {
-      const canonicalSelected = normalizeAnimationStyle(draft.animationStyle);
-      const nextConfig: LoadingExperienceSettings = {
-        ...draft,
-        animationStyle: canonicalSelected,
-        logoUrl: cleanLogo || '/brand/dhr-bazar-logo.png',
-        brandTitleEn: draft.brandTitleEn.trim() || 'DHR BAZAR',
-        brandTitleBn: draft.brandTitleBn.trim() || 'DHR BAZAR',
-        taglineEn: draft.taglineEn.trim(),
-        taglineBn: draft.taglineBn.trim(),
-        backgroundColor: draft.backgroundColor.trim() || '#FFFDF8',
-        accentColor: draft.accentColor.trim() || '#7A4E2D',
-        textColor: draft.textColor.trim() || '#1F1A16',
-        logoSize: draft.logoSize || 'medium',
-        showLogo: draft.showLogo !== false,
-        showLoadingText: draft.showLoadingText !== false,
-        intensity: draft.intensity || 'balanced',
-        minDurationMs: Math.min(2200, Math.max(0, Number(draft.minDurationMs) || 0)),
-        updatedAtIso: new Date().toISOString(),
-      };
-
-      await saveSettingsSectionAdmin('loadingExperience', nextConfig);
-      await recordGlobalVersion({
-        nextSettings: { ...settings, loadingExperience: nextConfig },
-        previousSettings: settings,
+      const canonicalSelected = nextConfig.animationStyle;
+      await publishCustomizationModules({
+        updates: { loadingExperience: nextConfig },
+        clearDraftKeys: ['loadingExperience'],
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: 'লোডিং স্ক্রিন অ্যানিমেশন ও সেটিংস আপডেট করা হয়েছে',
         actionLabelEn: `Updated Loading Screen Settings (${canonicalSelected})`,
@@ -233,6 +292,8 @@ export const AdminLoadingExperiencePanel: React.FC<AdminLoadingExperiencePanelPr
         );
       }
 
+      dirtyRef.current = false;
+      setIsDirty(false);
       onDirtyChange?.(false);
       showToast('Loading Screen Settings saved and published globally!', 'success');
     } catch (err) {
@@ -242,12 +303,19 @@ export const AdminLoadingExperiencePanel: React.FC<AdminLoadingExperiencePanelPr
     }
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await publishLoadingSettings();
+  };
+
   const handleResetDefaults = () => {
     setDraft({ ...DEFAULT_LOADING_EXPERIENCE });
     setPreviewPresetId(normalizeAnimationStyle(DEFAULT_LOADING_EXPERIENCE.animationStyle));
     setPreviewNonce((n) => n + 1);
+    dirtyRef.current = true;
+    setIsDirty(true);
     onDirtyChange?.(true);
-    showToast('Loaded default Loading Screen Settings — click Save Changes to apply.', 'info');
+    showToast('Loaded default Loading Screen Settings — save draft or publish live.', 'info');
   };
 
   return (
@@ -290,6 +358,17 @@ export const AdminLoadingExperiencePanel: React.FC<AdminLoadingExperiencePanelPr
             </button>
           </div>
         </div>
+
+        <CustomizationPublishBar
+          lang={lang}
+          isDirty={isDirty}
+          hasSavedDraft={Boolean(draftOverride)}
+          publishMeta={settings.publishMeta}
+          busy={saving || uploading}
+          onSaveDraft={handleSaveDraft}
+          onDiscardDraft={handleDiscardDraft}
+          onPublishLive={publishLoadingSettings}
+        />
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Left Column: 24 Animation Presets Gallery + Customization Controls */}

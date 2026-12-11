@@ -156,8 +156,10 @@ export async function getRawFirestoreDoc(
     const errText = await res.text().catch(() => '');
     throw new ApiHttpError(
       res.status === 403 ? 403 : 502,
-      `Firestore read failed (${res.status}): ${errText.slice(0, 180)}`,
-      'FIRESTORE_READ_ERROR'
+      res.status === 403
+        ? `Permission denied when reading "${docPath}" from Firestore.`
+        : `Firestore read failed (${res.status}): ${errText.slice(0, 180)}`,
+      res.status === 403 ? 'FIRESTORE_PERMISSION_DENIED' : 'FIRESTORE_READ_ERROR'
     );
   }
   return (await res.json()) as RawFirestoreDoc;
@@ -276,6 +278,7 @@ export interface AdminAccessProfile {
   role: 'super_admin' | 'admin' | 'manager' | 'staff';
   isSuperAdmin: boolean;
   permissions: string[];
+  hasExplicitPermissions: boolean;
 }
 
 export async function getAdminAccessProfile(
@@ -284,10 +287,21 @@ export async function getAdminAccessProfile(
   if (user.isOwner) {
     return {
       uid: user.uid,
-      name: user.email || 'Store Owner',
+      name: user.adminProfile?.name || user.email || 'Store Owner',
       role: 'super_admin',
       isSuperAdmin: true,
       permissions: ['*'],
+      hasExplicitPermissions: true,
+    };
+  }
+  if (user.adminProfile) {
+    return {
+      uid: user.uid,
+      name: user.adminProfile.name,
+      role: user.adminProfile.role,
+      isSuperAdmin: false,
+      permissions: user.adminProfile.permissions,
+      hasExplicitPermissions: user.adminProfile.hasExplicitPermissions,
     };
   }
   const raw = await getRawFirestoreDoc(user.token, `admins/${encodeURIComponent(user.uid)}`);
@@ -296,24 +310,38 @@ export async function getAdminAccessProfile(
   }
   const docData = fromFirestoreDocument(raw);
   const role = String(docData.role || 'staff') as AdminAccessProfile['role'];
-  const perms = Array.isArray(docData.permissions)
-    ? docData.permissions.map((p) => String(p))
+  const hasExplicitPermissions = Array.isArray(docData.permissions);
+  const perms = hasExplicitPermissions
+    ? (docData.permissions as unknown[]).map((p) => String(p)).filter((p) => p !== 'admins')
     : [];
   const active = docData.active === true || docData.isActive === true;
-  if (!active) {
-    throw new ApiHttpError(403, 'Admin account is inactive.', 'FORBIDDEN');
+  if (!active || !['admin', 'manager', 'staff'].includes(role)) {
+    throw new ApiHttpError(403, 'Admin account is inactive or lacks valid role.', 'ADMIN_INACTIVE');
   }
   return {
     uid: user.uid,
     name: String(docData.name || user.email || 'Admin'),
     role,
-    isSuperAdmin: role === 'super_admin',
+    isSuperAdmin: false,
     permissions: perms,
+    hasExplicitPermissions,
   };
 }
 
 export function hasAdminPerm(profile: AdminAccessProfile, perm: string): boolean {
-  return profile.isSuperAdmin || profile.permissions.includes('*') || profile.permissions.includes(perm);
+  return (
+    profile.isSuperAdmin ||
+    profile.permissions.includes('*') ||
+    (!profile.hasExplicitPermissions && profile.role === 'admin') ||
+    profile.permissions.includes(perm)
+  );
+}
+
+export function hasAdminReadAccess(profile: AdminAccessProfile): boolean {
+  return (
+    profile.isSuperAdmin ||
+    ['super_admin', 'admin', 'manager', 'staff'].includes(profile.role)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1274,3 +1302,478 @@ export async function executeCreateCategoryServer(
 
   return catDoc;
 }
+
+// ---------------------------------------------------------------------------
+// AIRA Persistent Memory, Settings & Proactive Business Digest Helpers
+// ---------------------------------------------------------------------------
+async function runFirestoreStructuredQuery(
+  token: string,
+  structuredQuery: Record<string, unknown>
+): Promise<Record<string, unknown>[]> {
+  const meta = getFirestoreProjectMeta();
+  const dbId = meta.firestoreDatabaseId || '(default)';
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    meta.projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents:runQuery`;
+
+  const res = await fetchFirestoreSafe(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ structuredQuery }),
+    signal: AbortSignal.timeout(9000),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (res.status === 403) {
+      throw new ApiHttpError(
+        403,
+        'Permission denied querying Firestore.',
+        'FIRESTORE_PERMISSION_DENIED'
+      );
+    }
+    throw new ApiHttpError(
+      502,
+      `Firestore runQuery failed (${res.status}): ${errText.slice(0, 180)}`,
+      'FIRESTORE_QUERY_ERROR'
+    );
+  }
+
+  const rows = (await res.json()) as Array<{ document?: RawFirestoreDoc }>;
+  const docs: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    if (r.document) {
+      docs.push(fromFirestoreDocument(r.document));
+    }
+  }
+  return docs;
+}
+
+export interface ServerAiMemoryRecord {
+  id: string;
+  ownerUid: string;
+  scope: 'personal' | 'business';
+  category: 'style' | 'goal' | 'business' | 'task' | 'decision' | 'topic' | 'preference';
+  title: string;
+  content: string;
+  importance: 'high' | 'medium' | 'low';
+  status: 'active' | 'completed' | 'archived';
+  sourceConversationId?: string;
+  tags?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function queryAiMemoriesServer(
+  token: string,
+  ownerUid: string,
+  isOwner: boolean,
+  maxItems = 40
+): Promise<ServerAiMemoryRecord[]> {
+  const filters: Array<Record<string, unknown>> = [
+    {
+      fieldFilter: {
+        field: { fieldPath: 'ownerUid' },
+        op: 'EQUAL',
+        value: { stringValue: ownerUid },
+      },
+    },
+  ];
+  if (!isOwner) {
+    filters.push({
+      fieldFilter: {
+        field: { fieldPath: 'scope' },
+        op: 'EQUAL',
+        value: { stringValue: 'business' },
+      },
+    });
+  }
+
+  const whereClause =
+    filters.length === 1
+      ? filters[0]
+      : { compositeFilter: { op: 'AND', filters } };
+
+  try {
+    const docs = await runFirestoreStructuredQuery(token, {
+      from: [{ collectionId: 'aiMemories' }],
+      where: whereClause,
+      limit: Math.min(80, Math.max(1, maxItems)),
+    });
+    return docs
+      .map((d) => ({
+        id: String(d.id || ''),
+        ownerUid: String(d.ownerUid || ownerUid),
+        scope: (d.scope === 'personal' && isOwner ? 'personal' : 'business') as
+          | 'personal'
+          | 'business',
+        category: String(d.category || 'preference') as ServerAiMemoryRecord['category'],
+        title: String(d.title || ''),
+        content: String(d.content || ''),
+        importance: (['high', 'medium', 'low'].includes(String(d.importance))
+          ? String(d.importance)
+          : 'medium') as 'high' | 'medium' | 'low',
+        status: (['active', 'completed', 'archived'].includes(String(d.status))
+          ? String(d.status)
+          : 'active') as 'active' | 'completed' | 'archived',
+        sourceConversationId: d.sourceConversationId
+          ? String(d.sourceConversationId)
+          : undefined,
+        tags: Array.isArray(d.tags) ? d.tags.map(String).slice(0, 8) : undefined,
+        createdAt: typeof d.createdAt === 'string' ? d.createdAt : undefined,
+        updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : undefined,
+      }))
+      .filter((m) => m.id && m.title && m.status !== 'archived')
+      .sort((a, b) => {
+        const impWeight = (v: string) => (v === 'high' ? 3 : v === 'medium' ? 2 : 1);
+        const diff = impWeight(b.importance) - impWeight(a.importance);
+        if (diff !== 0) return diff;
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      });
+  } catch (err) {
+    console.warn('AI memories query fallback:', err instanceof Error ? err.message : err);
+    return [];
+  }
+}
+
+export async function saveAiMemoryServer(
+  token: string,
+  ownerUid: string,
+  isOwner: boolean,
+  input: {
+    scope: 'personal' | 'business';
+    category: 'style' | 'goal' | 'business' | 'task' | 'decision' | 'topic' | 'preference';
+    title: string;
+    content: string;
+    importance?: 'high' | 'medium' | 'low';
+    sourceConversationId?: string;
+    tags?: string[];
+  }
+): Promise<{ id: string; title: string; category: string; scope: 'personal' | 'business' }> {
+  const effectiveScope: 'personal' | 'business' =
+    input.scope === 'personal' && isOwner ? 'personal' : 'business';
+  const validCategories = [
+    'style',
+    'goal',
+    'business',
+    'task',
+    'decision',
+    'topic',
+    'preference',
+  ];
+  const category = validCategories.includes(input.category)
+    ? input.category
+    : 'preference';
+  const importance = ['high', 'medium', 'low'].includes(String(input.importance))
+    ? (input.importance as 'high' | 'medium' | 'low')
+    : 'medium';
+
+  const title = String(input.title || '').trim().slice(0, 160);
+  const content = String(input.content || '').trim().slice(0, 1500);
+  if (!title || !content) {
+    throw new ApiHttpError(400, 'Memory title and content are required.', 'INVALID_INPUT');
+  }
+
+  const memId = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const docPayload: Record<string, unknown> = {
+    id: memId,
+    ownerUid,
+    scope: effectiveScope,
+    category,
+    title,
+    content,
+    importance,
+    status: 'active',
+    ...(input.sourceConversationId
+      ? { sourceConversationId: String(input.sourceConversationId).slice(0, 128) }
+      : {}),
+    ...(Array.isArray(input.tags) && input.tags.length > 0
+      ? { tags: input.tags.map((t) => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 8) }
+      : {}),
+  };
+
+  await commitFirestoreWrites(token, [
+    {
+      docPath: `aiMemories/${memId}`,
+      fields: toFirestoreFields(docPayload),
+      serverTimestampFields: ['createdAt', 'updatedAt'],
+    },
+  ]);
+
+  return { id: memId, title, category, scope: effectiveScope };
+}
+
+export async function updateAiMemoryStatusServer(
+  token: string,
+  ownerUid: string,
+  isOwner: boolean,
+  memoryId: string,
+  status: 'active' | 'completed' | 'archived'
+): Promise<boolean> {
+  const cleanId = sanitizeId(memoryId, '');
+  if (!cleanId) return false;
+  const raw = await getRawFirestoreDoc(token, `aiMemories/${encodeURIComponent(cleanId)}`);
+  if (!raw || !raw.fields) return false;
+  const existing = fromFirestoreDocument(raw);
+  if (String(existing.ownerUid || '') !== ownerUid) return false;
+  if (!isOwner && existing.scope === 'personal') return false;
+
+  const createdAtField = raw.fields.createdAt;
+  if (!createdAtField) return false;
+
+  const updated: Record<string, unknown> = { ...existing, status };
+  delete updated.createdAt;
+  delete updated.updatedAt;
+  const fields = toFirestoreFields(updated);
+  fields.createdAt = createdAtField;
+
+  await commitFirestoreWrites(token, [
+    {
+      docPath: `aiMemories/${cleanId}`,
+      fields,
+      serverTimestampFields: ['updatedAt'],
+    },
+  ]);
+  return true;
+}
+
+export interface ServerAiAssistantSettings {
+  uid: string;
+  preferredLanguage: 'auto' | 'bn' | 'en' | 'banglish';
+  toneStyle: 'warm' | 'balanced' | 'concise';
+  humorEnabled: boolean;
+  proactiveGreetingsEnabled: boolean;
+  businessAlertsEnabled: boolean;
+  dailyCheckInEnabled: boolean;
+  dailyCheckInTime: string;
+  notificationFrequency: 'each_visit' | 'hourly_cooldown' | 'daily_only';
+  browserNotificationsEnabled: boolean;
+  lastVisitAtIso?: string;
+  lastProactiveAtIso?: string;
+  lastDailyCheckInDateKey?: string;
+}
+
+export function defaultAiAssistantSettings(uid: string): ServerAiAssistantSettings {
+  return {
+    uid,
+    preferredLanguage: 'auto',
+    toneStyle: 'warm',
+    humorEnabled: true,
+    proactiveGreetingsEnabled: true,
+    businessAlertsEnabled: true,
+    dailyCheckInEnabled: false,
+    dailyCheckInTime: '09:00',
+    notificationFrequency: 'hourly_cooldown',
+    browserNotificationsEnabled: false,
+  };
+}
+
+export async function readAiSettingsServer(
+  token: string,
+  uid: string
+): Promise<ServerAiAssistantSettings> {
+  const defaults = defaultAiAssistantSettings(uid);
+  try {
+    const raw = await getRawFirestoreDoc(token, `aiSettings/${encodeURIComponent(uid)}`);
+    if (!raw) return defaults;
+    const d = fromFirestoreDocument(raw);
+    return {
+      uid,
+      preferredLanguage: (['auto', 'bn', 'en', 'banglish'].includes(String(d.preferredLanguage))
+        ? String(d.preferredLanguage)
+        : 'auto') as ServerAiAssistantSettings['preferredLanguage'],
+      toneStyle: (['warm', 'balanced', 'concise'].includes(String(d.toneStyle))
+        ? String(d.toneStyle)
+        : 'warm') as ServerAiAssistantSettings['toneStyle'],
+      humorEnabled: typeof d.humorEnabled === 'boolean' ? d.humorEnabled : true,
+      proactiveGreetingsEnabled:
+        typeof d.proactiveGreetingsEnabled === 'boolean' ? d.proactiveGreetingsEnabled : true,
+      businessAlertsEnabled:
+        typeof d.businessAlertsEnabled === 'boolean' ? d.businessAlertsEnabled : true,
+      dailyCheckInEnabled:
+        typeof d.dailyCheckInEnabled === 'boolean' ? d.dailyCheckInEnabled : false,
+      dailyCheckInTime:
+        typeof d.dailyCheckInTime === 'string' && /^[0-2][0-9]:[0-5][0-9]$/.test(d.dailyCheckInTime)
+          ? d.dailyCheckInTime
+          : '09:00',
+      notificationFrequency: (['each_visit', 'hourly_cooldown', 'daily_only'].includes(
+        String(d.notificationFrequency)
+      )
+        ? String(d.notificationFrequency)
+        : 'hourly_cooldown') as ServerAiAssistantSettings['notificationFrequency'],
+      browserNotificationsEnabled:
+        typeof d.browserNotificationsEnabled === 'boolean'
+          ? d.browserNotificationsEnabled
+          : false,
+      lastVisitAtIso: typeof d.lastVisitAtIso === 'string' ? d.lastVisitAtIso : undefined,
+      lastProactiveAtIso:
+        typeof d.lastProactiveAtIso === 'string' ? d.lastProactiveAtIso : undefined,
+      lastDailyCheckInDateKey:
+        typeof d.lastDailyCheckInDateKey === 'string' ? d.lastDailyCheckInDateKey : undefined,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export async function saveAiSettingsServer(
+  token: string,
+  uid: string,
+  patch: Partial<ServerAiAssistantSettings>
+): Promise<ServerAiAssistantSettings> {
+  const prev = await readAiSettingsServer(token, uid);
+  const next: ServerAiAssistantSettings = {
+    ...prev,
+    ...patch,
+    uid,
+  };
+  const payload: Record<string, unknown> = {
+    uid: next.uid,
+    preferredLanguage: next.preferredLanguage,
+    toneStyle: next.toneStyle,
+    humorEnabled: next.humorEnabled,
+    proactiveGreetingsEnabled: next.proactiveGreetingsEnabled,
+    businessAlertsEnabled: next.businessAlertsEnabled,
+    dailyCheckInEnabled: next.dailyCheckInEnabled,
+    dailyCheckInTime: next.dailyCheckInTime,
+    notificationFrequency: next.notificationFrequency,
+    browserNotificationsEnabled: next.browserNotificationsEnabled,
+    ...(next.lastVisitAtIso ? { lastVisitAtIso: next.lastVisitAtIso.slice(0, 64) } : {}),
+    ...(next.lastProactiveAtIso
+      ? { lastProactiveAtIso: next.lastProactiveAtIso.slice(0, 64) }
+      : {}),
+    ...(next.lastDailyCheckInDateKey
+      ? { lastDailyCheckInDateKey: next.lastDailyCheckInDateKey.slice(0, 16) }
+      : {}),
+  };
+
+  await commitFirestoreWrites(token, [
+    {
+      docPath: `aiSettings/${uid}`,
+      fields: toFirestoreFields(payload),
+      serverTimestampFields: ['updatedAt'],
+    },
+  ]);
+
+  return next;
+}
+
+export function getDhakaNowDetail(): {
+  dateKey: string;
+  hour24: number;
+  minute: number;
+  hhmm: string;
+} {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(new Date());
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    map[p.type] = p.value;
+  }
+  const y = map.year || '2026';
+  const m = map.month || '01';
+  const d = map.day || '01';
+  const hStr = map.hour === '24' ? '00' : map.hour || '00';
+  const minStr = map.minute || '00';
+  return {
+    dateKey: `${y}-${m}-${d}`,
+    hour24: Number(hStr),
+    minute: Number(minStr),
+    hhmm: `${hStr}:${minStr}`,
+  };
+}
+
+export async function queryProactiveBusinessDigest(
+  token: string,
+  profile: AdminAccessProfile
+): Promise<{
+  canReadOrders: boolean;
+  canReadInventory: boolean;
+  pendingOrdersCount: number;
+  todayOrders: number;
+  todaySalesBdt: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  topAlertProduct?: string;
+  ordersErrorCode?: string;
+  inventoryErrorCode?: string;
+}> {
+  const canReadOrders =
+    hasAdminReadAccess(profile) || hasAdminPerm(profile, 'orders') || hasAdminPerm(profile, 'reports');
+  const canReadInventory =
+    hasAdminReadAccess(profile) || hasAdminPerm(profile, 'products') || hasAdminPerm(profile, 'inventory');
+
+  let pendingOrdersCount = 0;
+  let todayOrders = 0;
+  let todaySalesBdt = 0;
+  let lowStockCount = 0;
+  let outOfStockCount = 0;
+  let topAlertProduct: string | undefined;
+  let ordersErrorCode: string | undefined;
+  let inventoryErrorCode: string | undefined;
+
+  const tasks: Promise<void>[] = [];
+  if (canReadOrders) {
+    tasks.push(
+      queryOrderAndSalesStats(token, 'today')
+        .then((stats) => {
+          pendingOrdersCount = stats.pendingOrdersCount;
+          todayOrders = stats.todayOrders;
+          todaySalesBdt = stats.todaySalesBdt;
+        })
+        .catch((err) => {
+          ordersErrorCode = err instanceof ApiHttpError ? err.code : 'ORDERS_DIGEST_ERROR';
+          console.warn(
+            'Proactive digest orders query error:',
+            err instanceof Error ? err.message : err
+          );
+        })
+    );
+  }
+  if (canReadInventory) {
+    tasks.push(
+      queryInventorySummary(token)
+        .then((inv) => {
+          lowStockCount = inv.lowStockCount;
+          outOfStockCount = inv.outOfStockCount;
+          const firstItem = inv.outOfStockProducts[0] || inv.lowStockProducts[0];
+          if (firstItem) {
+            topAlertProduct = firstItem.nameEn;
+          }
+        })
+        .catch((err) => {
+          inventoryErrorCode = err instanceof ApiHttpError ? err.code : 'INVENTORY_DIGEST_ERROR';
+          console.warn(
+            'Proactive digest inventory query error:',
+            err instanceof Error ? err.message : err
+          );
+        })
+    );
+  }
+  await Promise.all(tasks);
+
+  return {
+    canReadOrders,
+    canReadInventory,
+    pendingOrdersCount,
+    todayOrders,
+    todaySalesBdt,
+    lowStockCount,
+    outOfStockCount,
+    topAlertProduct,
+    ...(ordersErrorCode ? { ordersErrorCode } : {}),
+    ...(inventoryErrorCode ? { inventoryErrorCode } : {}),
+  };
+}
+

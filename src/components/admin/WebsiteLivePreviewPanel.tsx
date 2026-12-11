@@ -22,6 +22,7 @@ const PREVIEW_PAGES: { path: PreviewPagePath; labelEn: string; labelBn: string }
 export const WebsiteLivePreviewPanel: React.FC = () => {
   const { lang, navigate } = useStore();
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [previewSource, setPreviewSource] = useState<'published' | 'draft'>('published');
   const [pagePath, setPagePath] = useState<PreviewPagePath>('/');
   const [previewLang, setPreviewLang] = useState<Language>(lang);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -29,9 +30,12 @@ export const WebsiteLivePreviewPanel: React.FC = () => {
   const previewSrc = useMemo(() => {
     const params = new URLSearchParams();
     params.set('storefrontPreview', '1');
+    if (previewSource === 'draft') {
+      params.set('builderPreview', 'draft');
+    }
     params.set('previewLang', previewLang);
     return `${pagePath}?${params.toString()}`;
-  }, [pagePath, previewLang]);
+  }, [pagePath, previewLang, previewSource]);
 
   const iframeKey = `${previewSrc}-${reloadNonce}`;
 
@@ -47,7 +51,13 @@ export const WebsiteLivePreviewPanel: React.FC = () => {
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
-                {lang === 'bn' ? 'শুধু কাস্টমার ভিউ' : 'Isolated Customer View'}
+                {previewSource === 'draft'
+                  ? lang === 'bn'
+                    ? 'সেভ করা ড্রাফট প্রিভিউ'
+                    : 'Saved Draft Preview'
+                  : lang === 'bn'
+                  ? 'শুধু কাস্টমার ভিউ'
+                  : 'Isolated Customer View'}
               </span>
             </span>
           </div>
@@ -60,6 +70,32 @@ export const WebsiteLivePreviewPanel: React.FC = () => {
 
         {/* Interactive Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* Published vs Draft Source Switch */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-[var(--dhr-surface)] border border-[var(--dhr-border)]">
+            <button
+              type="button"
+              onClick={() => setPreviewSource('published')}
+              className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                previewSource === 'published'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)]'
+              }`}
+            >
+              <span>{lang === 'bn' ? 'লাইভ প্রকাশিত' : 'Published Live'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewSource('draft')}
+              className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                previewSource === 'draft'
+                  ? 'bg-[#1677FF] text-white shadow-xs'
+                  : 'text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)]'
+              }`}
+            >
+              <span>{lang === 'bn' ? 'সেভ করা ড্রাফট' : 'Saved Draft'}</span>
+            </button>
+          </div>
+
           {/* Device Mode Toggle */}
           <div className="inline-flex items-center p-1 rounded-xl bg-[var(--dhr-surface)] border border-[var(--dhr-border)]">
             <button

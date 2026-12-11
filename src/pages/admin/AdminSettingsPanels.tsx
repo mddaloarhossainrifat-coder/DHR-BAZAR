@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Database,
@@ -20,23 +20,25 @@ import { createStaffAuthAccount, firebaseConfig } from '../../firebase';
 import { BagArrowAnim, BoxDelAnim, BoxOpenAnim, CartLottieAnim, CheckboxAnim, SearchLottieAnim, WhatsAppLottieAnim } from '../../components/Animations';
 import { BrandLogo } from '../../components/BrandLogo';
 import { ActionButtonLoader } from '../../components/BrandedLoader';
+import { CustomizationPublishBar } from '../../components/admin/CustomizationPublishBar';
 import {
   clearAuditLogsAdmin,
   deleteAdminInviteDoc,
   deleteAdminUserDoc,
   deleteAuditLogAdmin,
+  discardCustomizationDraftModule,
+  publishCustomizationModules,
   recordAdminAuditLog,
   saveAdminInviteDoc,
   saveAdminUserDoc,
+  saveCustomizationDraftModule,
   saveLocationDivisionAdmin,
-  saveSettingsSectionAdmin,
   seedInitialStorefrontData,
   subscribeAdminAuditLogs,
   subscribeAdminInvites,
   subscribeAdminUsers,
   uploadProductMedia,
 } from '../../services/firestoreService';
-import { recordGlobalVersion } from '../../services/versionHistoryService';
 import {
   AdminAuditLog,
   AdminInvite,
@@ -240,43 +242,125 @@ export const AdminLocationsPanel: React.FC = () => {
   );
 };
 
-export const AdminThemePanel: React.FC = () => {
-  const { settings, adminAccount, previewTheme, setPreviewTheme, showToast } = useStore();
-  const [draft, setDraft] = useState<ThemeConfig>(previewTheme || settings.theme);
+export const AdminThemePanel: React.FC<{
+  onDirtyChange?: (dirty: boolean) => void;
+}> = ({ onDirtyChange }) => {
+  const { lang, settings, adminAccount, previewTheme, setPreviewTheme, showToast } = useStore();
+  const draftTheme = settings.visualDraft?.theme;
+  const hydratedTheme = draftTheme || previewTheme || settings.theme;
+  const [draft, setDraft] = useState<ThemeConfig>(hydratedTheme);
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (dirtyRef.current) return;
+    setDraft(draftTheme || previewTheme || settings.theme);
+    setIsDirty(false);
+    onDirtyChange?.(false);
+  }, [draftTheme, previewTheme, settings.theme, onDirtyChange]);
 
   const applyPreview = (theme: ThemeConfig) => {
     setDraft(theme);
     setPreviewTheme(theme);
+    dirtyRef.current = true;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  };
+
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveCustomizationDraftModule('theme', draft, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('থিম ড্রাফটে সংরক্ষিত হয়েছে (লাইভ নয়)।', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ড্রাফট সেভ ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule('theme', settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setDraft(settings.theme);
+      setPreviewTheme(null);
+      onDirtyChange?.(false);
+      showToast('ড্রাফট বাতিল করে লাইভ থিম ফিরিয়ে আনা হয়েছে।', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ড্রাফট বাতিল ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const publishTheme = async () => {
-    await saveSettingsSectionAdmin('theme', draft);
-    await recordGlobalVersion({
-      nextSettings: { ...settings, theme: draft },
-      previousSettings: settings,
-      actor: adminAccount,
-      actionLabelBn: `থিম রঙ পরিবর্তন (${draft.nameEn || 'কাস্টম'})`,
-      actionLabelEn: `Published theme (${draft.nameEn || 'Custom'})`,
-      module: 'theme',
-    });
-    setPreviewTheme(null);
-    showToast('থিম ও রঙ সফলভাবে ওয়েবসাইটে প্রকাশ করা হয়েছে!', 'success');
+    if (saving) return;
+    setSaving(true);
+    try {
+      await publishCustomizationModules({
+        updates: { theme: draft },
+        clearDraftKeys: ['theme'],
+        currentSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: `থিম রঙ পরিবর্তন (${draft.nameEn || 'কাস্টম'})`,
+        actionLabelEn: `Published theme (${draft.nameEn || 'Custom'})`,
+        module: 'theme',
+      });
+      if (adminAccount) {
+        await recordAdminAuditLog(
+          adminAccount,
+          'theme_published',
+          'settings/theme',
+          `Published theme (${draft.nameEn || 'Custom'})`,
+          'theme'
+        );
+      }
+      setPreviewTheme(null);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('থিম ও রঙ সফলভাবে ওয়েবসাইটে প্রকাশ করা হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'থিম প্রকাশ করতে সমস্যা হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const resetDefault = async () => {
-    const def = THEME_PRESETS[0];
-    setDraft(def);
-    setPreviewTheme(null);
-    await saveSettingsSectionAdmin('theme', def);
-    await recordGlobalVersion({
-      nextSettings: { ...settings, theme: def },
-      previousSettings: settings,
-      actor: adminAccount,
-      actionLabelBn: 'ডিফল্ট থিমে প্রত্যাবর্তন',
-      actionLabelEn: 'Reset to default theme',
-      module: 'theme',
-    });
-    showToast('ডিফল্ট থিম ফিরিয়ে আনা হয়েছে!', 'success');
+    if (saving) return;
+    setSaving(true);
+    try {
+      const def = THEME_PRESETS[0];
+      await publishCustomizationModules({
+        updates: { theme: def },
+        clearDraftKeys: ['theme'],
+        currentSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: 'ডিফল্ট থিমে প্রত্যাবর্তন',
+        actionLabelEn: 'Reset to default theme',
+        module: 'theme',
+      });
+      setDraft(def);
+      setPreviewTheme(null);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('ডিফল্ট থিম ফিরিয়ে আনা হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ডিফল্ট থিম রিসেট ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -293,13 +377,25 @@ export const AdminThemePanel: React.FC = () => {
         </div>
         <button
           type="button"
+          disabled={saving}
           onClick={resetDefault}
-          className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>ডিফল্ট থিম (#FFFDF8 / #F3EBDD)</span>
         </button>
       </div>
+
+      <CustomizationPublishBar
+        lang={lang}
+        isDirty={isDirty}
+        hasSavedDraft={Boolean(draftTheme)}
+        publishMeta={settings.publishMeta}
+        busy={saving}
+        onSaveDraft={handleSaveDraft}
+        onDiscardDraft={handleDiscardDraft}
+        onPublishLive={publishTheme}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {THEME_PRESETS.map((preset) => {
@@ -366,11 +462,12 @@ export const AdminThemePanel: React.FC = () => {
         </button>
         <button
           type="button"
+          disabled={saving}
           onClick={publishTheme}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Check className="w-4 h-4" />
-          <span>Publish Theme</span>
+          <span>{saving ? 'Publishing...' : 'Publish Theme'}</span>
         </button>
       </div>
     </div>
@@ -381,111 +478,204 @@ export const AdminSettingsFormsPanel: React.FC<{
   section: 'delivery' | 'language' | 'footer' | 'contact' | 'animations' | 'website';
   onDirtyChange?: (dirty: boolean) => void;
 }> = ({ section, onDirtyChange }) => {
-  const { settings, adminAccount, showToast } = useStore();
-  const [delivery, setDelivery] = useState(settings.delivery);
-  const [language, setLanguage] = useState(settings.language);
-  const [footer, setFooter] = useState(settings.footer);
-  const [contact, setContact] = useState(settings.contact);
-  const [animations, setAnimations] = useState(settings.animations);
-  const [website, setWebsite] = useState(settings.website);
+  const { lang, settings, adminAccount, showToast } = useStore();
+  const [delivery, setDelivery] = useState(settings.visualDraft?.delivery || settings.delivery);
+  const [language, setLanguage] = useState(settings.visualDraft?.language || settings.language);
+  const [footer, setFooter] = useState(settings.visualDraft?.footer || settings.footer);
+  const [contact, setContact] = useState(settings.visualDraft?.contact || settings.contact);
+  const [animations, setAnimations] = useState(settings.visualDraft?.animations || settings.animations);
+  const [website, setWebsite] = useState(settings.visualDraft?.website || settings.website);
   const [seeding, setSeeding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const lastSectionRef = useRef(section);
   const [animPreviewNonce, setAnimPreviewNonce] = useState(0);
 
-  useEffect(() => {
-    setDelivery(settings.delivery);
-    setLanguage(settings.language);
-    setFooter(settings.footer);
-    setContact(settings.contact);
-    setAnimations(settings.animations);
-    setWebsite(settings.website);
-    onDirtyChange?.(false);
-  }, [section, settings, onDirtyChange]);
+  const sectionSavedValue = settings[section];
+  const sectionDraftValue = settings.visualDraft?.[section];
 
-  const markDirty = () => onDirtyChange?.(true);
+  useEffect(() => {
+    const sectionChanged = lastSectionRef.current !== section;
+    lastSectionRef.current = section;
+    if (!sectionChanged && dirtyRef.current) return;
+
+    dirtyRef.current = false;
+    setIsDirty(false);
+    setDelivery(settings.visualDraft?.delivery || settings.delivery);
+    setLanguage(settings.visualDraft?.language || settings.language);
+    setFooter(settings.visualDraft?.footer || settings.footer);
+    setContact(settings.visualDraft?.contact || settings.contact);
+    setAnimations(settings.visualDraft?.animations || settings.animations);
+    setWebsite(settings.visualDraft?.website || settings.website);
+    onDirtyChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, sectionSavedValue, sectionDraftValue, onDirtyChange]);
+
+  const markDirty = () => {
+    dirtyRef.current = true;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  };
+
+  const currentSectionPayload = () => {
+    if (section === 'delivery') return delivery;
+    if (section === 'language') return language;
+    if (section === 'footer') return footer;
+    if (section === 'contact') return contact;
+    if (section === 'animations') return animations;
+    return website;
+  };
+
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveCustomizationDraftModule(section, currentSectionPayload() as never, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('খসড়া (Draft) সংরক্ষিত হয়েছে — প্রিভিউ দেখে প্রকাশ করুন!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ড্রাফট সংরক্ষণ ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule(section, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      if (section === 'delivery') setDelivery(settings.delivery);
+      if (section === 'language') setLanguage(settings.language);
+      if (section === 'footer') setFooter(settings.footer);
+      if (section === 'contact') setContact(settings.contact);
+      if (section === 'animations') setAnimations(settings.animations);
+      if (section === 'website') setWebsite(settings.website);
+      onDirtyChange?.(false);
+      showToast('ড্রাফট বাতিল করে লাইভ সেটিংস ফিরিয়ে আনা হয়েছে।', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ড্রাফট বাতিল ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const save = async (key: typeof section, payload: unknown) => {
-    await saveSettingsSectionAdmin(key, payload as never);
-    onDirtyChange?.(false);
-    const labelBnMap: Record<typeof section, string> = {
-      delivery: 'ডেলিভারি চার্জ পরিবর্তন',
-      language: 'ভাষা সেটিংস পরিবর্তন',
-      footer: 'ফুটার তথ্য পরিবর্তন',
-      contact: 'যোগাযোগ ও সোশ্যাল তথ্য পরিবর্তন',
-      animations: 'অ্যানিমেশন সেটিংস পরিবর্তন',
-      website: 'ওয়েবসাইটের নাম ও মূল তথ্য পরিবর্তন',
-    };
-    if (key === 'website' || key === 'footer' || key === 'contact' || key === 'animations') {
-      await recordGlobalVersion({
-        nextSettings: { ...settings, [key]: payload },
-        previousSettings: settings,
+    if (saving) return;
+    setSaving(true);
+    try {
+      const labelBnMap: Record<typeof section, string> = {
+        delivery: 'ডেলিভারি চার্জ পরিবর্তন',
+        language: 'ভাষা সেটিংস পরিবর্তন',
+        footer: 'ফুটার তথ্য পরিবর্তন',
+        contact: 'যোগাযোগ ও সোশ্যাল তথ্য পরিবর্তন',
+        animations: 'অ্যানিমেশন সেটিংস পরিবর্তন',
+        website: 'ওয়েবসাইটের নাম ও মূল তথ্য পরিবর্তন',
+      };
+      await publishCustomizationModules({
+        updates: { [key]: payload },
+        clearDraftKeys: [key],
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: labelBnMap[key],
-        actionLabelEn: `Updated ${key} configuration`,
+        actionLabelEn: `Published ${key} configuration`,
         module: key,
       });
+      if (adminAccount) {
+        await recordAdminAuditLog(
+          adminAccount,
+          'settings_updated',
+          'settings',
+          `Published ${key} configuration`,
+          key
+        );
+      }
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('সেটিংস লাইভ ওয়েবসাইটে প্রকাশিত হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'সেটিংস সংরক্ষণে সমস্যা হয়েছে', 'error');
+    } finally {
+      setSaving(false);
     }
-    if (adminAccount) {
-      await recordAdminAuditLog(
-        adminAccount,
-        'settings_updated',
-        'settings',
-        `Updated ${key} configuration`,
-        key
-      );
-    }
-    showToast('সেটিংস সফলভাবে সংরক্ষণ করা হয়েছে!', 'success');
   };
+
+  const publishBarNode = (
+    <CustomizationPublishBar
+      lang={lang}
+      isDirty={isDirty}
+      hasSavedDraft={Boolean(sectionDraftValue)}
+      publishMeta={settings.publishMeta}
+      busy={saving}
+      previewPath={section === 'contact' ? '/contact' : section === 'delivery' ? '/checkout' : '/'}
+      onSaveDraft={handleSaveDraft}
+      onDiscardDraft={handleDiscardDraft}
+      onPublishLive={() => save(section, currentSectionPayload())}
+    />
+  );
 
   if (section === 'delivery') {
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 max-w-xl">
-        <h2 className="font-display text-xl font-bold">Delivery Charge Settings</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold mb-1">Inside Dhaka (৳)</label>
-            <input
-              type="number"
-              value={delivery.insideDhakaCharge}
-              onChange={(e) => {
-                setDelivery({ ...delivery, insideDhakaCharge: Number(e.target.value) });
-                markDirty();
-              }}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm tabular-nums"
-            />
+      <div className="space-y-4 max-w-2xl">
+        {publishBarNode}
+        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
+          <h2 className="font-display text-xl font-bold">Delivery Charge Settings</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Inside Dhaka (৳)</label>
+              <input
+                type="number"
+                value={delivery.insideDhakaCharge}
+                onChange={(e) => {
+                  setDelivery({ ...delivery, insideDhakaCharge: Number(e.target.value) });
+                  markDirty();
+                }}
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Outside Dhaka (৳)</label>
+              <input
+                type="number"
+                value={delivery.outsideDhakaCharge}
+                onChange={(e) => {
+                  setDelivery({ ...delivery, outsideDhakaCharge: Number(e.target.value) });
+                  markDirty();
+                }}
+                className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm tabular-nums"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Outside Dhaka (৳)</label>
-            <input
-              type="number"
-              value={delivery.outsideDhakaCharge}
-              onChange={(e) => {
-                setDelivery({ ...delivery, outsideDhakaCharge: Number(e.target.value) });
-                markDirty();
-              }}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm tabular-nums"
-            />
-          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => save('delivery', delivery)}
+            className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {saving ? 'Publishing...' : 'Save & Publish Delivery Charges'}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => save('delivery', delivery)}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
-        >
-          Save Delivery Charges
-        </button>
       </div>
     );
   }
 
   if (section === 'contact') {
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-5 max-w-3xl">
-        <div>
-          <h2 className="font-display text-xl font-bold">Expanded Contact &amp; Social Information Manager</h2>
-          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
-            Synced automatically across Storefront Footer, Contact Page, Refund Policy, and Floating WhatsApp Care.
-          </p>
-        </div>
+      <div className="space-y-4 max-w-3xl">
+        {publishBarNode}
+        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-5">
+          <div>
+            <h2 className="font-display text-xl font-bold">Expanded Contact &amp; Social Information Manager</h2>
+            <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
+              Synced automatically across Storefront Footer, Contact Page, Refund Policy, and Floating WhatsApp Care.
+            </p>
+          </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
@@ -709,93 +899,124 @@ export const AdminSettingsFormsPanel: React.FC<{
 
         <button
           type="button"
+          disabled={saving}
           onClick={() => save('contact', contact)}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
         >
-          Save Contact Info
+          {saving ? 'Publishing...' : 'Save & Publish Contact Info'}
         </button>
+        </div>
       </div>
     );
   }
 
   if (section === 'footer') {
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 max-w-2xl">
-        <h2 className="font-display text-xl font-bold">Footer Management</h2>
-        <div className="space-y-3">
-          <textarea
-            rows={2}
-            value={footer.bioEn}
-            onChange={(e) => setFooter({ ...footer, bioEn: e.target.value })}
-            placeholder="Footer Bio (EN)"
-            className="w-full p-3 rounded-xl border border-[var(--dhr-border)] text-sm"
-          />
-          <textarea
-            rows={2}
-            value={footer.bioBn}
-            onChange={(e) => setFooter({ ...footer, bioBn: e.target.value })}
-            placeholder="ফুটার পরিচিতি (বাংলা)"
-            className="w-full p-3 rounded-xl border border-[var(--dhr-border)] text-sm"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              value={footer.creditText}
-              onChange={(e) => setFooter({ ...footer, creditText: e.target.value })}
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+      <div className="space-y-4 max-w-2xl">
+        {publishBarNode}
+        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
+          <h2 className="font-display text-xl font-bold">Footer Management</h2>
+          <div className="space-y-3">
+            <textarea
+              rows={2}
+              value={footer.bioEn}
+              onChange={(e) => {
+                setFooter({ ...footer, bioEn: e.target.value });
+                markDirty();
+              }}
+              placeholder="Footer Bio (EN)"
+              className="w-full p-3 rounded-xl border border-[var(--dhr-border)] text-sm"
             />
-            <input
-              value={footer.copyrightText}
-              onChange={(e) => setFooter({ ...footer, copyrightText: e.target.value })}
-              className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+            <textarea
+              rows={2}
+              value={footer.bioBn}
+              onChange={(e) => {
+                setFooter({ ...footer, bioBn: e.target.value });
+                markDirty();
+              }}
+              placeholder="ফুটার পরিচিতি (বাংলা)"
+              className="w-full p-3 rounded-xl border border-[var(--dhr-border)] text-sm"
             />
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                value={footer.creditText}
+                onChange={(e) => {
+                  setFooter({ ...footer, creditText: e.target.value });
+                  markDirty();
+                }}
+                className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              />
+              <input
+                value={footer.copyrightText}
+                onChange={(e) => {
+                  setFooter({ ...footer, copyrightText: e.target.value });
+                  markDirty();
+                }}
+                className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+              />
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={footer.showPortfolioLink}
+                onChange={(e) => {
+                  setFooter({ ...footer, showPortfolioLink: e.target.checked });
+                  markDirty();
+                }}
+              />
+              <span>Show Portfolio link in footer</span>
+            </label>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <input
-              type="checkbox"
-              checked={footer.showPortfolioLink}
-              onChange={(e) => setFooter({ ...footer, showPortfolioLink: e.target.checked })}
-            />
-            <span>Show Portfolio link in footer</span>
-          </label>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => save('footer', footer)}
+            className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {saving ? 'Publishing...' : 'Save & Publish Footer'}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => save('footer', footer)}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
-        >
-          Save Footer
-        </button>
       </div>
     );
   }
 
   if (section === 'language') {
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 max-w-md">
-        <h2 className="font-display text-xl font-bold">Language Settings</h2>
-        <select
-          value={language.defaultLanguage}
-          onChange={(e) => setLanguage({ ...language, defaultLanguage: e.target.value as 'en' | 'bn' })}
-          className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
-        >
-          <option value="en">English (Default)</option>
-          <option value="bn">বাংলা (Bengali)</option>
-        </select>
-        <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-          <input
-            type="checkbox"
-            checked={language.showSwitcher}
-            onChange={(e) => setLanguage({ ...language, showSwitcher: e.target.checked })}
-          />
-          <span>Show EN / বাংলা language switcher in header</span>
-        </label>
-        <button
-          type="button"
-          onClick={() => save('language', language)}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
-        >
-          Save Language Settings
-        </button>
+      <div className="space-y-4 max-w-2xl">
+        {publishBarNode}
+        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4 max-w-md">
+          <h2 className="font-display text-xl font-bold">Language Settings</h2>
+          <select
+            value={language.defaultLanguage}
+            onChange={(e) => {
+              setLanguage({ ...language, defaultLanguage: e.target.value as 'en' | 'bn' });
+              markDirty();
+            }}
+            className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
+          >
+            <option value="en">English (Default)</option>
+            <option value="bn">বাংলা (Bengali)</option>
+          </select>
+          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <input
+              type="checkbox"
+              checked={language.showSwitcher}
+              onChange={(e) => {
+                setLanguage({ ...language, showSwitcher: e.target.checked });
+                markDirty();
+              }}
+            />
+            <span>Show EN / বাংলা language switcher in header</span>
+          </label>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => save('language', language)}
+            className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {saving ? 'Publishing...' : 'Save Language Settings'}
+          </button>
+        </div>
       </div>
     );
   }
@@ -806,15 +1027,17 @@ export const AdminSettingsFormsPanel: React.FC<{
     const revealEnabled = animations.scrollRevealEnabled !== false;
 
     return (
-      <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-6 max-w-3xl">
-        <div>
-          <h2 className="font-display text-xl font-bold">
-            স্ক্রল ও লটি অ্যানিমেশন স্টুডিও (Animation Studio)
-          </h2>
-          <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
-            হালকা স্ক্রল রিভিল অ্যানিমেশন ও আইকন মোশন নিয়ন্ত্রণ করুন — মোবাইল ও ডেস্কটপে দ্রুত ও স্মুথ পারফরম্যান্স বজায় রাখে।
-          </p>
-        </div>
+      <div className="space-y-4 max-w-3xl">
+        {publishBarNode}
+        <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-6">
+          <div>
+            <h2 className="font-display text-xl font-bold">
+              স্ক্রল ও লটি অ্যানিমেশন স্টুডিও (Animation Studio)
+            </h2>
+            <p className="text-xs text-[var(--dhr-muted)] mt-0.5">
+              হালকা স্ক্রল রিভিল অ্যানিমেশন ও আইকন মোশন নিয়ন্ত্রণ করুন — মোবাইল ও ডেস্কটপে দ্রুত ও স্মুথ পারফরম্যান্স বজায় রাখে।
+            </p>
+          </div>
 
         {/* Scroll Reveal Animation Controls */}
         <div className="p-4 rounded-2xl bg-[var(--dhr-surface)]/55 border border-[var(--dhr-border)] space-y-4">
@@ -1037,29 +1260,38 @@ export const AdminSettingsFormsPanel: React.FC<{
         </div>
         <button
           type="button"
+          disabled={saving}
           onClick={() => save('animations', animations)}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
         >
-          অ্যানিমেশন সেটিংস সংরক্ষণ করুন
+          {saving ? 'প্রকাশ হচ্ছে...' : 'অ্যানিমেশন সেটিংস প্রকাশ করুন'}
         </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6 max-w-3xl">
+      {publishBarNode}
       <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
         <h2 className="font-display text-xl font-bold">Website Settings</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             value={website.storeNameEn}
-            onChange={(e) => setWebsite({ ...website, storeNameEn: e.target.value })}
+            onChange={(e) => {
+              setWebsite({ ...website, storeNameEn: e.target.value });
+              markDirty();
+            }}
             placeholder="Store Name (EN)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
           />
           <input
             value={website.storeNameBn}
-            onChange={(e) => setWebsite({ ...website, storeNameBn: e.target.value })}
+            onChange={(e) => {
+              setWebsite({ ...website, storeNameBn: e.target.value });
+              markDirty();
+            }}
             placeholder="স্টোরের নাম (বাংলা)"
             className="h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
           />
@@ -1068,17 +1300,21 @@ export const AdminSettingsFormsPanel: React.FC<{
             <input
               type="number"
               value={website.lowStockThreshold}
-              onChange={(e) => setWebsite({ ...website, lowStockThreshold: Number(e.target.value) })}
+              onChange={(e) => {
+                setWebsite({ ...website, lowStockThreshold: Number(e.target.value) });
+                markDirty();
+              }}
               className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-sm"
             />
           </div>
         </div>
         <button
           type="button"
+          disabled={saving}
           onClick={() => save('website', website)}
-          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
         >
-          Save Website Settings
+          {saving ? 'Publishing...' : 'Save & Publish Website Settings'}
         </button>
       </div>
 
@@ -1142,16 +1378,32 @@ async function compressLogoFallback(file: File): Promise<string> {
   });
 }
 
-export const AdminLogoPanel: React.FC = () => {
+export const AdminLogoPanel: React.FC<{
+  onDirtyChange?: (dirty: boolean) => void;
+}> = ({ onDirtyChange }) => {
   const { settings, adminAccount, showToast, lang } = useStore();
-  const [draft, setDraft] = useState<LogoSettings>(settings.logo || DEFAULT_SETTINGS.logo);
+  const draftLogo = settings.visualDraft?.logo;
+  const hydratedLogo = draftLogo || settings.logo || DEFAULT_SETTINGS.logo;
+  const [draft, setDraft] = useState<LogoSettings>(hydratedLogo);
   const [uploadingTarget, setUploadingTarget] = useState<'desktop' | 'mobile' | null>(null);
   const [uploadPct, setUploadPct] = useState(0);
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setDraft(settings.logo || DEFAULT_SETTINGS.logo);
-  }, [settings.logo]);
+    if (dirtyRef.current) return;
+    setDraft(draftLogo || settings.logo || DEFAULT_SETTINGS.logo);
+    setIsDirty(false);
+    onDirtyChange?.(false);
+  }, [settings.logo, draftLogo, onDirtyChange]);
+
+  const updateLogoDraft = (updater: (prev: LogoSettings) => LogoSettings) => {
+    setDraft((prev) => updater(prev));
+    dirtyRef.current = true;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  };
 
   const handleUpload = async (target: 'desktop' | 'mobile', file?: File) => {
     if (!file) return;
@@ -1176,7 +1428,7 @@ export const AdminLogoPanel: React.FC = () => {
         );
       }
 
-      setDraft((prev) => ({
+      updateLogoDraft((prev) => ({
         ...prev,
         previousDesktopLogoUrl:
           target === 'desktop' && prev.desktopLogoUrl && prev.desktopLogoUrl !== url
@@ -1188,7 +1440,7 @@ export const AdminLogoPanel: React.FC = () => {
             : prev.previousMobileLogoUrl,
         ...(target === 'desktop' ? { desktopLogoUrl: url } : { mobileLogoUrl: url }),
       }));
-      showToast(`${target === 'desktop' ? 'Desktop' : 'Mobile'} logo ready — preview below and click Save!`, 'info');
+      showToast(`${target === 'desktop' ? 'Desktop' : 'Mobile'} logo ready — preview below and Save Draft or Publish Live!`, 'info');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Logo upload failed', 'error');
     } finally {
@@ -1197,28 +1449,66 @@ export const AdminLogoPanel: React.FC = () => {
     }
   };
 
-  const handleSave = async () => {
+  const buildPayload = (): LogoSettings => {
+    const currentSaved = settings.logo || DEFAULT_SETTINGS.logo;
+    return {
+      ...draft,
+      previousDesktopLogoUrl:
+        currentSaved.desktopLogoUrl && currentSaved.desktopLogoUrl !== draft.desktopLogoUrl
+          ? currentSaved.desktopLogoUrl
+          : draft.previousDesktopLogoUrl,
+      previousMobileLogoUrl:
+        currentSaved.mobileLogoUrl && currentSaved.mobileLogoUrl !== draft.mobileLogoUrl
+          ? currentSaved.mobileLogoUrl
+          : draft.previousMobileLogoUrl,
+    };
+  };
+
+  const handleSaveDraft = async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      const currentSaved = settings.logo || DEFAULT_SETTINGS.logo;
-      const payload: LogoSettings = {
-        ...draft,
-        previousDesktopLogoUrl:
-          currentSaved.desktopLogoUrl && currentSaved.desktopLogoUrl !== draft.desktopLogoUrl
-            ? currentSaved.desktopLogoUrl
-            : draft.previousDesktopLogoUrl,
-        previousMobileLogoUrl:
-          currentSaved.mobileLogoUrl && currentSaved.mobileLogoUrl !== draft.mobileLogoUrl
-            ? currentSaved.mobileLogoUrl
-            : draft.previousMobileLogoUrl,
-      };
-      await saveSettingsSectionAdmin('logo', payload);
-      await recordGlobalVersion({
-        nextSettings: { ...settings, logo: payload },
-        previousSettings: settings,
+      await saveCustomizationDraftModule('logo', buildPayload(), settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('লোগো ড্রাফটে সেভ হয়েছে (লাইভ নয়)।', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Draft save failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule('logo', settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setDraft(settings.logo || DEFAULT_SETTINGS.logo);
+      onDirtyChange?.(false);
+      showToast('লোগো ড্রাফট বাতিল করে লাইভ লোগো ফিরিয়ে আনা হয়েছে।', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Discard failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const payload = buildPayload();
+      await publishCustomizationModules({
+        updates: { logo: payload },
+        clearDraftKeys: ['logo'],
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: 'লোগো ও ব্র্যান্ডিং পরিবর্তন',
-        actionLabelEn: 'Updated storefront logo',
+        actionLabelEn: 'Published storefront logo',
         module: 'logo',
       });
       if (adminAccount) {
@@ -1226,64 +1516,91 @@ export const AdminLogoPanel: React.FC = () => {
           adminAccount,
           'logo_updated',
           'settings',
-          `Saved storefront logo (desktop ${payload.desktopHeightPx}px, mobile ${payload.mobileHeightPx}px, align: ${payload.alignment})`,
+          `Published storefront logo (desktop ${payload.desktopHeightPx}px, mobile ${payload.mobileHeightPx}px, align: ${payload.alignment})`,
           'logo'
         );
       }
-      showToast('লোগো স্থায়ীভাবে সংরক্ষণ করা হয়েছে!', 'success');
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('লোগো স্থায়ীভাবে লাইভ ওয়েবসাইটে প্রকাশিত হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'লোগো প্রকাশ ব্যর্থ হয়েছে', 'error');
     } finally {
       setSaving(false);
     }
   };
 
   const handleRestorePrevious = async () => {
+    if (saving) return;
     if (!draft.previousDesktopLogoUrl && !draft.previousMobileLogoUrl) {
       showToast('পুনরুদ্ধারের জন্য কোনো পূর্ববর্তী লোগো সংরক্ষিত নেই।', 'info');
       return;
     }
-    const next: LogoSettings = {
-      ...draft,
-      desktopLogoUrl: draft.previousDesktopLogoUrl || draft.desktopLogoUrl,
-      mobileLogoUrl: draft.previousMobileLogoUrl || draft.mobileLogoUrl,
-      previousDesktopLogoUrl: draft.desktopLogoUrl,
-      previousMobileLogoUrl: draft.mobileLogoUrl,
-    };
-    setDraft(next);
-    await saveSettingsSectionAdmin('logo', next);
-    await recordGlobalVersion({
-      nextSettings: { ...settings, logo: next },
-      previousSettings: settings,
-      actor: adminAccount,
-      actionLabelBn: 'পূর্ববর্তী লোগো পুনরুদ্ধার',
-      actionLabelEn: 'Restored previous custom logo',
-      module: 'logo',
-    });
-    if (adminAccount) {
-      await recordAdminAuditLog(adminAccount, 'logo_restored', 'settings', 'Restored previous custom logo', 'logo');
+    setSaving(true);
+    try {
+      const next: LogoSettings = {
+        ...draft,
+        desktopLogoUrl: draft.previousDesktopLogoUrl || draft.desktopLogoUrl,
+        mobileLogoUrl: draft.previousMobileLogoUrl || draft.mobileLogoUrl,
+        previousDesktopLogoUrl: draft.desktopLogoUrl,
+        previousMobileLogoUrl: draft.mobileLogoUrl,
+      };
+      setDraft(next);
+      await publishCustomizationModules({
+        updates: { logo: next },
+        clearDraftKeys: ['logo'],
+        currentSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: 'পূর্ববর্তী লোগো পুনরুদ্ধার',
+        actionLabelEn: 'Restored previous custom logo',
+        module: 'logo',
+      });
+      if (adminAccount) {
+        await recordAdminAuditLog(adminAccount, 'logo_restored', 'settings', 'Restored previous custom logo', 'logo');
+      }
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('পূর্ববর্তী লোগো পুনরুদ্ধার হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'লোগো পুনরুদ্ধার ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
     }
-    showToast('পূর্ববর্তী লোগো পুনরুদ্ধার হয়েছে!', 'success');
   };
 
   const handleResetDefault = async () => {
-    const next: LogoSettings = {
-      ...DEFAULT_SETTINGS.logo,
-      previousDesktopLogoUrl: draft.desktopLogoUrl || draft.previousDesktopLogoUrl,
-      previousMobileLogoUrl: draft.mobileLogoUrl || draft.previousMobileLogoUrl,
-    };
-    setDraft(next);
-    await saveSettingsSectionAdmin('logo', next);
-    await recordGlobalVersion({
-      nextSettings: { ...settings, logo: next },
-      previousSettings: settings,
-      actor: adminAccount,
-      actionLabelBn: 'ডিফল্ট লোগোতে প্রত্যাবর্তন',
-      actionLabelEn: 'Reset logo to default DHR crest',
-      module: 'logo',
-    });
-    if (adminAccount) {
-      await recordAdminAuditLog(adminAccount, 'logo_reset', 'settings', 'Reset logo to default DHR crest', 'logo');
+    if (saving) return;
+    setSaving(true);
+    try {
+      const next: LogoSettings = {
+        ...DEFAULT_SETTINGS.logo,
+        previousDesktopLogoUrl: draft.desktopLogoUrl || draft.previousDesktopLogoUrl,
+        previousMobileLogoUrl: draft.mobileLogoUrl || draft.previousMobileLogoUrl,
+      };
+      setDraft(next);
+      await publishCustomizationModules({
+        updates: { logo: next },
+        clearDraftKeys: ['logo'],
+        currentSettings: settings,
+        actor: adminAccount,
+        actionLabelBn: 'ডিফল্ট লোগোতে প্রত্যাবর্তন',
+        actionLabelEn: 'Reset logo to default DHR crest',
+        module: 'logo',
+      });
+      if (adminAccount) {
+        await recordAdminAuditLog(adminAccount, 'logo_reset', 'settings', 'Reset logo to default DHR crest', 'logo');
+      }
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('ডিফল্ট DHR লোগো ফিরিয়ে আনা হয়েছে!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ডিফল্ট লোগো রিসেট ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSaving(false);
     }
-    showToast('ডিফল্ট DHR লোগো ফিরিয়ে আনা হয়েছে!', 'success');
   };
 
   return (
@@ -1303,8 +1620,9 @@ export const AdminLogoPanel: React.FC = () => {
           {(draft.previousDesktopLogoUrl || draft.previousMobileLogoUrl) && (
             <button
               type="button"
+              disabled={saving}
               onClick={handleRestorePrevious}
-              className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer disabled:opacity-50"
             >
               <History className="w-3.5 h-3.5" />
               <span>Restore Previous Logo</span>
@@ -1312,14 +1630,26 @@ export const AdminLogoPanel: React.FC = () => {
           )}
           <button
             type="button"
+            disabled={saving}
             onClick={handleResetDefault}
-            className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer"
+            className="px-3.5 py-2 rounded-xl border border-[var(--dhr-border)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer disabled:opacity-50"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Default Crest</span>
           </button>
         </div>
       </div>
+
+      <CustomizationPublishBar
+        lang={lang}
+        isDirty={isDirty}
+        hasSavedDraft={Boolean(draftLogo)}
+        publishMeta={settings.publishMeta}
+        busy={saving || uploadingTarget !== null}
+        onSaveDraft={handleSaveDraft}
+        onDiscardDraft={handleDiscardDraft}
+        onPublishLive={handleSave}
+      />
 
       {/* Live Preview Panel */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1378,7 +1708,9 @@ export const AdminLogoPanel: React.FC = () => {
           </div>
           <input
             value={draft.desktopLogoUrl}
-            onChange={(e) => setDraft({ ...draft, desktopLogoUrl: e.target.value })}
+            onChange={(e) =>
+              updateLogoDraft((prev) => ({ ...prev, desktopLogoUrl: e.target.value }))
+            }
             placeholder="Or paste logo image URL (https://...)"
             className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
@@ -1392,7 +1724,12 @@ export const AdminLogoPanel: React.FC = () => {
               min={22}
               max={54}
               value={draft.desktopHeightPx}
-              onChange={(e) => setDraft({ ...draft, desktopHeightPx: Number(e.target.value) })}
+              onChange={(e) =>
+                updateLogoDraft((prev) => ({
+                  ...prev,
+                  desktopHeightPx: Number(e.target.value),
+                }))
+              }
               className="w-full accent-[var(--dhr-accent)]"
             />
           </div>
@@ -1416,7 +1753,9 @@ export const AdminLogoPanel: React.FC = () => {
           </div>
           <input
             value={draft.mobileLogoUrl}
-            onChange={(e) => setDraft({ ...draft, mobileLogoUrl: e.target.value })}
+            onChange={(e) =>
+              updateLogoDraft((prev) => ({ ...prev, mobileLogoUrl: e.target.value }))
+            }
             placeholder="Uses Desktop Logo if left empty"
             className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] text-xs"
           />
@@ -1430,7 +1769,12 @@ export const AdminLogoPanel: React.FC = () => {
               min={20}
               max={44}
               value={draft.mobileHeightPx}
-              onChange={(e) => setDraft({ ...draft, mobileHeightPx: Number(e.target.value) })}
+              onChange={(e) =>
+                updateLogoDraft((prev) => ({
+                  ...prev,
+                  mobileHeightPx: Number(e.target.value),
+                }))
+              }
               className="w-full accent-[var(--dhr-accent)]"
             />
           </div>
@@ -1444,7 +1788,12 @@ export const AdminLogoPanel: React.FC = () => {
             <span className="font-semibold">Desktop Alignment:</span>
             <select
               value={draft.alignment}
-              onChange={(e) => setDraft({ ...draft, alignment: e.target.value as 'left' | 'center' })}
+              onChange={(e) =>
+                updateLogoDraft((prev) => ({
+                  ...prev,
+                  alignment: e.target.value as 'left' | 'center',
+                }))
+              }
               className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] font-medium"
             >
               <option value="left">Left Aligned</option>
@@ -1456,7 +1805,12 @@ export const AdminLogoPanel: React.FC = () => {
             <input
               type="checkbox"
               checked={draft.showBrandTextWithLogo}
-              onChange={(e) => setDraft({ ...draft, showBrandTextWithLogo: e.target.checked })}
+              onChange={(e) =>
+                updateLogoDraft((prev) => ({
+                  ...prev,
+                  showBrandTextWithLogo: e.target.checked,
+                }))
+              }
             />
             <span>Show "{settings.website.storeNameEn}" wordmark beside logo</span>
           </label>
@@ -1595,24 +1949,28 @@ export const AdminUsersPanel: React.FC = () => {
     e.preventDefault();
     if (!inviteEmail.trim() || !inviteName.trim()) return;
     const cleanEmail = inviteEmail.trim().toLowerCase();
-    await saveAdminInviteDoc({
-      email: cleanEmail,
-      name: inviteName.trim(),
-      role: inviteRole,
-      permissions: invitePerms.length > 0 ? invitePerms : defaultPermissionsForRole(inviteRole),
-      active: true,
-      createdAt: null,
-    });
-    await recordAdminAuditLog(
-      adminAccount,
-      'google_admin_invited',
-      'adminInvites',
-      `Invited ${inviteName.trim()} (${cleanEmail}) as ${inviteRole}`,
-      cleanEmail
-    );
-    setInviteEmail('');
-    setInviteName('');
-    showToast('Google Admin/Manager invitation saved!', 'success');
+    try {
+      await saveAdminInviteDoc({
+        email: cleanEmail,
+        name: inviteName.trim(),
+        role: inviteRole,
+        permissions: invitePerms.length > 0 ? invitePerms : defaultPermissionsForRole(inviteRole),
+        active: true,
+        createdAt: null,
+      });
+      await recordAdminAuditLog(
+        adminAccount,
+        'google_admin_invited',
+        'adminInvites',
+        `Invited ${inviteName.trim()} (${cleanEmail}) as ${inviteRole}`,
+        cleanEmail
+      );
+      setInviteEmail('');
+      setInviteName('');
+      showToast('Google Admin/Manager invitation saved!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save invitation', 'error');
+    }
   };
 
   const handleCreateMobileStaff = async (e: React.FormEvent) => {
@@ -1662,29 +2020,37 @@ export const AdminUsersPanel: React.FC = () => {
 
   const handleSaveEditedUser = async () => {
     if (!editingUser) return;
-    await saveAdminUserDoc(editingUser, false);
-    await recordAdminAuditLog(
-      adminAccount,
-      'admin_permissions_updated',
-      'admins',
-      `Updated ${editingUser.name} -> role: ${editingUser.role}, ${editingUser.permissions.length} modules`,
-      editingUser.uid
-    );
-    setEditingUser(null);
-    showToast('Admin permissions & role updated!', 'success');
+    try {
+      await saveAdminUserDoc(editingUser, false);
+      await recordAdminAuditLog(
+        adminAccount,
+        'admin_permissions_updated',
+        'admins',
+        `Updated ${editingUser.name} -> role: ${editingUser.role}, ${editingUser.permissions.length} modules`,
+        editingUser.uid
+      );
+      setEditingUser(null);
+      showToast('Admin permissions & role updated!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update admin permissions', 'error');
+    }
   };
 
   const handleDeleteAdmin = async (adm: AdminUser) => {
     if (adm.role === 'super_admin') return;
-    await deleteAdminUserDoc(adm.uid);
-    await recordAdminAuditLog(
-      adminAccount,
-      'admin_deleted',
-      'admins',
-      `Removed admin user ${adm.name} (${adm.email || adm.phone})`,
-      adm.uid
-    );
-    showToast(`Removed ${adm.name}`, 'info');
+    try {
+      await deleteAdminUserDoc(adm.uid);
+      await recordAdminAuditLog(
+        adminAccount,
+        'admin_deleted',
+        'admins',
+        `Removed admin user ${adm.name} (${adm.email || adm.phone})`,
+        adm.uid
+      );
+      showToast(`Removed ${adm.name}`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to remove admin account', 'error');
+    }
   };
 
   return (

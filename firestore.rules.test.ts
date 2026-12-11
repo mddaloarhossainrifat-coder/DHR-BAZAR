@@ -132,4 +132,13 @@ export const DIRTY_DOZEN_SPECS: SecurityTestCase[] = [
     expectedOutcome: 'PERMISSION_DENIED',
     enforcedBy: 'get(/databases/$(database)/documents/aiConversations/$(convId)).data.adminUid == request.auth.uid',
   },
+  {
+    id: 'DD-14',
+    name: 'Staff Personal Memory Access',
+    collection: '/aiMemories/{memoryId}',
+    operation: 'create',
+    payload: { ownerUid: 'staff_uid', scope: 'personal', category: 'goal', title: 'Private note' },
+    expectedOutcome: 'PERMISSION_DENIED',
+    enforcedBy: '(isSuperAdmin() || incoming().scope == "business") && incoming().ownerUid == request.auth.uid',
+  },
 ];

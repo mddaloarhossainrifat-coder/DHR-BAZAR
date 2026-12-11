@@ -3,14 +3,17 @@ import {
   AlertCircle,
   ArrowDown,
   BarChart3,
+  BookOpen,
   Check,
   CheckCircle2,
+  Coffee,
   Copy,
   Edit3,
   Eraser,
   History,
   ImagePlus,
   KeyRound,
+  Lightbulb,
   Link2,
   Loader2,
   Menu,
@@ -19,7 +22,9 @@ import {
   PlugZap,
   RefreshCw,
   RotateCcw,
+  Search,
   Send,
+  Settings2,
   Sparkles,
   Trash2,
   TrendingUp,
@@ -41,6 +46,7 @@ import {
 import {
   AiConversationRecord,
   AiMessageRecord,
+  ConversationScope,
   appendAiMessage,
   clearAiConversationMessages,
   createAiConversation,
@@ -53,13 +59,20 @@ import {
 import { uploadProductMedia } from '../../services/firestoreService';
 import { DhrAiAssistantPanel } from './DhrAiAssistantPanel';
 import { AiMarkdownRenderer } from './AiMarkdownRenderer';
+import { AiraAvatar } from './AiraAvatar';
+import { AiraMemoryPanel } from './AiraMemoryPanel';
+import { AiraProfileSettingsView } from './AiraProfileSettingsView';
 
 interface DhrAiManagerPanelProps {
   lang: Language;
   adminUid: string;
   categories: Category[];
+  isOwner?: boolean;
+  adminName?: string;
   geminiConfigured?: boolean | null;
   cloudinaryConfigured?: boolean | null;
+  externalActiveConvId?: string | null;
+  onExternalConvConsumed?: () => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -69,7 +82,7 @@ const QUICK_PROMPTS = [
     icon: TrendingUp,
     labelEn: "Today's sales & pending orders",
     labelBn: 'আজকের বিক্রয় ও পেন্ডিং অর্ডার',
-    prompt: 'আজকের সেলস এবং পেন্ডিং অর্ডারের লাইভ স্ট্যাটাস দেখাও।',
+    prompt: 'আয়রা, আজকের সেলস এবং পেন্ডিং অর্ডারের লাইভ স্ট্যাটাস দেখাও।',
   },
   {
     id: 'stock',
@@ -83,7 +96,7 @@ const QUICK_PROMPTS = [
     icon: PackagePlus,
     labelEn: 'Add a new product via chat',
     labelBn: 'চ্যাটে নতুন প্রোডাক্ট যোগ করুন',
-    prompt: 'I want to add a new product to DHR Bazar. Guide me step by step.',
+    prompt: 'আয়রা, আমি DHR Bazar-এ নতুন একটি প্রোডাক্ট যোগ করতে চাই। ধাপে ধাপে সাহায্য করো।',
   },
   {
     id: 'top_sellers',
@@ -92,42 +105,23 @@ const QUICK_PROMPTS = [
     labelBn: 'মাসিক বিক্রয় ও সেরা পণ্য',
     prompt: 'এই মাসের মোট সেলস এবং সবচেয়ে বেশি বিক্রি হওয়া প্রোডাক্টগুলোর তালিকা দেখাও।',
   },
+  {
+    id: 'daily_plan',
+    icon: Lightbulb,
+    labelEn: 'Plan my day & personal tasks',
+    labelBn: 'আজকের কাজের পরিকল্পনা সাজাও',
+    prompt: 'আয়রা, আমার আজকের কাজ ও লক্ষ্যগুলো সুন্দরভাবে সাজিয়ে নিতে সাহায্য করো এবং দরকারি পয়েন্ট মনে রেখো।',
+  },
+  {
+    id: 'casual_chat',
+    icon: Coffee,
+    labelEn: 'Friendly chat or learn something',
+    labelBn: 'গল্প করি বা নতুন কিছু শিখি',
+    prompt: 'কেমন আছো আয়রা? চলো আজ একটু গল্প করি বা নতুন কোনো কার্যকর স্কিল নিয়ে আলোচনা করি।',
+  },
 ];
 
 const LOCAL_DRAFT_CONV_KEY = '__local_session__';
-
-/** Original DHR Bazar AI Brand Emblem (distinct from ChatGPT branding) */
-const DhrAiMark: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'sm' }) => {
-  const boxCls =
-    size === 'lg'
-      ? 'h-12 w-12 rounded-2xl'
-      : size === 'md'
-      ? 'h-9 w-9 rounded-xl'
-      : 'h-8 w-8 rounded-xl';
-  const iconCls = size === 'lg' ? 'w-6 h-6' : 'w-4 h-4';
-
-  return (
-    <div
-      className={`${boxCls} bg-[#7A4E2D] text-[#FFFDF8] flex items-center justify-center shrink-0 shadow-xs`}
-      aria-hidden="true"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className={iconCls}
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M12 2.75L14.35 8.65L20.25 11L14.35 13.35L12 19.25L9.65 13.35L3.75 11L9.65 8.65L12 2.75Z"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinejoin="round"
-        />
-        <circle cx="18.25" cy="17.75" r="1.5" fill="currentColor" />
-      </svg>
-    </div>
-  );
-};
 
 function formatMessageTime(ms: number | undefined, lang: Language): string {
   if (!ms || !Number.isFinite(ms)) return '';
@@ -145,13 +139,20 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
   lang,
   adminUid,
   categories,
+  isOwner = false,
+  adminName,
   geminiConfigured,
   cloudinaryConfigured,
+  externalActiveConvId,
+  onExternalConvConsumed,
   showToast,
 }) => {
-  const [subMode, setSubMode] = useState<'chat' | 'copywriter' | 'apiConfig'>('chat');
+  const [subMode, setSubMode] = useState<'chat' | 'memories' | 'profile' | 'copywriter' | 'apiConfig'>('chat');
   const [conversations, setConversations] = useState<AiConversationRecord[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [convSearch, setConvSearch] = useState('');
+  const [convScopeFilter, setConvScopeFilter] = useState<'all' | 'business' | 'personal'>('all');
+  const [newChatScope, setNewChatScope] = useState<ConversationScope>('auto');
   const [firestoreMessages, setFirestoreMessages] = useState<AiMessageRecord[]>([]);
   const [localMessagesByConv, setLocalMessagesByConv] = useState<
     Record<string, AiMessageRecord[]>
@@ -263,12 +264,30 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
     }
   };
 
+  // Handle external navigation directly into a conversation (e.g. from proactive greeting card)
+  useEffect(() => {
+    if (!externalActiveConvId) return;
+    protectedConvIdRef.current = externalActiveConvId;
+    setSubMode('chat');
+    setActiveConvId(externalActiveConvId);
+    onExternalConvConsumed?.();
+  }, [externalActiveConvId, onExternalConvConsumed]);
+
+  // Enforce RBAC if non-owner
+  useEffect(() => {
+    if (!isOwner) {
+      if (convScopeFilter === 'personal') setConvScopeFilter('all');
+      if (newChatScope === 'personal') setNewChatScope('business');
+    }
+  }, [isOwner, convScopeFilter, newChatScope]);
+
   // Subscribe to persistent admin conversations in Firestore
   useEffect(() => {
     if (!adminUid) return;
     const unsub = subscribeAiConversations(
       adminUid,
-      (list) => {
+      (rawList) => {
+        const list = isOwner ? rawList : rawList.filter((c) => c.scope !== 'personal');
         setConversations((prevConvs) => {
           // Preserve newly created local conversation if snapshot hasn't echoed it yet
           const protectedId = protectedConvIdRef.current;
@@ -294,7 +313,7 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
       }
     );
     return () => unsub();
-  }, [adminUid]);
+  }, [adminUid, isOwner]);
 
   // Subscribe to messages for active conversation
   useEffect(() => {
@@ -416,11 +435,33 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
     []
   );
 
+  const filteredConversations = useMemo(() => {
+    const q = convSearch.trim().toLowerCase();
+    return conversations.filter((c) => {
+      if (!isOwner && c.scope === 'personal') return false;
+      if (convScopeFilter === 'personal' && c.scope !== 'personal') return false;
+      if (convScopeFilter === 'business' && c.scope === 'personal') return false;
+      if (q) {
+        return (
+          c.title.toLowerCase().includes(q) ||
+          (c.lastMessagePreview || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [conversations, convSearch, convScopeFilter, isOwner]);
+
   const handleStartNewConversation = async () => {
     try {
+      const requestedInitialScope: ConversationScope = !isOwner
+        ? 'business'
+        : convScopeFilter === 'personal'
+        ? 'personal'
+        : newChatScope;
       const created = await createAiConversation(
         adminUid,
-        lang === 'bn' ? 'নতুন AI চ্যাট' : 'New AI Manager Chat'
+        lang === 'bn' ? 'আয়রার সাথে নতুন চ্যাট' : 'New Chat with AIRA',
+        requestedInitialScope
       );
       protectedConvIdRef.current = created.id;
       setConversations((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
@@ -576,11 +617,16 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
     try {
       // 2. Ensure a persistent Firestore conversation exists (non-fatal if Firestore fails)
       let currentCount = priorMessages.length;
+      const requestedScope: ConversationScope = !isOwner
+        ? 'business'
+        : targetConv?.scope || newChatScope || 'auto';
+
       if (!targetConv) {
         try {
           targetConv = await createAiConversation(
             adminUid,
-            text ? text.slice(0, 72) : 'New AI Manager Chat'
+            text ? text.slice(0, 72) : 'New Chat with AIRA',
+            requestedScope
           );
           protectedConvIdRef.current = targetConv.id;
           convKey = targetConv.id;
@@ -630,7 +676,7 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
           });
       }
 
-      // 4. Call server-side Gemini AI Manager with sliding-window history
+      // 4. Call server-side Gemini AIRA Manager with sliding-window history
       const historyPayload = priorMessages
         .filter((m) => m.deliveryStatus !== 'error')
         .slice(-12)
@@ -646,6 +692,8 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
         history: historyPayload,
         activeDraft: latestActiveDraft,
         langHint: lang,
+        conversationId: targetConv?.id,
+        requestedScope,
       });
 
       // 5. Render Gemini assistant response IMMEDIATELY in React state (never hidden even if Firestore lags)
@@ -662,6 +710,9 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
         metricsCard: aiRes.metricsCard || undefined,
         toolNames: aiRes.toolNames?.length ? aiRes.toolNames : undefined,
         model: aiRes.model,
+        mode: aiRes.detectedMode,
+        scope: aiRes.resolvedScope,
+        memoriesSaved: aiRes.memoriesSaved?.length ? aiRes.memoriesSaved : undefined,
         localCreatedAtMs: assistantCreatedAtMs,
         deliveryStatus: 'sent',
       };
@@ -695,6 +746,9 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
               metricsCard: aiRes.metricsCard || undefined,
               toolNames: aiRes.toolNames?.length ? aiRes.toolNames : undefined,
               model: aiRes.model,
+              mode: aiRes.detectedMode,
+              scope: aiRes.resolvedScope,
+              memoriesSaved: aiRes.memoriesSaved?.length ? aiRes.memoriesSaved : undefined,
             },
             currentCount + 2,
             assistantMsgId
@@ -713,7 +767,7 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
         }
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to reach DHR AI Manager.';
+      const msg = err instanceof Error ? err.message : 'Failed to reach AIRA.';
       setChatError(msg);
       setLastFailedSend({
         text: text || 'Attached product images',
@@ -771,12 +825,18 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
     setSending(true);
 
     try {
+      const requestedScope: ConversationScope = !isOwner
+        ? 'business'
+        : activeConversation?.scope || newChatScope || 'auto';
+
       const aiRes = await sendAiManagerMessage({
         message: precedingUser.text,
         images: precedingUser.images,
         history: historyBeforePrompt,
         activeDraft: latestActiveDraft,
         langHint: lang,
+        conversationId: activeConversation?.id,
+        requestedScope,
       });
 
       const newAssistantId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -791,6 +851,9 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
         metricsCard: aiRes.metricsCard || undefined,
         toolNames: aiRes.toolNames?.length ? aiRes.toolNames : undefined,
         model: aiRes.model,
+        mode: aiRes.detectedMode,
+        scope: aiRes.resolvedScope,
+        memoriesSaved: aiRes.memoriesSaved?.length ? aiRes.memoriesSaved : undefined,
         localCreatedAtMs: Date.now(),
         deliveryStatus: 'sent',
       };
@@ -815,6 +878,9 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             metricsCard: aiRes.metricsCard || undefined,
             toolNames: aiRes.toolNames?.length ? aiRes.toolNames : undefined,
             model: aiRes.model,
+            mode: aiRes.detectedMode,
+            scope: aiRes.resolvedScope,
+            memoriesSaved: aiRes.memoriesSaved?.length ? aiRes.memoriesSaved : undefined,
           },
           list.length + 1,
           newAssistantId
@@ -969,16 +1035,19 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
       {/* Clean Workspace Top Bar */}
       <div className="rounded-2xl border border-[#7A4E2D]/15 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <DhrAiMark size="md" />
+          <AiraAvatar size="md" />
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base sm:text-lg font-bold text-[#1F1A16]">
-                DHR AI Manager
+                আয়রা (AIRA)
               </h2>
-              <span className="text-xs text-[#6B5E52] font-mono tabular-nums">
-                {activeModel} · {apiVersion}
+              <span className="text-xs font-medium text-[#7A4E2D]">
+                · AI Manager & Personal Assistant
               </span>
-              <span className="text-[#1F1A16]/20" aria-hidden="true">
+              <span className="text-xs text-[#6B5E52] font-mono tabular-nums hidden md:inline">
+                · {activeModel}
+              </span>
+              <span className="text-[#1F1A16]/20 hidden md:inline" aria-hidden="true">
                 ·
               </span>
               <span
@@ -1005,8 +1074,8 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             </div>
             <p className="text-xs text-[#6B5E52] truncate">
               {lang === 'bn'
-                ? 'বাংলা, বাংলিশ ও ইংরেজিতে স্টোর পরিচালনা, লাইভ সেলস বিশ্লেষণ ও প্রোডাক্ট তৈরি করুন'
-                : 'Bilingual store manager — live analytics, product drafting & confirmed catalog updates'}
+                ? 'বাংলা, বাংলিশ ও ইংরেজিতে DHR Bazar স্টোর পরিচালনা, মেমোরি ও দৈনন্দিন কথোপকথনের সঙ্গী'
+                : 'DHR Bazar AI Manager & companion — store operations, persistent memory & everyday chat'}
             </p>
           </div>
         </div>
@@ -1023,27 +1092,51 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             ) : (
               <>
                 <PlugZap className="w-3.5 h-3.5" />
-                <span>{lang === 'bn' ? 'API কানেকশন টেস্ট' : 'Test API Connection'}</span>
+                <span>{lang === 'bn' ? 'API টেস্ট' : 'Test API'}</span>
               </>
             )}
           </button>
 
-          <div className="inline-flex rounded-xl bg-[#F3EBDD] p-1">
+          <div className="inline-flex flex-wrap rounded-xl bg-[#F3EBDD] p-1 gap-0.5">
             <button
               type="button"
               onClick={() => setSubMode('chat')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 subMode === 'chat'
                   ? 'bg-[#7A4E2D] text-[#FFFDF8] shadow-xs'
                   : 'text-[#1F1A16] hover:bg-white/60'
               }`}
             >
-              <span>AI Chat</span>
+              <span>{lang === 'bn' ? 'আয়রা চ্যাট' : 'AIRA Chat'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubMode('memories')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                subMode === 'memories'
+                  ? 'bg-[#7A4E2D] text-[#FFFDF8] shadow-xs'
+                  : 'text-[#1F1A16] hover:bg-white/60'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'স্মৃতি ও নোট' : 'Memories'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubMode('profile')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                subMode === 'profile'
+                  ? 'bg-[#7A4E2D] text-[#FFFDF8] shadow-xs'
+                  : 'text-[#1F1A16] hover:bg-white/60'
+              }`}
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'সেটিংস' : 'AIRA Settings'}</span>
             </button>
             <button
               type="button"
               onClick={() => setSubMode('copywriter')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 subMode === 'copywriter'
                   ? 'bg-[#7A4E2D] text-[#FFFDF8] shadow-xs'
                   : 'text-[#1F1A16] hover:bg-white/60'
@@ -1055,7 +1148,7 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             <button
               type="button"
               onClick={() => setSubMode('apiConfig')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 subMode === 'apiConfig'
                   ? 'bg-[#7A4E2D] text-[#FFFDF8] shadow-xs'
                   : 'text-[#1F1A16] hover:bg-white/60'
@@ -1218,6 +1311,27 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             </div>
           </div>
         </div>
+      ) : subMode === 'memories' ? (
+        <AiraMemoryPanel
+          lang={lang}
+          adminUid={adminUid}
+          isOwner={isOwner}
+          showToast={showToast}
+        />
+      ) : subMode === 'profile' ? (
+        <AiraProfileSettingsView
+          lang={lang}
+          adminUid={adminUid}
+          isOwner={isOwner}
+          adminName={adminName}
+          showToast={showToast}
+          onConversationsCleared={() => {
+            setConversations([]);
+            setActiveConvId(null);
+            setFirestoreMessages([]);
+            setLocalMessagesByConv({});
+          }}
+        />
       ) : subMode === 'copywriter' ? (
         <DhrAiAssistantPanel
           lang={lang}
@@ -1240,26 +1354,88 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             className={`${
               mobileHistoryOpen
                 ? 'fixed inset-y-0 left-0 z-40 w-72 flex shadow-2xl bg-[#F3EBDD]'
-                : 'hidden lg:flex lg:w-68 bg-[#F3EBDD]/65'
+                : 'hidden lg:flex lg:w-72 bg-[#F3EBDD]/65'
             } flex-col border-r border-[#1F1A16]/10 shrink-0 min-h-0`}
           >
-            <div className="p-3 border-b border-[#1F1A16]/10 flex items-center justify-between gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleStartNewConversation}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#7A4E2D] px-3 py-2.5 text-xs font-bold text-[#FFFDF8] hover:bg-[#633D21] transition cursor-pointer shadow-xs"
-              >
-                <MessageSquarePlus className="w-4 h-4" />
-                <span>{lang === 'bn' ? 'নতুন চ্যাট' : 'New Chat'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileHistoryOpen(false)}
-                className="lg:hidden p-2 rounded-lg text-[#1F1A16] hover:bg-black/5 cursor-pointer"
-                aria-label="Close chat history"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div className="p-3 border-b border-[#1F1A16]/10 space-y-2 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartNewConversation}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#7A4E2D] px-3 py-2.5 text-xs font-bold text-[#FFFDF8] hover:bg-[#633D21] transition cursor-pointer shadow-xs"
+                >
+                  <MessageSquarePlus className="w-4 h-4" />
+                  <span>{lang === 'bn' ? 'নতুন চ্যাট' : 'New Chat'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileHistoryOpen(false)}
+                  className="lg:hidden p-2 rounded-lg text-[#1F1A16] hover:bg-black/5 cursor-pointer"
+                  aria-label="Close chat history"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {isOwner && (
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#6B5E52] font-medium">
+                    {lang === 'bn' ? 'চ্যাটের ধরন:' : 'New chat scope:'}
+                  </span>
+                  <select
+                    value={newChatScope}
+                    onChange={(e) => setNewChatScope(e.target.value as ConversationScope)}
+                    className="h-7 px-2 rounded-lg border border-[#1F1A16]/15 bg-white text-[11px] font-semibold text-[#1F1A16]"
+                  >
+                    <option value="auto">{lang === 'bn' ? 'স্বয়ংক্রিয়' : 'Auto'}</option>
+                    <option value="business">{lang === 'bn' ? 'ব্যবসা' : 'Business'}</option>
+                    <option value="personal">{lang === 'bn' ? 'ব্যক্তিগত' : 'Personal'}</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#6B5E52] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={convSearch}
+                  onChange={(e) => setConvSearch(e.target.value)}
+                  placeholder={lang === 'bn' ? 'চ্যাট খুঁজুন...' : 'Search chats...'}
+                  className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-[#1F1A16]/12 bg-white text-xs text-[#1F1A16] placeholder:text-[#6B5E52]/70 outline-none focus:border-[#7A4E2D]/40"
+                />
+              </div>
+
+              {isOwner && (
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/75 p-0.5 border border-[#1F1A16]/10 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setConvScopeFilter('all')}
+                    className={`py-1 rounded-lg font-semibold cursor-pointer transition ${
+                      convScopeFilter === 'all' ? 'bg-[#7A4E2D] text-white' : 'text-[#1F1A16]'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'সব' : 'All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConvScopeFilter('business')}
+                    className={`py-1 rounded-lg font-semibold cursor-pointer transition ${
+                      convScopeFilter === 'business' ? 'bg-[#7A4E2D] text-white' : 'text-[#1F1A16]'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'ব্যবসা' : 'Business'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConvScopeFilter('personal')}
+                    className={`py-1 rounded-lg font-semibold cursor-pointer transition ${
+                      convScopeFilter === 'personal' ? 'bg-[#7A4E2D] text-white' : 'text-[#1F1A16]'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'ব্যক্তিগত' : 'Personal'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="px-3.5 py-2 flex items-center justify-between text-[11px] font-semibold text-[#6B5E52] shrink-0">
@@ -1267,18 +1443,22 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                 <History className="w-3.5 h-3.5" />
                 {lang === 'bn' ? 'সংরক্ষিত চ্যাট' : 'Saved Chats'}
               </span>
-              <span className="tabular-nums">{conversations.length}</span>
+              <span className="tabular-nums">{filteredConversations.length}</span>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3 space-y-1">
-              {conversations.length === 0 ? (
+              {filteredConversations.length === 0 ? (
                 <div className="px-3 py-6 text-center text-xs text-[#6B5E52]">
-                  {lang === 'bn'
+                  {convSearch.trim()
+                    ? lang === 'bn'
+                      ? 'এই নামে কোনো চ্যাট পাওয়া যায়নি।'
+                      : 'No matching chats.'
+                    : lang === 'bn'
                     ? 'কোনো কথোপকথন নেই। নিচে লিখুন অথবা নতুন চ্যাট শুরু করুন।'
                     : 'No saved chats yet. Start typing below!'}
                 </div>
               ) : (
-                conversations.map((conv) => {
+                filteredConversations.map((conv) => {
                   const isActive = conv.id === activeConvId;
                   return (
                     <div
@@ -1301,6 +1481,15 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                           {conv.title}
                         </div>
                         <div className="text-[11px] text-[#6B5E52] truncate mt-0.5">
+                          {conv.scope === 'personal'
+                            ? lang === 'bn'
+                              ? 'ব্যক্তিগত · '
+                              : 'Personal · '
+                            : conv.scope === 'business'
+                            ? lang === 'bn'
+                              ? 'ব্যবসা · '
+                              : 'Business · '
+                            : ''}
                           {conv.lastMessagePreview ||
                             (lang === 'bn' ? 'খালি চ্যাট' : 'Empty conversation')}
                         </div>
@@ -1369,7 +1558,7 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-bold text-[#1F1A16] truncate">
                     {activeConversation?.title ||
-                      (lang === 'bn' ? 'DHR AI ম্যানেজার চ্যাট' : 'DHR AI Manager Chat')}
+                      (lang === 'bn' ? 'আয়রা (AIRA) — চ্যাট' : 'AIRA Chat')}
                   </div>
                   <div className="text-[11px] text-[#6B5E52] truncate">
                     {messages.length > 0
@@ -1450,20 +1639,20 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
             >
               <div className="max-w-3xl mx-auto space-y-5">
                 {messages.length === 0 && !sending ? (
-                  <div className="py-6 sm:py-12 space-y-6">
+                  <div className="py-6 sm:py-10 space-y-6">
                     <div className="text-center space-y-2.5">
                       <div className="flex justify-center">
-                        <DhrAiMark size="lg" />
+                        <AiraAvatar size="xl" />
                       </div>
                       <h3 className="text-lg sm:text-xl font-bold text-[#1F1A16]">
                         {lang === 'bn'
-                          ? 'হ্যালো ভাই! আমি আপনার DHR AI ম্যানেজার'
-                          : 'Hey there! I am your DHR AI Manager'}
+                          ? `হ্যালো${adminName ? ` ${adminName}` : ''}! আমি আয়রা (AIRA)`
+                          : `Hello${adminName ? ` ${adminName}` : ''}! I am AIRA`}
                       </h3>
                       <p className="text-[13px] text-[#6B5E52] max-w-lg mx-auto leading-[1.7]">
                         {lang === 'bn'
-                          ? 'কেমন আছেন? বাংলা, বাংলিশ বা ইংরেজিতে নির্দ্বিধায় কথা বলুন — আজকের সেলস, স্টক রিপোর্ট, পেন্ডিং অর্ডার কিংবা গল্পে গল্পে নতুন প্রোডাক্ট সাজাতে আমি সবসময় পাশে আছি।'
-                          : 'How can I help with your store today? Chat naturally in Bangla, Banglish, or English — check live sales, pending orders, restock alerts, or craft and publish products together.'}
+                          ? 'আমি আপনার DHR Bazar-এর AI ম্যানেজার ও পার্সোনাল অ্যাসিস্ট্যান্ট। স্টোরের সেলস, অর্ডার, স্টক বা নতুন প্রোডাক্ট তৈরি ছাড়াও ব্যক্তিগত লক্ষ্য, শেখা কিংবা মন খুলে গল্প করতে আমার সাথে কথা বলতে পারেন।'
+                          : 'I am AIRA — your DHR Bazar AI Manager & Personal Assistant. Talk to me about live sales, inventory, and products, or chat freely about daily goals, learning, and everyday life.'}
                       </p>
                     </div>
 
@@ -1510,7 +1699,7 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                       >
                         {!isUser && (
                           <div className="mt-0.5 shrink-0">
-                            <DhrAiMark size="sm" />
+                            <AiraAvatar size="sm" />
                           </div>
                         )}
 
@@ -1530,8 +1719,16 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                                 ? lang === 'bn'
                                   ? 'আপনি'
                                   : 'You'
-                                : 'DHR AI Manager'}
+                                : 'আয়রা (AIRA)'}
                             </span>
+                            {msg.isProactiveGreeting && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-[#7A4E2D] font-medium">
+                                  {lang === 'bn' ? 'দৈনিক চেক-ইন' : 'Check-In'}
+                                </span>
+                              </>
+                            )}
                             {timeLabel && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -1579,8 +1776,20 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                               </div>
                             )}
 
+                            {!isUser && msg.memoriesSaved && msg.memoriesSaved.length > 0 && (
+                              <div className="mt-2.5 pt-2 border-t border-[#1F1A16]/8 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7A4E2D]">
+                                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                <span className="font-semibold">
+                                  {lang === 'bn' ? 'আয়রা মনে রেখেছে:' : 'Saved to memory:'}
+                                </span>
+                                <span className="text-[#1F1A16]">
+                                  {msg.memoriesSaved.map((m) => m.title).join(' · ')}
+                                </span>
+                              </div>
+                            )}
+
                             {!isUser && msg.toolNames && msg.toolNames.length > 0 && (
-                              <div className="mt-2.5 pt-2 border-t border-[#1F1A16]/8 flex flex-wrap items-center gap-2 text-[11px] text-[#6B5E52]">
+                              <div className="mt-2 pt-2 border-t border-[#1F1A16]/8 flex flex-wrap items-center gap-2 text-[11px] text-[#6B5E52]">
                                 <span>
                                   {lang === 'bn' ? 'ব্যবহৃত ডেটা:' : 'Verified with:'}
                                 </span>
@@ -2250,10 +2459,10 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                 {/* AI Typing Indicator */}
                 {sending && (
                   <div className="flex items-start gap-3 animate-fade-in-up">
-                    <DhrAiMark size="sm" />
+                    <AiraAvatar size="sm" />
                     <div className="space-y-1.5">
                       <div className="text-[11px] font-semibold text-[#1F1A16] px-1">
-                        DHR AI Manager
+                        আয়রা (AIRA)
                       </div>
                       <div className="rounded-2xl rounded-tl-sm border border-[#1F1A16]/12 bg-white px-4 py-3 shadow-xs inline-flex items-center gap-2.5 text-xs text-[#6B5E52]">
                         <span className="inline-flex items-center gap-1" aria-hidden="true">
@@ -2263,8 +2472,8 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                         </span>
                         <span>
                           {lang === 'bn'
-                            ? 'উত্তর তৈরি করা হচ্ছে...'
-                            : 'Generating response...'}
+                            ? 'আয়রা লিখছে...'
+                            : 'AIRA is typing...'}
                         </span>
                       </div>
                     </div>
@@ -2437,8 +2646,8 @@ export const DhrAiManagerPanel: React.FC<DhrAiManagerPanelProps> = ({
                     }}
                     placeholder={
                       lang === 'bn'
-                        ? 'বাংলা, বাংলিশ বা ইংরেজিতে বার্তা লিখুন... (নতুন লাইনের জন্য Shift+Enter)'
-                        : 'Message DHR AI Manager in Bangla, Banglish, or English... (Shift+Enter for new line)'
+                        ? 'আয়রাকে লিখুন (বাংলা, বাংলিশ বা English)... (নতুন লাইনের জন্য Shift+Enter)'
+                        : 'Message AIRA in Bangla, Banglish, or English... (Shift+Enter for new line)'
                     }
                     className="flex-1 min-h-[44px] max-h-36 px-2 py-2.5 text-[14px] leading-snug bg-transparent text-[#1F1A16] placeholder:text-[#6B5E52]/75 outline-none resize-none"
                   />

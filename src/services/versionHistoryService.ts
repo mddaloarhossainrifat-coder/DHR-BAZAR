@@ -24,6 +24,7 @@ import {
   VersionControlState,
 } from '../types';
 import { DEFAULT_BUILDER_CONFIG, DEFAULT_SETTINGS } from '../data/initialData';
+import { broadcastCustomizationPublished } from '../utils/customizationSync';
 
 const MAX_VERSIONS = 25;
 
@@ -249,8 +250,25 @@ export async function applySiteSnapshot(
     });
   }
 
+  const nowIso = new Date().toISOString();
+  const versionStamp = `restore-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  batch.set(doc(db, 'settings', 'publishMeta'), {
+    key: 'publishMeta',
+    data: {
+      lastPublishedAtIso: nowIso,
+      lastPublishedBy: auth.currentUser?.displayName || 'Admin',
+      publishedVersionId: nextVersionControl?.activeVersionId || versionStamp,
+      publishedCount: Date.now(),
+    },
+    updatedAt: serverTimestamp(),
+  });
+
   try {
     await batch.commit();
+    broadcastCustomizationPublished({
+      versionId: nextVersionControl?.activeVersionId || versionStamp,
+      publishedAtIso: nowIso,
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'settings/versionControl');
   }

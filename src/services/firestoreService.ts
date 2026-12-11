@@ -5,7 +5,9 @@ import {
   DocumentReference,
   DocumentSnapshot,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   orderBy,
   query,
@@ -36,10 +38,18 @@ import {
   Order,
   OrderStatus,
   Product,
+  PublishMetaSettings,
   Review,
   TrackingIconKey,
   TrackingLookup,
+  VisualDraftOverrides,
 } from '../types';
+import {
+  broadcastCustomizationPublished,
+  syncBuilderConfigToSections,
+  syncSectionsToBuilderConfig,
+} from '../utils/customizationSync';
+import { recordGlobalVersion, stripUndefined } from './versionHistoryService';
 import {
   DEFAULT_SETTINGS,
   INITIAL_BANNERS,
@@ -1161,6 +1171,231 @@ export async function subscribeNewsletter(email: string, lang: Language): Promis
   }
 }
 
+export async function fetchSettingsFromServer(): Promise<Partial<AllSettings>> {
+  try {
+    const snap = await getDocsFromServer(collection(db, 'settings'));
+    const merged: Partial<AllSettings> = {};
+    snap.docs.forEach((d) => {
+      const key = d.id as keyof AllSettings;
+      const payload = d.data() as { key: string; data: unknown };
+      if (payload?.data !== undefined) {
+        (merged as Record<string, unknown>)[key] = payload.data;
+      }
+    });
+    return merged;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'settings');
+  }
+}
+
+export async function saveCustomizationDraftModule<K extends keyof VisualDraftOverrides>(
+  moduleKey: K,
+  data: VisualDraftOverrides[K],
+  currentVisualDraft?: VisualDraftOverrides
+): Promise<VisualDraftOverrides> {
+  const path = 'settings/visualDraft';
+  const nextDraft: VisualDraftOverrides = stripUndefined({
+    ...(currentVisualDraft || {}),
+    [moduleKey]: data,
+    updatedAtIso: new Date().toISOString(),
+  });
+  try {
+    await setDoc(doc(db, 'settings', 'visualDraft'), {
+      key: 'visualDraft',
+      data: nextDraft,
+      updatedAt: serverTimestamp(),
+    });
+    return nextDraft;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function discardCustomizationDraftModule<K extends keyof VisualDraftOverrides>(
+  moduleKey: K,
+  currentVisualDraft?: VisualDraftOverrides
+): Promise<VisualDraftOverrides> {
+  const path = 'settings/visualDraft';
+  const nextDraft: VisualDraftOverrides = { ...(currentVisualDraft || {}) };
+  delete nextDraft[moduleKey];
+  nextDraft.updatedAtIso = new Date().toISOString();
+  try {
+    await setDoc(doc(db, 'settings', 'visualDraft'), {
+      key: 'visualDraft',
+      data: stripUndefined(nextDraft),
+      updatedAt: serverTimestamp(),
+    });
+    return nextDraft;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function publishCustomizationModules(params: {
+  updates: Partial<AllSettings>;
+  clearDraftKeys?: (keyof VisualDraftOverrides)[];
+  clearAllVisualDraft?: boolean;
+  currentSettings: AllSettings;
+  actor: Pick<AdminUser, 'uid' | 'name'> | null;
+  actionLabelBn: string;
+  actionLabelEn: string;
+  module: string;
+  saveBuilderHistory?: boolean;
+  builderHistoryLabel?: string;
+}): Promise<{ publishMeta: PublishMetaSettings; nextSettings: AllSettings }> {
+  const nowIso = new Date().toISOString();
+  const actorName = (params.actor?.name || auth.currentUser?.displayName || 'Admin').slice(0, 80);
+
+  const normalizedUpdates: Partial<AllSettings> = { ...params.updates };
+
+  // Reconcile menuDesign <-> interactiveExperience so they never contradict each other
+  if (normalizedUpdates.menuDesign || normalizedUpdates.interactiveExperience) {
+    const nextMenu = normalizedUpdates.menuDesign || params.currentSettings.menuDesign;
+    const nextInteractive =
+      normalizedUpdates.interactiveExperience || params.currentSettings.interactiveExperience;
+
+    if (normalizedUpdates.menuDesign && !normalizedUpdates.interactiveExperience && nextInteractive) {
+      normalizedUpdates.interactiveExperience = {
+        ...nextInteractive,
+        activeMenuDesign: nextMenu!.activeDesignId,
+        glassPillMenuEnabled:
+          nextMenu!.activeDesignId === 'glass_pill'
+            ? true
+            : nextMenu!.activeDesignId === 'classic'
+            ? false
+            : nextInteractive.glassPillMenuEnabled,
+        updatedAtIso: nowIso,
+      };
+    } else if (
+      normalizedUpdates.interactiveExperience &&
+      !normalizedUpdates.menuDesign &&
+      nextMenu
+    ) {
+      normalizedUpdates.menuDesign = {
+        ...nextMenu,
+        previousDesignId:
+          nextMenu.activeDesignId !== nextInteractive!.activeMenuDesign
+            ? nextMenu.activeDesignId
+            : nextMenu.previousDesignId,
+        activeDesignId: nextInteractive!.activeMenuDesign,
+        updatedAtIso: nowIso,
+      };
+    }
+  }
+
+  // Reconcile sections <-> builderPublished & builderDraft so homepage layouts stay 100% unified
+  if (normalizedUpdates.sections && !normalizedUpdates.builderPublished) {
+    const syncedBuilder = syncSectionsToBuilderConfig(
+      normalizedUpdates.sections,
+      params.currentSettings.builderPublished
+    );
+    normalizedUpdates.builderPublished = syncedBuilder;
+    normalizedUpdates.builderDraft = syncedBuilder;
+  } else if (normalizedUpdates.builderPublished && !normalizedUpdates.sections) {
+    normalizedUpdates.sections = syncBuilderConfigToSections(
+      normalizedUpdates.builderPublished,
+      params.currentSettings.sections
+    );
+  }
+
+  // Build updated visualDraft with cleared keys removed
+  let nextVisualDraft: VisualDraftOverrides = {};
+  if (!params.clearAllVisualDraft) {
+    nextVisualDraft = { ...(params.currentSettings.visualDraft || {}) };
+    (params.clearDraftKeys || []).forEach((k) => {
+      delete nextVisualDraft[k];
+    });
+    nextVisualDraft.updatedAtIso = nowIso;
+  }
+
+  const prevMeta = params.currentSettings.publishMeta;
+  const versionStamp = `pub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const publishMeta: PublishMetaSettings = {
+    lastPublishedAtIso: nowIso,
+    lastPublishedBy: actorName,
+    publishedVersionId: versionStamp,
+    publishedCount: (prevMeta?.publishedCount || 0) + 1,
+    lastDraftSavedAtIso: prevMeta?.lastDraftSavedAtIso,
+    lastDraftSavedBy: prevMeta?.lastDraftSavedBy,
+  };
+
+  let nextBuilderHistory: BuilderHistorySettings | undefined;
+  if (params.saveBuilderHistory && normalizedUpdates.builderPublished) {
+    const entry = {
+      id: `ver-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: (params.builderHistoryLabel || params.actionLabelBn || 'Published').slice(0, 80),
+      savedAtIso: nowIso,
+      savedBy: actorName,
+      config: normalizedUpdates.builderPublished,
+    };
+    nextBuilderHistory = {
+      versions: [entry, ...(params.currentSettings.builderHistory?.versions || [])].slice(0, 10),
+    };
+    normalizedUpdates.builderHistory = nextBuilderHistory;
+  }
+
+  const batch = writeBatch(db);
+  (Object.entries(normalizedUpdates) as [keyof AllSettings, unknown][]).forEach(([key, data]) => {
+    if (data !== undefined) {
+      batch.set(doc(db, 'settings', key), {
+        key,
+        data: stripUndefined(data),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+
+  batch.set(doc(db, 'settings', 'visualDraft'), {
+    key: 'visualDraft',
+    data: stripUndefined(nextVisualDraft),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'settings', 'publishMeta'), {
+    key: 'publishMeta',
+    data: stripUndefined(publishMeta),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+
+    // Server read-back verification so offline/failed silent writes are never treated as published
+    const verifySnap = await getDocFromServer(doc(db, 'settings', 'publishMeta'));
+    const verifiedMeta = verifySnap.data()?.data as PublishMetaSettings | undefined;
+    if (!verifySnap.exists() || verifiedMeta?.publishedVersionId !== versionStamp) {
+      throw new Error(
+        'Publish confirmation could not be verified on Firestore server. Please check connection and retry.'
+      );
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'settings/publishMeta');
+  }
+
+  const nextSettings: AllSettings = {
+    ...params.currentSettings,
+    ...normalizedUpdates,
+    visualDraft: nextVisualDraft,
+    publishMeta,
+  };
+
+  await recordGlobalVersion({
+    nextSettings,
+    previousSettings: params.currentSettings,
+    actor: params.actor,
+    actionLabelBn: params.actionLabelBn,
+    actionLabelEn: params.actionLabelEn,
+    module: params.module,
+  });
+
+  broadcastCustomizationPublished({
+    versionId: versionStamp,
+    publishedAtIso: nowIso,
+  });
+
+  return { publishMeta, nextSettings };
+}
+
 export async function saveBuilderPublishWithHistory(
   publishedConfig: BuilderConfig,
   prevHistory: BuilderHistorySettings | undefined,
@@ -1185,20 +1420,21 @@ export async function saveBuilderPublishWithHistory(
     const batch = writeBatch(db);
     batch.set(doc(db, 'settings', 'builderDraft'), {
       key: 'builderDraft',
-      data: nextPublished,
+      data: stripUndefined(nextPublished),
       updatedAt: serverTimestamp(),
     });
     batch.set(doc(db, 'settings', 'builderPublished'), {
       key: 'builderPublished',
-      data: nextPublished,
+      data: stripUndefined(nextPublished),
       updatedAt: serverTimestamp(),
     });
     batch.set(doc(db, 'settings', 'builderHistory'), {
       key: 'builderHistory',
-      data: nextHistory,
+      data: stripUndefined(nextHistory),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
+    broadcastCustomizationPublished({ publishedAtIso: nextPublished.updatedAtIso });
     return nextHistory;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'settings/builderPublished');
@@ -1332,12 +1568,20 @@ export async function saveAdminUserDoc(adminUser: AdminUser, isNew: boolean) {
     : adminUser.role === 'super_admin'
     ? 'admin'
     : adminUser.role;
+  const legacyIsActive = (adminUser as AdminUser & { isActive?: boolean }).isActive;
+  const normalizedActive =
+    typeof adminUser.active === 'boolean'
+      ? adminUser.active
+      : typeof legacyIsActive === 'boolean'
+      ? legacyIsActive
+      : true;
   try {
     await setDoc(doc(db, 'admins', adminUser.uid), {
       ...adminUser,
       photoURL: (adminUser.photoURL || '').trim().slice(0, 900),
       role: safeRole,
       permissions: safePerms,
+      active: normalizedActive,
       createdAt: isNew ? serverTimestamp() : adminUser.createdAt || serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1349,10 +1593,16 @@ export async function saveAdminUserDoc(adminUser: AdminUser, isNew: boolean) {
 export async function saveAdminInviteDoc(invite: AdminInvite) {
   const lower = invite.email.toLowerCase();
   const path = `adminInvites/${lower}`;
+  const safeRole =
+    invite.role === 'admin' || invite.role === 'manager' ? invite.role : 'staff';
+  const safePerms = (invite.permissions || []).filter((p) => p !== 'admins');
   try {
     await setDoc(doc(db, 'adminInvites', lower), {
       ...invite,
       email: lower,
+      role: safeRole,
+      permissions: safePerms,
+      active: invite.active !== false,
       createdAt: serverTimestamp(),
     });
   } catch (error) {

@@ -70,7 +70,14 @@ import {
   updateOrderDetailsAdmin,
   updateOrderStatusAdmin,
 } from '../services/firestoreService';
-import { checkServerServiceHealth } from '../services/aiService';
+import {
+  AiraProactiveResponse,
+  checkAiraProactiveStatus,
+  checkServerServiceHealth,
+} from '../services/aiService';
+import { appendAiMessage, createAiConversation } from '../services/aiChatHistoryService';
+import { triggerBrowserNotificationIfAllowed } from '../services/airaService';
+import { AiraAvatar } from '../components/admin/AiraAvatar';
 import {
   AdminModuleKey,
   AdminNotification,
@@ -253,6 +260,12 @@ export const AdminDashboardPage: React.FC = () => {
   >(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
 
+  // AIRA Proactive Entry Greeting & Check-In State
+  const [proactiveGreeting, setProactiveGreeting] = useState<AiraProactiveResponse | null>(null);
+  const [proactiveOpeningChat, setProactiveOpeningChat] = useState(false);
+  const [externalAiraConvId, setExternalAiraConvId] = useState<string | null>(null);
+  const proactiveCheckedUidRef = useRef<string | null>(null);
+
   const syncedLegacyRef = useRef(false);
 
   // Global Ctrl/Cmd+K search shortcut & Escape closes mobile navigation drawer
@@ -302,6 +315,49 @@ export const AdminDashboardPage: React.FC = () => {
       u3();
     };
   }, [adminAccount]);
+
+  // Trigger AIRA context-aware proactive greeting / check-in once per dashboard entry session
+  useEffect(() => {
+    if (!adminAccount) return;
+    const hasAiAccess =
+      adminAccount.role === 'super_admin' || adminAccount.permissions.includes('ai');
+    if (!hasAiAccess) return;
+    if (proactiveCheckedUidRef.current === adminAccount.uid) return;
+    proactiveCheckedUidRef.current = adminAccount.uid;
+
+    const sessionKey = `dhr_aira_proactive_tab_${adminAccount.uid}`;
+    try {
+      if (sessionStorage.getItem(sessionKey) === '1') {
+        return;
+      }
+    } catch {
+      // ignore sessionStorage unavailable
+    }
+
+    let cancelled = false;
+    checkAiraProactiveStatus({ langHint: lang })
+      .then((res) => {
+        if (cancelled) return;
+        try {
+          sessionStorage.setItem(sessionKey, '1');
+        } catch {
+          // ignore
+        }
+        if (res.shouldNotify && res.greetingText) {
+          setProactiveGreeting(res);
+          if (res.shouldSendBrowserNotification) {
+            triggerBrowserNotificationIfAllowed(res.headline, res.greetingText);
+          }
+        }
+      })
+      .catch(() => {
+        // Non-blocking proactive check-in
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adminAccount, lang]);
 
   // One-time backfill of trackingLookups/{trackingId} for pre-existing orders so Tracking ID-only works everywhere
   useEffect(() => {
@@ -476,7 +532,7 @@ export const AdminDashboardPage: React.FC = () => {
       labelEn: 'AI ও নিরাপত্তা',
       labelBn: 'AI ও নিরাপত্তা',
       items: [
-        { key: 'ai', label: 'DHR AI Manager', icon: Wand2 },
+        { key: 'ai', label: 'আয়রা (AIRA)', icon: Wand2 },
         { key: 'authSettings', label: 'গ্রাহক লগইন ও নিরাপত্তা', icon: KeyRound },
         { key: 'admins', label: 'অ্যাডমিন টিম', icon: Shield },
       ],
@@ -651,6 +707,36 @@ export const AdminDashboardPage: React.FC = () => {
   const canDeleteOrders =
     adminAccount.role === 'super_admin' || adminAccount.permissions.includes('orders');
   const isOwnerSuperAdmin = adminAccount.role === 'super_admin';
+
+  const handleReplyToProactiveGreeting = async () => {
+    if (!proactiveGreeting || proactiveOpeningChat) return;
+    setProactiveOpeningChat(true);
+    try {
+      const conv = await createAiConversation(
+        adminAccount.uid,
+        proactiveGreeting.headline.slice(0, 72) || 'আয়রা (AIRA) চেক-ইন',
+        isOwnerSuperAdmin ? 'auto' : 'business'
+      );
+      await appendAiMessage(
+        conv,
+        adminAccount.uid,
+        {
+          role: 'assistant',
+          text: proactiveGreeting.greetingText,
+          scope: 'general',
+          isProactiveGreeting: true,
+        },
+        1
+      );
+      setExternalAiraConvId(conv.id);
+      setProactiveGreeting(null);
+      commitModuleSwitch('ai');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to open AIRA chat', 'error');
+    } finally {
+      setProactiveOpeningChat(false);
+    }
+  };
 
   const cancelledOrders = orders.filter((o) => o.status === 'Cancelled');
   const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
@@ -1430,6 +1516,102 @@ export const AdminDashboardPage: React.FC = () => {
 
         {/* Module Content */}
         <main className="p-4 md:p-6 space-y-6">
+          {proactiveGreeting && effectiveModule !== 'ai' && (
+            <div className="rounded-2xl border border-[#7A4E2D]/25 bg-[#FFFDF8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-start gap-3.5">
+              <AiraAvatar size="md" />
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-bold text-[#7A4E2D]">
+                      আয়রা (AIRA)
+                    </span>
+                    <span className="text-[#1F1A16]/25" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-xs font-bold text-[#1F1A16] truncate">
+                      {proactiveGreeting.headline}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setProactiveGreeting(null)}
+                    className="p-1 rounded-lg text-[#6B5E52] hover:bg-[#F3EBDD] cursor-pointer"
+                    aria-label="Dismiss AIRA greeting"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs sm:text-[13px] text-[#1F1A16] leading-relaxed whitespace-pre-wrap">
+                  {proactiveGreeting.greetingText}
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="text-[11px] text-[#6B5E52] tabular-nums flex flex-wrap items-center gap-2">
+                    {proactiveGreeting.businessSnapshot?.canReadOrders && (
+                      <span>
+                        {lang === 'bn' ? 'পেন্ডিং অর্ডার:' : 'Pending orders:'}{' '}
+                        <strong className="text-[#1F1A16]">
+                          {proactiveGreeting.businessSnapshot.pendingOrdersCount}
+                        </strong>
+                      </span>
+                    )}
+                    {proactiveGreeting.businessSnapshot?.canReadInventory && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {lang === 'bn' ? 'লো/আউট স্টক:' : 'Low/out stock:'}{' '}
+                          <strong className="text-[#1F1A16]">
+                            {proactiveGreeting.businessSnapshot.lowStockCount +
+                              proactiveGreeting.businessSnapshot.outOfStockCount}
+                          </strong>
+                        </span>
+                      </>
+                    )}
+                    {proactiveGreeting.unfinishedTasksCount > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {lang === 'bn' ? 'অসমাপ্ত কাজ:' : 'Open tasks:'}{' '}
+                          <strong className="text-[#7A4E2D]">
+                            {proactiveGreeting.unfinishedTasksCount}
+                          </strong>
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setProactiveGreeting(null)}
+                      className="px-3 py-1.5 rounded-xl border border-[#1F1A16]/15 text-xs font-semibold text-[#6B5E52] hover:bg-[#F3EBDD] cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'পরে কথা বলব' : 'Dismiss'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={proactiveOpeningChat}
+                      onClick={handleReplyToProactiveGreeting}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#7A4E2D] text-xs font-bold text-[#FFFDF8] hover:bg-[#633D21] disabled:opacity-60 cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>
+                        {proactiveOpeningChat
+                          ? lang === 'bn'
+                            ? 'খুলছে...'
+                            : 'Opening...'
+                          : lang === 'bn'
+                          ? 'আয়রাকে উত্তর দিন'
+                          : 'Reply to AIRA'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {effectiveModule === 'overview' && (
             <div className="space-y-6">
               {/* Quick Shortcuts Bar */}
@@ -1908,9 +2090,11 @@ export const AdminDashboardPage: React.FC = () => {
           {effectiveModule === 'layoutSize' && (
             <AdminLayoutSizeManagerPanel onDirtyChange={setHasUnsavedChanges} />
           )}
-          {effectiveModule === 'menuDesign' && <AdminMenuDesignPanel />}
+          {effectiveModule === 'menuDesign' && (
+            <AdminMenuDesignPanel onDirtyChange={setHasUnsavedChanges} />
+          )}
           {effectiveModule === 'interactiveExperience' && (
-            <AdminInteractiveExperiencePanel />
+            <AdminInteractiveExperiencePanel onDirtyChange={setHasUnsavedChanges} />
           )}
           {effectiveModule === 'loadingExperience' && (
             <AdminLoadingExperiencePanel onDirtyChange={setHasUnsavedChanges} />
@@ -1932,8 +2116,12 @@ export const AdminDashboardPage: React.FC = () => {
               lang={lang}
               adminUid={adminAccount.uid}
               categories={categories}
+              isOwner={isOwnerSuperAdmin}
+              adminName={adminAccount.name}
               geminiConfigured={serviceHealth?.geminiConfigured ?? null}
               cloudinaryConfigured={serviceHealth?.cloudinaryConfigured ?? null}
+              externalActiveConvId={externalAiraConvId}
+              onExternalConvConsumed={() => setExternalAiraConvId(null)}
               showToast={showToast}
             />
           )}
@@ -1946,13 +2134,19 @@ export const AdminDashboardPage: React.FC = () => {
           )}
           {effectiveModule === 'categories' && <AdminCategoriesPanel />}
           {effectiveModule === 'banners' && <AdminBannersPanel />}
-          {effectiveModule === 'sections' && <AdminSectionsPanel />}
-          {effectiveModule === 'logo' && <AdminLogoPanel />}
+          {effectiveModule === 'sections' && (
+            <AdminSectionsPanel onDirtyChange={setHasUnsavedChanges} />
+          )}
+          {effectiveModule === 'logo' && (
+            <AdminLogoPanel onDirtyChange={setHasUnsavedChanges} />
+          )}
           {effectiveModule === 'coupons' && <AdminCouponsPanel />}
           {effectiveModule === 'inventory' && <AdminInventoryPanel />}
           {effectiveModule === 'reviews' && <AdminReviewsPanel />}
           {effectiveModule === 'locations' && <AdminLocationsPanel />}
-          {effectiveModule === 'theme' && <AdminThemePanel />}
+          {effectiveModule === 'theme' && (
+            <AdminThemePanel onDirtyChange={setHasUnsavedChanges} />
+          )}
           {(effectiveModule === 'delivery' ||
             effectiveModule === 'language' ||
             effectiveModule === 'footer' ||

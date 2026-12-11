@@ -30,6 +30,7 @@ import {
   isValidBannerImageUrl,
   normalizeBannerImageUrl,
 } from '../../utils/heroBannerUtils';
+import { broadcastCustomizationPublished } from '../../utils/customizationSync';
 import { useStore } from '../../context/StoreContext';
 import { useT } from '../../i18n/translations';
 import {
@@ -1807,6 +1808,7 @@ export const AdminCategoriesPanel: React.FC = () => {
 export const AdminBannersPanel: React.FC = () => {
   const { banners, adminAccount, showToast } = useStore();
   const [editing, setEditing] = useState<Banner | null>(null);
+  const [savingBanner, setSavingBanner] = useState(false);
   const [uploadingTarget, setUploadingTarget] = useState<'desktop' | 'mobile' | null>(null);
   const [uploadPct, setUploadPct] = useState(0);
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
@@ -1840,7 +1842,7 @@ export const AdminBannersPanel: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || savingBanner) return;
     const desktopClean = editing.image.trim();
     if (!isValidBannerImageUrl(desktopClean)) {
       showToast('Please enter a valid Desktop Banner Image URL (https:// or /...)', 'error');
@@ -1874,9 +1876,17 @@ export const AdminBannersPanel: React.FC = () => {
           : 78,
     };
 
-    await saveBannerAdmin(sanitizedBanner);
-    setEditing(null);
-    showToast('Banner saved & published live!', 'success');
+    setSavingBanner(true);
+    try {
+      await saveBannerAdmin(sanitizedBanner);
+      broadcastCustomizationPublished();
+      setEditing(null);
+      showToast('Banner saved & published live!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Banner publish failed', 'error');
+    } finally {
+      setSavingBanner(false);
+    }
   };
 
   const previewImg = editing
@@ -2475,8 +2485,27 @@ export const AdminBannersPanel: React.FC = () => {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => saveBannerAdmin({ ...b, isActive: !b.isActive })}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--dhr-surface)] text-xs font-semibold cursor-pointer"
+                  disabled={savingBanner}
+                  onClick={async () => {
+                    if (savingBanner) return;
+                    setSavingBanner(true);
+                    try {
+                      await saveBannerAdmin({ ...b, isActive: !b.isActive });
+                      broadcastCustomizationPublished();
+                      showToast(
+                        !b.isActive ? 'Banner enabled live!' : 'Banner hidden from storefront.',
+                        'success'
+                      );
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : 'Failed to update banner status',
+                        'error'
+                      );
+                    } finally {
+                      setSavingBanner(false);
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[var(--dhr-surface)] text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {b.isActive ? 'Enabled' : 'Disabled'}
                 </button>
@@ -2489,19 +2518,32 @@ export const AdminBannersPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={savingBanner}
                   onClick={async () => {
-                    await moveToRecycleBin({
-                      itemType: 'banner',
-                      originalId: b.id,
-                      titleEn: b.titleEn || 'Banner Slide',
-                      titleBn: b.titleBn || b.titleEn || 'ব্যানার স্লাইড',
-                      deletedBy: adminAccount?.name || 'Admin',
-                      payload: b as unknown as Record<string, unknown>,
-                    });
-                    await deleteBannerAdmin(b.id);
-                    showToast('ব্যানার রিসাইকেল বিনে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন', 'info');
+                    if (savingBanner) return;
+                    setSavingBanner(true);
+                    try {
+                      await moveToRecycleBin({
+                        itemType: 'banner',
+                        originalId: b.id,
+                        titleEn: b.titleEn || 'Banner Slide',
+                        titleBn: b.titleBn || b.titleEn || 'ব্যানার স্লাইড',
+                        deletedBy: adminAccount?.name || 'Admin',
+                        payload: b as unknown as Record<string, unknown>,
+                      });
+                      await deleteBannerAdmin(b.id);
+                      broadcastCustomizationPublished();
+                      showToast('ব্যানার রিসাইকেল বিনে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন', 'info');
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : 'ব্যানার সরাতে সমস্যা হয়েছে',
+                        'error'
+                      );
+                    } finally {
+                      setSavingBanner(false);
+                    }
                   }}
-                  className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                  className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-50"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

@@ -10,6 +10,8 @@
   --dhr-accent-hover: #633D21;
   --dhr-accent-fg: #FFFDF8;
   --dhr-border: rgba(31, 26, 22, 0.11);
+  --dhr-radius: 0.875rem;
+  --dhr-card-shadow: 0 4px 16px rgba(15, 30, 51, 0.05);
   --font-display: "Playfair Display", "Hind Siliguri", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;

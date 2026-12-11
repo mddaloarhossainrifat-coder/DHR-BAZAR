@@ -864,6 +864,7 @@ export const BrandedSplashScreen: React.FC = () => {
     lang,
     loadingExperience,
     initialDataReady,
+    settingsLoaded,
     currentPath,
     isCustomerPreview,
   } = useStore();
@@ -878,9 +879,12 @@ export const BrandedSplashScreen: React.FC = () => {
 
   useEffect(() => {
     if (shouldSkip) {
-      setDismissed(true);
+      if (settingsLoaded || isAdminRoute || isCustomerPreview) {
+        setDismissed(true);
+      }
       return;
     }
+    if (dismissed) return;
     const minMs = Math.min(2400, Math.max(0, Number(cfg.minDurationMs) || 950));
     const t = window.setTimeout(() => setMinElapsed(true), minMs);
     const maxCap = window.setTimeout(() => setMinElapsed(true), 2800);
@@ -892,7 +896,7 @@ export const BrandedSplashScreen: React.FC = () => {
       window.clearTimeout(maxCap);
       window.clearTimeout(forceDismiss);
     };
-  }, [shouldSkip, cfg.minDurationMs]);
+  }, [shouldSkip, settingsLoaded, isAdminRoute, isCustomerPreview, dismissed, cfg.minDurationMs]);
 
   useEffect(() => {
     if (dismissed || shouldSkip) return;

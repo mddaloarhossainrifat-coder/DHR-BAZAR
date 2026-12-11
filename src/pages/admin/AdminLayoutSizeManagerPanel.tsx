@@ -12,13 +12,11 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { DEFAULT_LAYOUT_SIZE } from '../../data/initialData';
 import {
+  discardCustomizationDraftModule,
+  publishCustomizationModules,
   recordAdminAuditLog,
-  saveSettingsSectionAdmin,
+  saveCustomizationDraftModule,
 } from '../../services/firestoreService';
-import {
-  extractVisualSnapshot,
-  recordGlobalVersion,
-} from '../../services/versionHistoryService';
 import {
   DeviceBreakpoint,
   LayoutSizeSettings,
@@ -26,6 +24,7 @@ import {
   ResponsiveBoxSize,
 } from '../../types';
 import { ActionButtonLoader } from '../../components/BrandedLoader';
+import { CustomizationPublishBar } from '../../components/admin/CustomizationPublishBar';
 
 interface TargetMeta {
   key: LayoutSizeTargetKey;
@@ -302,19 +301,25 @@ interface AdminLayoutSizeManagerPanelProps {
 export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelProps> = ({
   onDirtyChange,
 }) => {
-  const { settings, adminAccount, showToast } = useStore();
+  const { lang, settings, adminAccount, showToast } = useStore();
+  const draftOverride = settings.visualDraft?.layoutSize;
+  const hydratedLayout = draftOverride || settings.layoutSize;
   const [draft, setDraft] = useState<LayoutSizeSettings>(() =>
-    cloneLayoutSettings(settings.layoutSize)
+    cloneLayoutSettings(hydratedLayout)
   );
   const [device, setDevice] = useState<DeviceBreakpoint>('desktop');
   const [selectedTarget, setSelectedTarget] = useState<LayoutSizeTargetKey>('hero');
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
 
-  // Sync when global settings refresh (e.g. Undo/Redo or initial load)
+  // Sync when global settings refresh ONLY if user has no unsaved edits
   useEffect(() => {
-    setDraft(cloneLayoutSettings(settings.layoutSize));
+    if (dirtyRef.current) return;
+    setDraft(cloneLayoutSettings(draftOverride || settings.layoutSize));
+    setIsDirty(false);
     onDirtyChange?.(false);
-  }, [settings.layoutSize, onDirtyChange]);
+  }, [settings.layoutSize, draftOverride, onDirtyChange]);
 
   const activeMeta = useMemo(
     () => TARGET_META.find((t) => t.key === selectedTarget) || TARGET_META[0],
@@ -325,6 +330,12 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
     () => draft.targets[selectedTarget]?.[device] || {},
     [draft, selectedTarget, device]
   );
+
+  const markDirty = () => {
+    dirtyRef.current = true;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  };
 
   const updateField = (field: keyof ResponsiveBoxSize, val: number | null) => {
     setDraft((prev) => ({
@@ -341,7 +352,7 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
         },
       },
     }));
-    onDirtyChange?.(true);
+    markDirty();
   };
 
   // Interactive draggable resize canvas state
@@ -416,7 +427,7 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
         },
       };
     });
-    onDirtyChange?.(true);
+    markDirty();
   };
 
   const stopResizeDrag = () => {
@@ -437,7 +448,7 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
       },
     }));
     setDevice(targetDevice);
-    onDirtyChange?.(true);
+    markDirty();
     showToast(
       `Desktop settings copied to ${targetDevice} for ${activeMeta.labelEn}`,
       'success'
@@ -455,27 +466,65 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
         },
       },
     }));
-    onDirtyChange?.(true);
+    markDirty();
     showToast(`Reset ${activeMeta.labelEn} (${device}) to storefront defaults`, 'info');
   };
 
   const resetAllLayoutSizes = () => {
     setDraft(cloneLayoutSettings(DEFAULT_LAYOUT_SIZE));
-    onDirtyChange?.(true);
-    showToast('All layout sizes reset to defaults (click Save & Publish to apply)', 'info');
+    markDirty();
+    showToast('All layout sizes reset to defaults (click Save Draft or Publish Live)', 'info');
   };
 
-  const handlePublish = async () => {
+  const handleSaveDraft = async () => {
+    if (saving) return;
     setSaving(true);
     try {
       const cleanPayload: LayoutSizeSettings = {
         ...cloneLayoutSettings(draft),
         updatedAtIso: new Date().toISOString(),
       };
-      await saveSettingsSectionAdmin('layoutSize', cleanPayload);
-      await recordGlobalVersion({
-        nextSettings: { ...settings, layoutSize: cleanPayload },
-        previousSettings: settings,
+      await saveCustomizationDraftModule('layoutSize', cleanPayload, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast('লেআউট সাইজ ড্রাফটে সেভ হয়েছে (লাইভ নয়)।', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Draft save failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule('layoutSize', settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setDraft(cloneLayoutSettings(settings.layoutSize));
+      onDirtyChange?.(false);
+      showToast('ড্রাফট বাতিল করে লাইভ সাইজ সেটিংস ফিরিয়ে আনা হয়েছে।', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Discard failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePublish = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const cleanPayload: LayoutSizeSettings = {
+        ...cloneLayoutSettings(draft),
+        updatedAtIso: new Date().toISOString(),
+      };
+      await publishCustomizationModules({
+        updates: { layoutSize: cleanPayload },
+        clearDraftKeys: ['layoutSize'],
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: `রেসপনসিভ সাইজ আপডেট (${activeMeta.labelBn})`,
         actionLabelEn: `Updated Responsive Layout & Size (${activeMeta.labelEn} / ${device})`,
@@ -486,9 +535,11 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
           adminAccount,
           'update_layout_size',
           'settings/layoutSize',
-          `Updated responsive layout size overrides (${selectedTarget} / ${device})`
+          `Published responsive layout size overrides (${selectedTarget} / ${device})`
         );
       }
+      dirtyRef.current = false;
+      setIsDirty(false);
       onDirtyChange?.(false);
       showToast('রেসপনসিভ লেআউট ও সাইজ গ্লোবালি পাবলিশ হয়েছে!', 'success');
     } catch (err) {
@@ -538,7 +589,10 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
             <input
               type="checkbox"
               checked={draft.enabled}
-              onChange={(e) => setDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+              onChange={(e) => {
+                setDraft((prev) => ({ ...prev, enabled: e.target.checked }));
+                markDirty();
+              }}
               className="rounded border-slate-300 text-[#1677FF] focus:ring-[#1677FF]"
             />
             <span>Overrides Active ({totalOverrides})</span>
@@ -570,6 +624,17 @@ export const AdminLayoutSizeManagerPanel: React.FC<AdminLayoutSizeManagerPanelPr
           </button>
         </div>
       </div>
+
+      <CustomizationPublishBar
+        lang={lang}
+        isDirty={isDirty}
+        hasSavedDraft={Boolean(draftOverride)}
+        publishMeta={settings.publishMeta}
+        busy={saving}
+        onSaveDraft={handleSaveDraft}
+        onDiscardDraft={handleDiscardDraft}
+        onPublishLive={handlePublish}
+      />
 
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">

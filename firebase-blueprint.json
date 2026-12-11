@@ -238,7 +238,7 @@
     },
     "SiteSettings": {
       "title": "SiteSettings",
-      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions, menuDesign, interactiveExperience, loadingExperience, layoutSize)",
+      "description": "Global storefront configuration (theme, delivery, contact, footer, animations, language, sections, navigation, trackingStatuses, promotions, announcement, flashSale, popups, seo, customerAuth, builderDraft, builderPublished, builderHistory, visualDraft, publishMeta, versionControl, menuDesign, interactiveExperience, loadingExperience, layoutSize)",
       "type": "object",
       "properties": {
         "key": { "type": "string", "maxLength": 64 },
@@ -363,7 +363,7 @@
     },
     "AiConversation": {
       "title": "AiConversation",
-      "description": "DHR AI Manager persistent conversation thread scoped to an authorized admin",
+      "description": "AIRA persistent conversation thread scoped to an authorized admin",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -371,6 +371,8 @@
         "title": { "type": "string", "maxLength": 160 },
         "lastMessagePreview": { "type": "string", "maxLength": 400 },
         "messageCount": { "type": "number" },
+        "scope": { "type": "string", "enum": ["auto", "business", "personal", "general"] },
+        "lastDetectedMode": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -378,7 +380,7 @@
     },
     "AiMessage": {
       "title": "AiMessage",
-      "description": "Individual message turn inside a DHR AI Manager conversation",
+      "description": "Individual message turn inside an AIRA conversation",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -392,6 +394,10 @@
         "metricsCard": { "type": "object" },
         "toolNames": { "type": "array" },
         "model": { "type": "string", "maxLength": 80 },
+        "mode": { "type": "string", "maxLength": 40 },
+        "scope": { "type": "string", "enum": ["business", "personal", "general"] },
+        "memoriesSaved": { "type": "array" },
+        "isProactiveGreeting": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "conversationId", "adminUid", "role", "text", "createdAt"]
@@ -413,6 +419,48 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "dateKey", "hourKey", "hourRequests", "todayRequests", "totalRequests", "promptTokensEstimate", "responseTokensEstimate", "lastModel", "updatedAt"]
+    },
+    "AiMemory": {
+      "title": "AiMemory",
+      "description": "AIRA selective persistent memory scoped to an owner or admin with strict personal vs business isolation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["personal", "business"] },
+        "category": { "type": "string", "enum": ["style", "goal", "business", "task", "decision", "topic", "preference"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 1500 },
+        "importance": { "type": "string", "enum": ["high", "medium", "low"] },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "sourceConversationId": { "type": "string", "maxLength": 128 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "scope", "category", "title", "content", "importance", "status", "createdAt", "updatedAt"]
+    },
+    "AiAssistantSettings": {
+      "title": "AiAssistantSettings",
+      "description": "AIRA personality, language, daily check-in, and proactive notification preferences per admin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "preferredLanguage": { "type": "string", "enum": ["auto", "bn", "en", "banglish"] },
+        "toneStyle": { "type": "string", "enum": ["warm", "balanced", "concise"] },
+        "humorEnabled": { "type": "boolean" },
+        "proactiveGreetingsEnabled": { "type": "boolean" },
+        "businessAlertsEnabled": { "type": "boolean" },
+        "dailyCheckInEnabled": { "type": "boolean" },
+        "dailyCheckInTime": { "type": "string", "maxLength": 5, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "notificationFrequency": { "type": "string", "enum": ["each_visit", "hourly_cooldown", "daily_only"] },
+        "browserNotificationsEnabled": { "type": "boolean" },
+        "lastVisitAtIso": { "type": "string", "maxLength": 64 },
+        "lastProactiveAtIso": { "type": "string", "maxLength": 64 },
+        "lastDailyCheckInDateKey": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "preferredLanguage", "toneStyle", "humorEnabled", "proactiveGreetingsEnabled", "businessAlertsEnabled", "dailyCheckInEnabled", "dailyCheckInTime", "notificationFrequency", "browserNotificationsEnabled", "updatedAt"]
     }
   },
   "firestore": {
@@ -494,15 +542,23 @@
     },
     "/aiConversations/{convId}": {
       "schema": { "$ref": "#/entities/AiConversation" },
-      "description": "DHR AI Manager persistent admin conversations"
+      "description": "AIRA persistent admin conversations"
     },
     "/aiConversations/{convId}/messages/{msgId}": {
       "schema": { "$ref": "#/entities/AiMessage" },
-      "description": "Individual messages within a DHR AI Manager conversation"
+      "description": "Individual messages within an AIRA conversation"
     },
     "/aiUsage/{uid}": {
       "schema": { "$ref": "#/entities/AiUsage" },
       "description": "Per-admin Gemini API usage and quota monitoring counters"
+    },
+    "/aiMemories/{memoryId}": {
+      "schema": { "$ref": "#/entities/AiMemory" },
+      "description": "AIRA persistent memories isolated by ownerUid and personal vs business scope"
+    },
+    "/aiSettings/{uid}": {
+      "schema": { "$ref": "#/entities/AiAssistantSettings" },
+      "description": "Per-admin AIRA preferences, daily check-in schedule, and proactive communication state"
     }
   }
 }

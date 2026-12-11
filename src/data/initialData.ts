@@ -549,6 +549,13 @@ export const DEFAULT_SETTINGS: AllSettings = {
   builderPublished: DEFAULT_BUILDER_CONFIG,
   builderHistory: DEFAULT_BUILDER_HISTORY,
   visualDraft: {},
+  publishMeta: {
+    lastPublishedAtIso: '',
+    lastPublishedBy: '',
+    publishedVersionId: '',
+    publishedCount: 0,
+    draftModulesUpdatedAt: {},
+  },
   versionControl: {
     activeIndex: -1,
     activeVersionId: '',

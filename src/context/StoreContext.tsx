@@ -41,6 +41,7 @@ import {
 import { BANGLADESH_DIVISIONS } from '../data/bangladeshLocations';
 import {
   ensureCustomerProfile,
+  fetchSettingsFromServer,
   resolveAdminAccount,
   seedInitialStorefrontData,
   subscribeBanners,
@@ -58,6 +59,14 @@ import {
   subscribeRecycleBin,
   subscribeSiteVersions,
 } from '../services/versionHistoryService';
+import {
+  applyDesignTokensToRoot,
+  readPublishedSnapshotCache,
+  resolveEffectivePreviewSettings,
+  SETTINGS_SYNC_CHANNEL,
+  syncSectionsToBuilderConfig,
+  writePublishedSnapshotCache,
+} from '../utils/customizationSync';
 
 interface ToastState {
   id: number;
@@ -186,7 +195,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const queryParams = useMemo(() => new URLSearchParams(urlState.search), [urlState.search]);
   const isCustomerPreview = queryParams.get('storefrontPreview') === '1';
-  const isBuilderDraftPreview = isCustomerPreview && queryParams.get('builderPreview') === 'draft';
+  const isBuilderDraftPreview =
+    isCustomerPreview &&
+    (queryParams.get('builderPreview') === 'draft' || queryParams.get('draftPreview') === '1');
   const [highlightSectionId, setHighlightSectionId] = useState<string | null>(
     () => queryParams.get('highlightSection') || null
   );
@@ -455,7 +466,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [fsCoupons, setFsCoupons] = useState<Coupon[]>([]);
   const [fsLocations, setFsLocations] = useState<LocationDivision[]>([]);
   const [fsReviews, setFsReviews] = useState<Review[]>([]);
-  const [fsSettings, setFsSettings] = useState<Partial<AllSettings>>({});
+  const [fsSettings, setFsSettings] = useState<Partial<AllSettings>>(
+    () => readPublishedSnapshotCache() || {}
+  );
   const [siteVersions, setSiteVersions] = useState<SiteVersionSnapshot[]>([]);
   const [recycleBin, setRecycleBin] = useState<RecycleBinItem[]>([]);
   const [isUndoRedoBusy, setIsUndoRedoBusy] = useState(false);
@@ -475,13 +488,55 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       subscribeCoupons(isAdminView, setFsCoupons),
       subscribeLocations(isAdminView, setFsLocations),
       subscribeReviews(isAdminView, setFsReviews),
-      subscribeSettings(setFsSettings, () => setSettingsLoaded(true)),
+      subscribeSettings(
+        (incoming) => {
+          setFsSettings(incoming);
+          if (Object.keys(incoming).length > 0) {
+            writePublishedSnapshotCache(incoming);
+          }
+        },
+        () => setSettingsLoaded(true)
+      ),
     ];
     if (adminAccount && !isCustomerPreview) {
       unsubs.push(subscribeSiteVersions(setSiteVersions));
       unsubs.push(subscribeRecycleBin(setRecycleBin));
     }
-    return () => unsubs.forEach((u) => u());
+
+    // Listen for cross-tab/preview publish broadcasts to refresh directly from Firestore server
+    let bc: BroadcastChannel | null = null;
+    const syncFromServer = () => {
+      void fetchSettingsFromServer()
+        .then((fresh) => {
+          if (fresh && Object.keys(fresh).length > 0) {
+            setFsSettings(fresh);
+            writePublishedSnapshotCache(fresh);
+          }
+        })
+        .catch(() => {});
+    };
+
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel(SETTINGS_SYNC_CHANNEL);
+        bc.onmessage = () => syncFromServer();
+      }
+    } catch {
+      // ignore
+    }
+
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key === 'dhr_bazar_settings_sync_ping') {
+        syncFromServer();
+      }
+    };
+    window.addEventListener('storage', onStorageSync);
+
+    return () => {
+      unsubs.forEach((u) => u());
+      if (bc) bc.close();
+      window.removeEventListener('storage', onStorageSync);
+    };
   }, [isAdminView, adminAccount, isCustomerPreview]);
 
   // Safety fallback so initial splash never stalls offline or on slow networks
@@ -575,6 +630,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         : DEFAULT_BUILDER_CONFIG,
       builderHistory: fsSettings.builderHistory || DEFAULT_SETTINGS.builderHistory,
       visualDraft: fsSettings.visualDraft || {},
+      publishMeta: fsSettings.publishMeta || DEFAULT_SETTINGS.publishMeta,
       versionControl: fsSettings.versionControl || DEFAULT_SETTINGS.versionControl,
       customerAuth: fsSettings.customerAuth
         ? { ...DEFAULT_SETTINGS.customerAuth!, ...fsSettings.customerAuth }
@@ -625,18 +681,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Merge visualDraft overrides cleanly ONLY inside Live Draft Preview so live storefront is untouched until Publish
   const settings: AllSettings = useMemo(() => {
     if (!isBuilderDraftPreview) return baseSettings;
-    const vd = liveDraftSync?.visualDraft || baseSettings.visualDraft || {};
-    return {
-      ...baseSettings,
-      logo: vd.logo ? { ...baseSettings.logo, ...vd.logo } : baseSettings.logo,
-      website: vd.website ? { ...baseSettings.website, ...vd.website } : baseSettings.website,
-      theme: vd.theme ? { ...baseSettings.theme, ...vd.theme } : baseSettings.theme,
-      footer: vd.footer ? { ...baseSettings.footer, ...vd.footer } : baseSettings.footer,
-      announcement: vd.announcement
-        ? { ...baseSettings.announcement!, ...vd.announcement }
-        : baseSettings.announcement,
-      builderDraft: liveDraftSync?.builderDraft || baseSettings.builderDraft,
-    };
+    return resolveEffectivePreviewSettings(
+      baseSettings,
+      liveDraftSync?.visualDraft || baseSettings.visualDraft,
+      liveDraftSync?.builderDraft || baseSettings.builderDraft
+    );
   }, [baseSettings, isBuilderDraftPreview, liveDraftSync]);
 
   const interactiveExperience: InteractiveExperienceSettings = useMemo(
@@ -663,28 +712,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ) {
       return previewMenuParam;
     }
-    const chosen =
+    return (
       settings.menuDesign?.activeDesignId ||
       interactiveExperience.activeMenuDesign ||
-      'glass_pill';
-    if (chosen === 'glass_pill' && !interactiveExperience.glassPillMenuEnabled) {
-      return 'classic';
-    }
-    return chosen;
+      'glass_pill'
+    );
   }, [
     isCustomerPreview,
     queryParams,
     settings.menuDesign?.activeDesignId,
     interactiveExperience.activeMenuDesign,
-    interactiveExperience.glassPillMenuEnabled,
   ]);
 
   const activeBuilderConfig: BuilderConfig = useMemo(() => {
     if (isBuilderDraftPreview) {
-      return liveDraftSync?.builderDraft || settings.builderDraft || DEFAULT_BUILDER_CONFIG;
+      const baseDraft = liveDraftSync?.builderDraft || settings.builderDraft || DEFAULT_BUILDER_CONFIG;
+      const draftSections = settings.visualDraft?.sections;
+      if (Array.isArray(draftSections) && draftSections.length > 0 && !liveDraftSync?.builderDraft) {
+        return syncSectionsToBuilderConfig(draftSections, baseDraft);
+      }
+      return baseDraft;
     }
     return settings.builderPublished || DEFAULT_BUILDER_CONFIG;
-  }, [isBuilderDraftPreview, liveDraftSync, settings.builderDraft, settings.builderPublished]);
+  }, [
+    isBuilderDraftPreview,
+    liveDraftSync,
+    settings.builderDraft,
+    settings.builderPublished,
+    settings.visualDraft?.sections,
+  ]);
 
   const activeVisualOverrides: VisualOverridesConfig = useMemo(() => {
     if (isBuilderDraftPreview) {
@@ -770,6 +826,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--dhr-accent', activeTheme.accentColor);
     root.style.setProperty('--dhr-accent-fg', activeTheme.accentFgColor);
   }, [activeTheme]);
+
+  useEffect(() => {
+    const onAdminDashboard = !isCustomerPreview && urlState.path.startsWith('/admin');
+    applyDesignTokensToRoot(activeBuilderConfig.design, onAdminDashboard);
+  }, [activeBuilderConfig.design, isCustomerPreview, urlState.path]);
 
   // Cart & Search Drawers
   const [cart, setCart] = useState<CartItem[]>(() => {

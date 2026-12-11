@@ -41,13 +41,12 @@ import { ActionButtonLoader } from '../../components/BrandedLoader';
 import { useStore } from '../../context/StoreContext';
 import { DEFAULT_BUILDER_CONFIG, DEFAULT_SETTINGS, THEME_PRESETS } from '../../data/initialData';
 import {
-  saveBuilderPublishWithHistory,
+  publishCustomizationModules,
   saveSettingsSectionAdmin,
   uploadProductMedia,
 } from '../../services/firestoreService';
 import {
   moveToRecycleBin,
-  recordGlobalVersion,
   stripUndefined,
 } from '../../services/versionHistoryService';
 import {
@@ -234,6 +233,7 @@ export const AdminWebsiteBuilderPanel: React.FC<AdminWebsiteBuilderPanelProps> =
   const [canvasContainerWidth, setCanvasContainerWidth] = useState<number>(760);
   const sectionRowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const lastSavedJsonRef = useRef<string>('');
+  const dirtyLocalRef = useRef<boolean>(false);
 
   // Dynamic multi-page list
   const storefrontPages = useMemo(() => {
@@ -287,15 +287,23 @@ export const AdminWebsiteBuilderPanel: React.FC<AdminWebsiteBuilderPanelProps> =
   }, [isDesktopCapable]);
 
   useEffect(() => {
-    setDraft(initialBuilder);
-    setVisualDraft(initialVisualDraft);
-    lastSavedJsonRef.current = JSON.stringify({
+    // Never overwrite uncommitted local keystrokes or in-flight autosaves on unrelated Firestore snapshot updates
+    if (dirtyLocalRef.current || hasPendingAutosave || savingDraft || publishing) {
+      return;
+    }
+    const incomingJson = JSON.stringify({
       builder: initialBuilder,
       visual: initialVisualDraft,
     });
+    if (incomingJson === lastSavedJsonRef.current) {
+      return;
+    }
+    setDraft(initialBuilder);
+    setVisualDraft(initialVisualDraft);
+    lastSavedJsonRef.current = incomingJson;
     setHasPendingAutosave(false);
     onDirtyChange?.(false);
-  }, [initialBuilder, initialVisualDraft, onDirtyChange]);
+  }, [initialBuilder, initialVisualDraft, hasPendingAutosave, savingDraft, publishing, onDirtyChange]);
 
   const currentVisualOverrides: VisualOverridesConfig = useMemo(
     () => visualDraft.visualOverrides || EMPTY_VISUAL_OVERRIDES,
@@ -338,6 +346,7 @@ export const AdminWebsiteBuilderPanel: React.FC<AdminWebsiteBuilderPanelProps> =
   const commitState = useCallback(
     (nextBuilder: BuilderConfig, nextVisual: VisualDraftOverrides = visualDraft) => {
       if (!isDesktopCapable) return;
+      dirtyLocalRef.current = true;
       setUndoStack((prev) => [...prev.slice(-39), { builder: draft, visual: visualDraft }]);
       setRedoStack([]);
       setDraft(nextBuilder);
@@ -608,6 +617,7 @@ export const AdminWebsiteBuilderPanel: React.FC<AdminWebsiteBuilderPanelProps> =
           saveSettingsSectionAdmin('visualDraft', cleanVisual),
         ]);
         lastSavedJsonRef.current = JSON.stringify({ builder: draft, visual: visualDraft });
+        dirtyLocalRef.current = false;
         setHasPendingAutosave(false);
         setAutosaveStatus('saved');
         onDirtyChange?.(false);
@@ -1048,65 +1058,57 @@ export const AdminWebsiteBuilderPanel: React.FC<AdminWebsiteBuilderPanelProps> =
   };
 
   const handlePublish = async () => {
-    if (!isDesktopCapable) return;
+    if (!isDesktopCapable || publishing) return;
     setPublishing(true);
     try {
       const cleanOverrides = stripUndefined(currentVisualOverrides);
       const cleanBuilder = stripUndefined({
         ...draft,
         visualOverrides: cleanOverrides,
+        updatedAtIso: new Date().toISOString(),
       });
-      const nextSettings = { ...settings, builderPublished: cleanBuilder };
-      const tasks: Promise<unknown>[] = [
-        saveBuilderPublishWithHistory(
-          cleanBuilder,
-          settings.builderHistory,
-          adminAccount?.name || 'Super Admin',
-          `প্রকাশিত (${new Date().toLocaleTimeString('bn-BD')})`
-        ),
-        saveSettingsSectionAdmin('visualDraft', {}),
-      ];
+
+      const updates: Partial<typeof settings> = {
+        builderDraft: cleanBuilder,
+        builderPublished: cleanBuilder,
+      };
 
       if (visualDraft.logo) {
-        const mergedLogo = stripUndefined({ ...settings.logo, ...visualDraft.logo });
-        nextSettings.logo = mergedLogo;
-        tasks.push(saveSettingsSectionAdmin('logo', mergedLogo));
+        updates.logo = stripUndefined({ ...settings.logo, ...visualDraft.logo });
       }
       if (visualDraft.website) {
-        const mergedWeb = stripUndefined({ ...settings.website, ...visualDraft.website });
-        nextSettings.website = mergedWeb;
-        tasks.push(saveSettingsSectionAdmin('website', mergedWeb));
+        updates.website = stripUndefined({ ...settings.website, ...visualDraft.website });
       }
       if (visualDraft.theme) {
-        const mergedTheme = stripUndefined({ ...settings.theme, ...visualDraft.theme });
-        nextSettings.theme = mergedTheme;
-        tasks.push(saveSettingsSectionAdmin('theme', mergedTheme));
+        updates.theme = stripUndefined({ ...settings.theme, ...visualDraft.theme });
       }
       if (visualDraft.footer) {
-        const mergedFooter = stripUndefined({ ...settings.footer, ...visualDraft.footer });
-        nextSettings.footer = mergedFooter;
-        tasks.push(saveSettingsSectionAdmin('footer', mergedFooter));
+        updates.footer = stripUndefined({ ...settings.footer, ...visualDraft.footer });
+      }
+      if (visualDraft.contact) {
+        updates.contact = stripUndefined({ ...settings.contact, ...visualDraft.contact });
       }
       if (visualDraft.announcement) {
-        const mergedAnn = stripUndefined({
+        updates.announcement = stripUndefined({
           ...(settings.announcement || {}),
           ...visualDraft.announcement,
-        });
-        nextSettings.announcement = mergedAnn as typeof settings.announcement;
-        tasks.push(saveSettingsSectionAdmin('announcement', mergedAnn));
+        }) as typeof settings.announcement;
       }
 
-      await Promise.all(tasks);
-      await recordGlobalVersion({
-        nextSettings,
-        previousSettings: settings,
+      await publishCustomizationModules({
+        updates,
+        clearAllVisualDraft: true,
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: 'লাইভ ওয়েবসাইট ডিজাইন ও ভিজ্যুয়াল কাস্টমাইজেশন প্রকাশ',
         actionLabelEn: 'Published Live Website Design & Visual Overrides',
         module: 'builder',
+        saveBuilderHistory: true,
+        builderHistoryLabel: `প্রকাশিত (${new Date().toLocaleTimeString('bn-BD')})`,
       });
 
       const syncedVisual: VisualDraftOverrides = { visualOverrides: cleanOverrides };
+      dirtyLocalRef.current = false;
       setDraft(cleanBuilder);
       setVisualDraft(syncedVisual);
       lastSavedJsonRef.current = JSON.stringify({ builder: cleanBuilder, visual: syncedVisual });
@@ -1124,42 +1126,64 @@ export const AdminWebsiteBuilderPanel: React.FC<AdminWebsiteBuilderPanelProps> =
   };
 
   const handleDiscardDraft = async () => {
-    if (!isDesktopCapable) return;
-    const live = settings.builderPublished || DEFAULT_BUILDER_CONFIG;
-    const resetVisual: VisualDraftOverrides = {
-      visualOverrides: live.visualOverrides || EMPTY_VISUAL_OVERRIDES,
-    };
-    setDraft(live);
-    setVisualDraft(resetVisual);
-    setSelectedVisualTarget(null);
-    setRightMode('section');
-    await Promise.all([
-      saveSettingsSectionAdmin('builderDraft', live),
-      saveSettingsSectionAdmin('visualDraft', {}),
-    ]);
-    lastSavedJsonRef.current = JSON.stringify({ builder: live, visual: resetVisual });
-    setHasPendingAutosave(false);
-    setAutosaveStatus('idle');
-    onDirtyChange?.(false);
-    setIframeKey((k) => k + 1);
-    showToast('খসড়া বাতিল করে লাইভ ওয়েবসাইটের পূর্বের অবস্থায় ফেরানো হয়েছে', 'info');
+    if (!isDesktopCapable || publishing || savingDraft) return;
+    setSavingDraft(true);
+    try {
+      const live = settings.builderPublished || DEFAULT_BUILDER_CONFIG;
+      const resetVisual: VisualDraftOverrides = {
+        visualOverrides: live.visualOverrides || EMPTY_VISUAL_OVERRIDES,
+      };
+      await Promise.all([
+        saveSettingsSectionAdmin('builderDraft', live),
+        saveSettingsSectionAdmin('visualDraft', {}),
+      ]);
+      dirtyLocalRef.current = false;
+      setDraft(live);
+      setVisualDraft(resetVisual);
+      setSelectedVisualTarget(null);
+      setRightMode('section');
+      lastSavedJsonRef.current = JSON.stringify({ builder: live, visual: resetVisual });
+      setHasPendingAutosave(false);
+      setAutosaveStatus('idle');
+      onDirtyChange?.(false);
+      setIframeKey((k) => k + 1);
+      showToast('খসড়া বাতিল করে লাইভ ওয়েবসাইটের পূর্বের অবস্থায় ফেরানো হয়েছে', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'খসড়া বাতিল করতে সমস্যা হয়েছে', 'error');
+    } finally {
+      setSavingDraft(false);
+    }
   };
 
   const handleRestoreVersion = async (entry: BuilderHistoryEntry) => {
-    if (!isDesktopCapable) return;
-    const restoredVisual: VisualDraftOverrides = {
-      ...visualDraft,
-      visualOverrides: entry.config.visualOverrides || EMPTY_VISUAL_OVERRIDES,
-    };
-    commitState(entry.config, restoredVisual);
-    await Promise.all([
-      saveSettingsSectionAdmin('builderDraft', stripUndefined(entry.config)),
-      saveSettingsSectionAdmin('visualDraft', stripUndefined(restoredVisual)),
-    ]);
-    onDirtyChange?.(false);
-    setHistoryModalOpen(false);
-    setIframeKey((k) => k + 1);
-    showToast(`"${entry.label}" খসড়ায় ফেরানো হয়েছে! লাইভ করতে প্রকাশ বাটনে ক্লিক করুন।`, 'success');
+    if (!isDesktopCapable || publishing || savingDraft) return;
+    setSavingDraft(true);
+    try {
+      const restoredVisual: VisualDraftOverrides = {
+        ...visualDraft,
+        visualOverrides: entry.config.visualOverrides || EMPTY_VISUAL_OVERRIDES,
+      };
+      await Promise.all([
+        saveSettingsSectionAdmin('builderDraft', stripUndefined(entry.config)),
+        saveSettingsSectionAdmin('visualDraft', stripUndefined(restoredVisual)),
+      ]);
+      dirtyLocalRef.current = false;
+      setDraft(entry.config);
+      setVisualDraft(restoredVisual);
+      lastSavedJsonRef.current = JSON.stringify({
+        builder: entry.config,
+        visual: restoredVisual,
+      });
+      setHasPendingAutosave(false);
+      onDirtyChange?.(false);
+      setHistoryModalOpen(false);
+      setIframeKey((k) => k + 1);
+      showToast(`"${entry.label}" খসড়ায় ফেরানো হয়েছে! লাইভ করতে প্রকাশ বাটনে ক্লিক করুন।`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'সংস্করণ পুনরুদ্ধার ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setSavingDraft(false);
+    }
   };
 
   const handleCustomImageUpload = async (file?: File) => {

@@ -18,7 +18,10 @@ import {
   AiManagerMetricsCard,
   AiManagerPendingAction,
   AiManagerProductDraft,
+  AiSavedMemoryChip,
 } from './aiService';
+
+export type ConversationScope = 'auto' | 'business' | 'personal' | 'general';
 
 export interface AiConversationRecord {
   id: string;
@@ -26,6 +29,8 @@ export interface AiConversationRecord {
   title: string;
   lastMessagePreview: string;
   messageCount: number;
+  scope?: ConversationScope;
+  lastDetectedMode?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   localUpdatedAtMs?: number;
@@ -43,6 +48,10 @@ export interface AiMessageRecord {
   metricsCard?: AiManagerMetricsCard;
   toolNames?: string[];
   model?: string;
+  mode?: string;
+  scope?: 'business' | 'personal' | 'general';
+  memoriesSaved?: AiSavedMemoryChip[];
+  isProactiveGreeting?: boolean;
   createdAt?: unknown;
   // Client-only UI metadata (never written to Firestore)
   localCreatedAtMs?: number;
@@ -84,7 +93,7 @@ export function subscribeAiConversations(
   const q = query(
     collection(db, 'aiConversations'),
     where('adminUid', '==', adminUid),
-    limit(40)
+    limit(60)
   );
   return onSnapshot(
     q,
@@ -139,10 +148,11 @@ export function subscribeAiMessages(
 
 export async function createAiConversation(
   adminUid: string,
-  title = 'New AI Manager Chat'
+  title = 'আয়রা (AIRA) চ্যাট',
+  scope: ConversationScope = 'auto'
 ): Promise<AiConversationRecord> {
   const convId = `conv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const cleanTitle = title.trim().slice(0, 160) || 'New AI Manager Chat';
+  const cleanTitle = title.trim().slice(0, 160) || 'আয়রা (AIRA) চ্যাট';
   const nowMs = Date.now();
   const payload = {
     id: convId,
@@ -150,6 +160,7 @@ export async function createAiConversation(
     title: cleanTitle,
     lastMessagePreview: '',
     messageCount: 0,
+    scope,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -203,9 +214,25 @@ export async function appendAiMessage(
   if (input.model) {
     msgPayload.model = input.model.slice(0, 80);
   }
+  if (input.mode) {
+    msgPayload.mode = input.mode.slice(0, 40);
+  }
+  if (input.scope) {
+    msgPayload.scope = input.scope;
+  }
+  if (input.memoriesSaved && input.memoriesSaved.length > 0) {
+    msgPayload.memoriesSaved = stripUndefinedDeep(input.memoriesSaved.slice(0, 8));
+  }
+  if (typeof input.isProactiveGreeting === 'boolean') {
+    msgPayload.isProactiveGreeting = input.isProactiveGreeting;
+  }
 
   const isDefaultTitle =
-    conversation.title === 'New AI Manager Chat' || conversation.title === 'নতুন AI চ্যাট';
+    conversation.title === 'New AI Manager Chat' ||
+    conversation.title === 'নতুন AI চ্যাট' ||
+    conversation.title === 'আয়রা (AIRA) চ্যাট' ||
+    conversation.title === 'New Chat with AIRA' ||
+    conversation.title === 'আয়রার সাথে নতুন চ্যাট';
   const nextTitle =
     isDefaultTitle && input.role === 'user' && input.text.trim()
       ? input.text.trim().slice(0, 72)
@@ -213,18 +240,26 @@ export async function appendAiMessage(
 
   const preview = (input.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
 
+  const convUpdatePatch: Record<string, unknown> = {
+    title: (nextTitle || 'আয়রা (AIRA) চ্যাট').slice(0, 160),
+    lastMessagePreview: preview,
+    messageCount: Math.min(2000, Math.max(0, nextMessageCount)),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.mode) {
+    convUpdatePatch.lastDetectedMode = input.mode.slice(0, 40);
+  }
+  if (input.scope && (!conversation.scope || conversation.scope === 'auto')) {
+    convUpdatePatch.scope = input.scope;
+  }
+
   try {
     const batch = writeBatch(db);
     batch.set(
       doc(db, 'aiConversations', conversation.id, 'messages', msgId),
       msgPayload
     );
-    batch.update(doc(db, 'aiConversations', conversation.id), {
-      title: (nextTitle || 'New AI Manager Chat').slice(0, 160),
-      lastMessagePreview: preview,
-      messageCount: Math.min(2000, Math.max(0, nextMessageCount)),
-      updatedAt: serverTimestamp(),
-    });
+    batch.update(doc(db, 'aiConversations', conversation.id), convUpdatePatch);
     await batch.commit();
     return {
       ...(msgPayload as unknown as AiMessageRecord),

@@ -9,30 +9,36 @@ interface FirebaseClientConfig {
 }
 
 function loadFirebaseClientConfig(): FirebaseClientConfig {
-  let projectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    process.env.VITE_FIREBASE_PROJECT_ID ||
-    'dhr-bazar';
-  let apiKey =
-    process.env.FIREBASE_WEB_API_KEY ||
-    process.env.VITE_FIREBASE_API_KEY ||
-    '';
-  let firestoreDatabaseId =
-    process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
-    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
-
+  let fileProjectId = '';
+  let fileApiKey = '';
+  let fileDbId = '';
   try {
     const configPath = resolveConfigFilePath('firebase-applet-config.json');
     if (configPath) {
       const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (parsed?.projectId) projectId = parsed.projectId;
-      if (!apiKey && parsed?.apiKey) apiKey = parsed.apiKey;
-      if (parsed?.firestoreDatabaseId) firestoreDatabaseId = parsed.firestoreDatabaseId;
+      if (parsed?.projectId) fileProjectId = String(parsed.projectId).trim();
+      if (parsed?.apiKey) fileApiKey = String(parsed.apiKey).trim();
+      if (parsed?.firestoreDatabaseId) fileDbId = String(parsed.firestoreDatabaseId).trim();
     }
   } catch {
     // Use fallback env values
   }
+
+  const projectId =
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
+    fileProjectId ||
+    'dhr-bazar';
+  const apiKey =
+    process.env.FIREBASE_WEB_API_KEY?.trim() ||
+    process.env.VITE_FIREBASE_API_KEY?.trim() ||
+    fileApiKey ||
+    '';
+  const firestoreDatabaseId =
+    process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+    fileDbId ||
+    'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
 
   if (!apiKey) {
     throw new ApiHttpError(

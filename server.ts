@@ -9,6 +9,7 @@ import {
   handleAiManagerAction,
   handleAiManagerChat,
   handleAiManagerUsage,
+  handleAiProactiveCheckIn,
   handleAiTestConnection,
 } from './server/aiManager.js';
 import { createRequestId, logApiFailure } from './server/apiRuntime.js';
@@ -184,6 +185,17 @@ async function startServer() {
       'Gemini connection test failed.',
       'AI_TEST_CONNECTION_FAILED',
       () => handleAiTestConnection(req.headers.authorization)
+    )
+  );
+
+  app.post('/api/ai/proactive', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/proactive',
+      'AIRA proactive check-in failed.',
+      'AI_PROACTIVE_FAILED',
+      () => handleAiProactiveCheckIn(req.headers.authorization, req.body || {})
     )
   );
 

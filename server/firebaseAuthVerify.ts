@@ -27,25 +27,30 @@ export function resolveConfigFilePath(filename: string): string | null {
 }
 
 export function loadFirebaseMeta(): FirebaseProjectMeta {
-  let projectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    process.env.VITE_FIREBASE_PROJECT_ID ||
-    'dhr-bazar';
-  let firestoreDatabaseId =
-    process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
-    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
-
+  let fileProjectId = '';
+  let fileDbId = '';
   try {
     const configPath = resolveConfigFilePath('firebase-applet-config.json');
     if (configPath) {
       const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (parsed?.projectId) projectId = parsed.projectId;
-      if (parsed?.firestoreDatabaseId) firestoreDatabaseId = parsed.firestoreDatabaseId;
+      if (parsed?.projectId) fileProjectId = String(parsed.projectId).trim();
+      if (parsed?.firestoreDatabaseId) fileDbId = String(parsed.firestoreDatabaseId).trim();
     }
   } catch {
     // Use fallback constants
   }
+
+  const projectId =
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
+    fileProjectId ||
+    'dhr-bazar';
+  const firestoreDatabaseId =
+    process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+    fileDbId ||
+    'ai-studio-ca32800d-c241-4ba1-bb45-39347df5d153';
+
   return { projectId, firestoreDatabaseId };
 }
 
@@ -118,6 +123,13 @@ function base64UrlDecode(segment: string): Buffer {
   return Buffer.from(padded, 'base64');
 }
 
+export interface VerifiedAdminRecord {
+  name: string;
+  role: 'super_admin' | 'admin' | 'manager' | 'staff';
+  permissions: string[];
+  hasExplicitPermissions: boolean;
+}
+
 export interface VerifiedFirebaseUser {
   uid: string;
   email: string;
@@ -125,21 +137,41 @@ export interface VerifiedFirebaseUser {
   isOwner: boolean;
   isAdmin: boolean;
   token: string;
+  adminProfile?: VerifiedAdminRecord;
 }
 
-async function checkFirestoreAdminDoc(
+interface FirestoreAdminDocJson {
+  fields?: {
+    name?: { stringValue?: string };
+    email?: { stringValue?: string };
+    active?: { booleanValue?: boolean };
+    isActive?: { booleanValue?: boolean };
+    role?: { stringValue?: string };
+    permissions?: {
+      arrayValue?: {
+        values?: Array<{ stringValue?: string }>;
+      };
+    };
+  };
+}
+
+async function resolveFirestoreAdminAccess(
   uid: string,
+  email: string,
+  emailVerified: boolean,
+  displayName: string,
   idToken: string,
   meta: FirebaseProjectMeta
-): Promise<boolean> {
+): Promise<{ isAdmin: boolean; adminProfile?: VerifiedAdminRecord }> {
   const dbId = meta.firestoreDatabaseId || '(default)';
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     meta.projectId
-  )}/databases/${encodeURIComponent(dbId)}/documents/admins/${encodeURIComponent(uid)}`;
+  )}/databases/${encodeURIComponent(dbId)}/documents`;
+  const adminUrl = `${baseDocsUrl}/admins/${encodeURIComponent(uid)}`;
 
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(adminUrl, {
       headers: {
         Authorization: `Bearer ${idToken}`,
       },
@@ -153,21 +185,137 @@ async function checkFirestoreAdminDoc(
       isTimeout ? 'UPSTREAM_TIMEOUT' : 'FIRESTORE_AUTH_CHECK_FAILED'
     );
   }
-  if (!res.ok) {
-    return false;
+
+  if (res.status === 403) {
+    throw new ApiHttpError(
+      403,
+      'Firestore denied access while verifying your admin record. Please ensure Firestore rules are deployed and sign in again.',
+      'FIRESTORE_PERMISSION_DENIED'
+    );
   }
-  const docJson = (await res.json()) as {
-    fields?: {
-      active?: { booleanValue?: boolean };
-      isActive?: { booleanValue?: boolean };
-      role?: { stringValue?: string };
+
+  if (res.ok) {
+    const docJson = (await res.json()) as FirestoreAdminDocJson;
+    const isActive =
+      docJson.fields?.active?.booleanValue === true ||
+      docJson.fields?.isActive?.booleanValue === true;
+    const rawRole = docJson.fields?.role?.stringValue || '';
+    if (!isActive) {
+      throw new ApiHttpError(403, 'Admin account is inactive.', 'ADMIN_INACTIVE');
+    }
+    if (!['admin', 'manager', 'staff'].includes(rawRole)) {
+      throw new ApiHttpError(403, 'Admin account lacks an active staff/admin role.', 'FORBIDDEN');
+    }
+    const hasExplicitPermissions = Boolean(docJson.fields?.permissions);
+    const permissions = (docJson.fields?.permissions?.arrayValue?.values || [])
+      .map((v) => v.stringValue)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0 && v !== 'admins');
+    return {
+      isAdmin: true,
+      adminProfile: {
+        name: docJson.fields?.name?.stringValue || displayName || email || 'Admin',
+        role: rawRole as VerifiedAdminRecord['role'],
+        permissions,
+        hasExplicitPermissions,
+      },
     };
-  };
-  const isActive =
-    docJson.fields?.active?.booleanValue === true ||
-    docJson.fields?.isActive?.booleanValue === true;
-  const role = docJson.fields?.role?.stringValue || '';
-  return isActive && ['super_admin', 'admin', 'manager', 'staff'].includes(role);
+  }
+
+  if (res.status !== 404) {
+    throw new ApiHttpError(
+      502,
+      `Firestore admin lookup failed (${res.status}).`,
+      'FIRESTORE_AUTH_CHECK_FAILED'
+    );
+  }
+
+  // Fallback for invited Google admins whose admins/{uid} doc has not been created yet
+  if (email && emailVerified) {
+    const lowerEmail = email.toLowerCase();
+    const inviteUrl = `${baseDocsUrl}/adminInvites/${encodeURIComponent(lowerEmail)}`;
+    try {
+      const inviteRes = await fetch(inviteUrl, {
+        headers: { Authorization: `Bearer ${idToken}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (inviteRes.ok) {
+        const inviteJson = (await inviteRes.json()) as FirestoreAdminDocJson;
+        const inviteActive = inviteJson.fields?.active?.booleanValue === true;
+        const inviteRole = inviteJson.fields?.role?.stringValue || '';
+        if (inviteActive && ['admin', 'manager', 'staff'].includes(inviteRole)) {
+          const invitePerms = (inviteJson.fields?.permissions?.arrayValue?.values || [])
+            .map((v) => v.stringValue)
+            .filter((v): v is string => typeof v === 'string' && v.length > 0 && v !== 'admins');
+          const resolvedName = (
+            displayName ||
+            inviteJson.fields?.name?.stringValue ||
+            'Admin Staff'
+          )
+            .trim()
+            .slice(0, 120);
+
+          const commitUrl = `${baseDocsUrl}:commit`;
+          const docPath = `projects/${meta.projectId}/databases/${dbId}/documents/admins/${uid}`;
+          const bootstrapRes = await fetch(commitUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              writes: [
+                {
+                  update: {
+                    name: docPath,
+                    fields: {
+                      uid: { stringValue: uid },
+                      name: { stringValue: resolvedName },
+                      email: { stringValue: lowerEmail },
+                      authType: { stringValue: 'google' },
+                      role: { stringValue: inviteRole },
+                      permissions: {
+                        arrayValue: {
+                          values: invitePerms.map((p) => ({ stringValue: p })),
+                        },
+                      },
+                      active: { booleanValue: true },
+                    },
+                  },
+                  updateTransforms: [
+                    { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+                    { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+                  ],
+                },
+              ],
+            }),
+            signal: AbortSignal.timeout(8000),
+          });
+
+          if (!bootstrapRes.ok) {
+            throw new ApiHttpError(
+              403,
+              'Your Google admin invitation is active, but activating your admin profile was blocked by Firestore rules. Please sign out and sign in again or contact the Store Owner.',
+              'FIRESTORE_PERMISSION_DENIED'
+            );
+          }
+
+          return {
+            isAdmin: true,
+            adminProfile: {
+              name: resolvedName,
+              role: inviteRole as VerifiedAdminRecord['role'],
+              permissions: invitePerms,
+              hasExplicitPermissions: true,
+            },
+          };
+        }
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+  }
+
+  return { isAdmin: false };
 }
 
 export async function verifyFirebaseBearerToken(
@@ -192,6 +340,7 @@ export async function verifyFirebaseBearerToken(
     iat?: number;
     email?: string;
     email_verified?: boolean;
+    name?: string;
   };
   try {
     header = JSON.parse(base64UrlDecode(parts[0]).toString('utf8'));
@@ -247,8 +396,26 @@ export async function verifyFirebaseBearerToken(
   const isOwner = email === PRIMARY_OWNER_EMAIL && emailVerified;
 
   let isAdmin = isOwner;
+  let adminProfile: VerifiedAdminRecord | undefined = isOwner
+    ? {
+        name: payload.name || email || 'Store Owner',
+        role: 'super_admin',
+        permissions: ['*'],
+        hasExplicitPermissions: true,
+      }
+    : undefined;
+
   if (!isAdmin && options.requireAdmin) {
-    isAdmin = await checkFirestoreAdminDoc(payload.sub, token, meta);
+    const resolved = await resolveFirestoreAdminAccess(
+      payload.sub,
+      email,
+      emailVerified,
+      payload.name || '',
+      token,
+      meta
+    );
+    isAdmin = resolved.isAdmin;
+    adminProfile = resolved.adminProfile;
   }
 
   if (options.requireAdmin && !isAdmin) {
@@ -262,5 +429,6 @@ export async function verifyFirebaseBearerToken(
     isOwner,
     isAdmin,
     token,
+    adminProfile,
   };
 }

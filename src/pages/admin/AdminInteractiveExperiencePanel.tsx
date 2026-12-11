@@ -15,10 +15,11 @@ import {
   MENU_DESIGN_CATALOG,
 } from '../../data/initialData';
 import {
+  discardCustomizationDraftModule,
+  publishCustomizationModules,
   recordAdminAuditLog,
-  saveSettingsSectionAdmin,
+  saveCustomizationDraftModule,
 } from '../../services/firestoreService';
-import { recordGlobalVersion } from '../../services/versionHistoryService';
 import {
   InteractiveExperienceSettings,
   InteractivePageKey,
@@ -26,6 +27,7 @@ import {
   PipExpression,
 } from '../../types';
 import { PipRobotCompanion } from '../../components/PipRobotCompanion';
+import { CustomizationPublishBar } from '../../components/admin/CustomizationPublishBar';
 
 const EXPRESSION_LIST: {
   key: PipExpression;
@@ -62,12 +64,27 @@ const ACTIVE_PLACEMENTS: {
   },
 ];
 
-export const AdminInteractiveExperiencePanel: React.FC = () => {
+export const AdminInteractiveExperiencePanel: React.FC<{
+  onDirtyChange?: (dirty: boolean) => void;
+}> = ({ onDirtyChange }) => {
   const { lang, settings, adminAccount, showToast } = useStore();
   const savedConfig: InteractiveExperienceSettings =
     settings.interactiveExperience || DEFAULT_INTERACTIVE_EXPERIENCE;
+  const draftOverride = settings.visualDraft?.interactiveExperience;
+  const hydratedConfig = draftOverride
+    ? {
+        ...savedConfig,
+        ...draftOverride,
+        pageVisibility: {
+          ...savedConfig.pageVisibility,
+          ...(draftOverride.pageVisibility || {}),
+        },
+      }
+    : savedConfig;
 
-  const [draft, setDraft] = useState<InteractiveExperienceSettings>(savedConfig);
+  const [draft, setDraft] = useState<InteractiveExperienceSettings>(hydratedConfig);
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
 
   // Live Playground Preview State
@@ -81,8 +98,19 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
   const seqTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
-    setDraft(savedConfig);
-  }, [savedConfig]);
+    if (dirtyRef.current) return;
+    setDraft(hydratedConfig);
+    setIsDirty(false);
+    onDirtyChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedConfig, draftOverride, onDirtyChange]);
+
+  const updateDraft = (next: InteractiveExperienceSettings) => {
+    setDraft(next);
+    dirtyRef.current = true;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  };
 
   useEffect(() => {
     return () => {
@@ -138,6 +166,60 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
     seqTimersRef.current = [t1, t2];
   };
 
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const nextExp: InteractiveExperienceSettings = {
+        ...draft,
+        pageVisibility: {
+          homepage: false,
+          productPages: false,
+          cart: false,
+          checkout: Boolean(draft.pageVisibility.checkout),
+          orderConfirmation: false,
+        },
+        updatedAtIso: new Date().toISOString(),
+      };
+      await saveCustomizationDraftModule('interactiveExperience', nextExp, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast(
+        lang === 'bn'
+          ? 'ইন্টারঅ্যাক্টিভ সেটিংস ড্রাফটে সেভ হয়েছে (লাইভ নয়)।'
+          : 'Interactive settings saved to draft.',
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save draft', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule('interactiveExperience', settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setDraft(savedConfig);
+      onDirtyChange?.(false);
+      showToast(
+        lang === 'bn'
+          ? 'ড্রাফট বাতিল করে লাইভ সেটিংস ফিরিয়ে আনা হয়েছে।'
+          : 'Draft discarded and restored live settings.',
+        'info'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to discard draft', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handlePublish = async () => {
     if (saving) return;
     setSaving(true);
@@ -165,18 +247,13 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
             }
           : prevMenu;
 
-      await Promise.all([
-        saveSettingsSectionAdmin('interactiveExperience', nextExp),
-        nextMenu ? saveSettingsSectionAdmin('menuDesign', nextMenu) : Promise.resolve(),
-      ]);
-
-      await recordGlobalVersion({
-        nextSettings: {
-          ...settings,
+      await publishCustomizationModules({
+        updates: {
           interactiveExperience: nextExp,
-          menuDesign: nextMenu || settings.menuDesign,
+          ...(nextMenu ? { menuDesign: nextMenu } : {}),
         },
-        previousSettings: settings,
+        clearDraftKeys: ['interactiveExperience', 'menuDesign'],
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: 'ইন্টারঅ্যাক্টিভ এক্সপেরিয়েন্স সেটিংস প্রকাশ',
         actionLabelEn: 'Published Interactive Experience settings',
@@ -192,6 +269,9 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
         );
       }
 
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
       showToast(
         lang === 'bn'
           ? 'ইন্টারঅ্যাক্টিভ সেটিংস গ্লোবালি প্রকাশিত হয়েছে!'
@@ -206,7 +286,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
   };
 
   const handleRestoreDefaults = () => {
-    setDraft({
+    updateDraft({
       ...DEFAULT_INTERACTIVE_EXPERIENCE,
       pageVisibility: { ...DEFAULT_INTERACTIVE_EXPERIENCE.pageVisibility },
     });
@@ -267,6 +347,18 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
         </div>
       </div>
 
+      <CustomizationPublishBar
+        lang={lang}
+        isDirty={isDirty}
+        hasSavedDraft={Boolean(draftOverride)}
+        publishMeta={settings.publishMeta}
+        busy={saving}
+        previewPath="/checkout"
+        onSaveDraft={handleSaveDraft}
+        onDiscardDraft={handleDiscardDraft}
+        onPublishLive={handlePublish}
+      />
+
       {/* Main Grid: Controls + Live Pip Playground */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Master Switches & Page Visibility */}
@@ -292,7 +384,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
               <input
                 type="checkbox"
                 checked={draft.pipEnabled}
-                onChange={(e) => setDraft({ ...draft, pipEnabled: e.target.checked })}
+                onChange={(e) => updateDraft({ ...draft, pipEnabled: e.target.checked })}
                 className="w-5 h-5 accent-[var(--dhr-accent)] cursor-pointer shrink-0"
               />
             </label>
@@ -311,7 +403,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
               <input
                 type="checkbox"
                 checked={draft.glassPillMenuEnabled}
-                onChange={(e) => setDraft({ ...draft, glassPillMenuEnabled: e.target.checked })}
+                onChange={(e) => updateDraft({ ...draft, glassPillMenuEnabled: e.target.checked })}
                 className="w-5 h-5 accent-[var(--dhr-accent)] cursor-pointer shrink-0"
               />
             </label>
@@ -323,7 +415,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
               <select
                 value={draft.activeMenuDesign}
                 onChange={(e) =>
-                  setDraft({ ...draft, activeMenuDesign: e.target.value as MenuDesignId })
+                  updateDraft({ ...draft, activeMenuDesign: e.target.value as MenuDesignId })
                 }
                 className="w-full h-10 px-3 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-xs font-medium"
               >
@@ -391,7 +483,7 @@ export const AdminInteractiveExperiencePanel: React.FC = () => {
                       type="checkbox"
                       checked={checked}
                       onChange={(e) =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           pageVisibility: {
                             ...draft.pageVisibility,

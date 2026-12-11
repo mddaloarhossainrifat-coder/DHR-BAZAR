@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Eye,
@@ -15,21 +15,47 @@ import {
   MENU_DESIGN_CATALOG,
 } from '../../data/initialData';
 import {
+  discardCustomizationDraftModule,
+  publishCustomizationModules,
   recordAdminAuditLog,
-  saveSettingsSectionAdmin,
+  saveCustomizationDraftModule,
 } from '../../services/firestoreService';
-import { recordGlobalVersion } from '../../services/versionHistoryService';
 import { MenuDesignHistoryEntry, MenuDesignId, MenuDesignSettings } from '../../types';
 import { GlassPillMenu } from '../../components/GlassPillMenu';
 import { BrandLogo } from '../../components/BrandLogo';
+import { CustomizationPublishBar } from '../../components/admin/CustomizationPublishBar';
 
-export const AdminMenuDesignPanel: React.FC = () => {
+export const AdminMenuDesignPanel: React.FC<{
+  onDirtyChange?: (dirty: boolean) => void;
+}> = ({ onDirtyChange }) => {
   const { lang, settings, adminAccount, showToast } = useStore();
   const currentMenuDesign: MenuDesignSettings = settings.menuDesign || DEFAULT_MENU_DESIGN;
+  const draftMenuDesign = settings.visualDraft?.menuDesign;
   const currentInteractive = settings.interactiveExperience || DEFAULT_INTERACTIVE_EXPERIENCE;
 
-  const [selectedId, setSelectedId] = useState<MenuDesignId>(currentMenuDesign.activeDesignId);
+  const [selectedId, setSelectedId] = useState<MenuDesignId>(
+    draftMenuDesign?.activeDesignId || currentMenuDesign.activeDesignId
+  );
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
+
+  const effectiveSyncedId = draftMenuDesign?.activeDesignId || currentMenuDesign.activeDesignId;
+
+  useEffect(() => {
+    if (dirtyRef.current) return;
+    setSelectedId(effectiveSyncedId);
+    setIsDirty(false);
+    onDirtyChange?.(false);
+  }, [effectiveSyncedId, onDirtyChange]);
+
+  const selectDesignId = (id: MenuDesignId) => {
+    setSelectedId(id);
+    const changed = id !== effectiveSyncedId;
+    dirtyRef.current = changed;
+    setIsDirty(changed);
+    onDirtyChange?.(changed);
+  };
 
   const selectedCatalog = useMemo(
     () => MENU_DESIGN_CATALOG.find((c) => c.id === selectedId) || MENU_DESIGN_CATALOG[0],
@@ -43,7 +69,60 @@ export const AdminMenuDesignPanel: React.FC = () => {
     [currentMenuDesign.activeDesignId]
   );
 
-  const publishDesign = async (targetId: MenuDesignId, reasonPrefixEn = 'Published', reasonPrefixBn = 'প্রকাশিত') => {
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const nextDraft: MenuDesignSettings = {
+        ...currentMenuDesign,
+        activeDesignId: selectedId,
+        updatedAtIso: nowIso,
+      };
+      await saveCustomizationDraftModule('menuDesign', nextDraft, settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      showToast(
+        lang === 'bn'
+          ? 'মেনু ডিজাইন ড্রাফটে সেভ হয়েছে (লাইভ নয়)।'
+          : 'Menu design saved to draft (not published yet).',
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save draft', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await discardCustomizationDraftModule('menuDesign', settings.visualDraft);
+      dirtyRef.current = false;
+      setIsDirty(false);
+      setSelectedId(currentMenuDesign.activeDesignId);
+      onDirtyChange?.(false);
+      showToast(
+        lang === 'bn'
+          ? 'ড্রাফট বাতিল করে লাইভ মেনু ফিরিয়ে আনা হয়েছে।'
+          : 'Draft discarded and reset to live menu.',
+        'info'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to discard draft', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const publishDesign = async (
+    targetId: MenuDesignId,
+    reasonPrefixEn = 'Published',
+    reasonPrefixBn = 'প্রকাশিত'
+  ) => {
     if (saving) return;
     setSaving(true);
     try {
@@ -71,22 +150,22 @@ export const AdminMenuDesignPanel: React.FC = () => {
       const nextInteractive = {
         ...currentInteractive,
         activeMenuDesign: targetId,
-        glassPillMenuEnabled: targetId === 'glass_pill' ? true : currentInteractive.glassPillMenuEnabled,
+        glassPillMenuEnabled:
+          targetId === 'glass_pill'
+            ? true
+            : targetId === 'classic'
+            ? false
+            : currentInteractive.glassPillMenuEnabled,
         updatedAtIso: nowIso,
       };
 
-      await Promise.all([
-        saveSettingsSectionAdmin('menuDesign', nextMenuDesign),
-        saveSettingsSectionAdmin('interactiveExperience', nextInteractive),
-      ]);
-
-      await recordGlobalVersion({
-        nextSettings: {
-          ...settings,
+      await publishCustomizationModules({
+        updates: {
           menuDesign: nextMenuDesign,
           interactiveExperience: nextInteractive,
         },
-        previousSettings: settings,
+        clearDraftKeys: ['menuDesign', 'interactiveExperience'],
+        currentSettings: settings,
         actor: adminAccount,
         actionLabelBn: `${reasonPrefixBn}: ${cat.titleBn}`,
         actionLabelEn: `${reasonPrefixEn}: ${cat.titleEn}`,
@@ -103,7 +182,10 @@ export const AdminMenuDesignPanel: React.FC = () => {
         );
       }
 
+      dirtyRef.current = false;
+      setIsDirty(false);
       setSelectedId(targetId);
+      onDirtyChange?.(false);
       showToast(
         lang === 'bn'
           ? `মেনু ডিজাইন গ্লোবালি প্রকাশিত হয়েছে: ${cat.titleBn}`
@@ -180,6 +262,17 @@ export const AdminMenuDesignPanel: React.FC = () => {
         </div>
       </div>
 
+      <CustomizationPublishBar
+        lang={lang}
+        isDirty={isDirty}
+        hasSavedDraft={Boolean(draftMenuDesign)}
+        publishMeta={settings.publishMeta}
+        busy={saving}
+        onSaveDraft={handleSaveDraft}
+        onDiscardDraft={handleDiscardDraft}
+        onPublishLive={() => publishDesign(selectedId)}
+      />
+
       {/* Active Global Status Strip */}
       <div className="rounded-2xl bg-[var(--dhr-surface)]/75 border border-[var(--dhr-border)] p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -213,13 +306,13 @@ export const AdminMenuDesignPanel: React.FC = () => {
           return (
             <div
               key={item.id}
-              onClick={() => setSelectedId(item.id)}
+              onClick={() => selectDesignId(item.id)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setSelectedId(item.id);
+                  selectDesignId(item.id);
                 }
               }}
               className={`rounded-2xl border p-4 space-y-3 transition-all cursor-pointer ${

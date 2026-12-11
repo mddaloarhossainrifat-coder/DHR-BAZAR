@@ -72,26 +72,72 @@ async function parseApiJson<T>(res: Response): Promise<{ data: T; rawErrorText?:
   }
 }
 
+const RETRYABLE_AUTH_CODES = new Set([
+  'UNAUTHORIZED',
+  'TOKEN_EXPIRED',
+  'INVALID_TOKEN',
+  'FIRESTORE_PERMISSION_DENIED',
+  'FORBIDDEN',
+]);
+
+async function fetchWithFreshAuthRetry<T>(
+  url: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}
+): Promise<{ res: Response; data: T; rawErrorText?: string }> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Admin authentication required.');
+  }
+
+  const execute = async (forceRefresh: boolean) => {
+    const token = await user.getIdToken(forceRefresh);
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const parsed = await parseApiJson<T & { code?: string; error?: string }>(res);
+    return { token, res, data: parsed.data, rawErrorText: parsed.rawErrorText };
+  };
+
+  let attempt = await execute(false);
+  const code = String((attempt.data as { code?: string })?.code || '');
+  const shouldRetryAuth =
+    attempt.res.status === 401 ||
+    (attempt.res.status === 403 && (!code || RETRYABLE_AUTH_CODES.has(code)));
+
+  if (shouldRetryAuth) {
+    try {
+      const freshAttempt = await execute(true);
+      attempt = freshAttempt;
+    } catch {
+      // Keep original response if forced token refresh itself fails
+    }
+  }
+
+  return {
+    res: attempt.res,
+    data: attempt.data,
+    rawErrorText: attempt.rawErrorText,
+  };
+}
+
 export async function generateProductAiCopy(
   payload: ProductAiPayload
 ): Promise<{ data: ProductAiResult; quota: AiQuotaInfo }> {
-  if (!auth.currentUser) {
-    throw new Error('Admin authentication required.');
-  }
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch('/api/ai/generate', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  const { data: json, rawErrorText } = await parseApiJson<{
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<{
     error?: string;
     data?: ProductAiResult;
     quota?: AiQuotaInfo;
-  }>(res);
+  }>('/api/ai/generate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
   if (!res.ok || !json.data) {
     throw new Error(
       json.error ||
@@ -108,23 +154,17 @@ export async function generateProductAiCopy(
 export async function generateAdminContentAiCopy(
   payload: AdminContentAiPayload
 ): Promise<{ data: AdminContentAiResult; quota: AiQuotaInfo }> {
-  if (!auth.currentUser) {
-    throw new Error('Admin authentication required.');
-  }
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch('/api/ai/generate', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  const { data: json, rawErrorText } = await parseApiJson<{
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<{
     error?: string;
     data?: AdminContentAiResult;
     quota?: AiQuotaInfo;
-  }>(res);
+  }>('/api/ai/generate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
   if (!res.ok || !json.data) {
     throw new Error(
       json.error ||
@@ -269,6 +309,13 @@ export interface AiManagerUsageInfo {
   remainingThisHour: number;
 }
 
+export interface AiSavedMemoryChip {
+  id: string;
+  title: string;
+  category: string;
+  scope: 'personal' | 'business';
+}
+
 export interface AiManagerChatResponse {
   ok?: boolean;
   replyText: string;
@@ -279,6 +326,9 @@ export interface AiManagerChatResponse {
   pendingAction: AiManagerPendingAction | null;
   metricsCard: AiManagerMetricsCard | null;
   usage: AiManagerUsageInfo;
+  detectedMode?: string;
+  resolvedScope?: 'business' | 'personal' | 'general';
+  memoriesSaved?: AiSavedMemoryChip[];
 }
 
 export interface AiManagerHistoryTurn {
@@ -293,27 +343,23 @@ export async function sendAiManagerMessage(payload: {
   history?: AiManagerHistoryTurn[];
   activeDraft?: AiManagerProductDraft | null;
   langHint?: 'en' | 'bn';
+  conversationId?: string;
+  requestedScope?: 'auto' | 'business' | 'personal' | 'general';
 }): Promise<AiManagerChatResponse> {
-  if (!auth.currentUser) {
-    throw new Error('Admin authentication required.');
-  }
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch('/api/ai/manager', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  const { data: json, rawErrorText } = await parseApiJson<
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<
     Partial<AiManagerChatResponse> & {
       text?: string;
       error?: string;
       code?: string;
       requestId?: string;
     }
-  >(res);
+  >('/api/ai/manager', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
   const resolvedReply =
     typeof json.replyText === 'string' && json.replyText.trim()
       ? json.replyText
@@ -333,6 +379,56 @@ export async function sendAiManagerMessage(payload: {
   };
 }
 
+export interface AiraProactiveResponse {
+  ok: boolean;
+  shouldNotify: boolean;
+  shouldSendBrowserNotification: boolean;
+  triggerReason:
+    | 'first_visit'
+    | 'daily_checkin'
+    | 'return_after_gap'
+    | 'task_reminder'
+    | 'business_alert'
+    | 'visit_greeting'
+    | 'cooldown_skip';
+  headline: string;
+  greetingText: string;
+  unfinishedTasksCount: number;
+  businessSnapshot?: {
+    canReadOrders: boolean;
+    canReadInventory: boolean;
+    pendingOrdersCount: number;
+    todayOrders: number;
+    todaySalesBdt: number;
+    lowStockCount: number;
+    outOfStockCount: number;
+    topAlertProduct?: string;
+  };
+}
+
+export async function checkAiraProactiveStatus(options?: {
+  langHint?: 'en' | 'bn';
+  forceRefresh?: boolean;
+}): Promise<AiraProactiveResponse> {
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<
+    Partial<AiraProactiveResponse> & { error?: string }
+  >('/api/ai/proactive', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(options || {}),
+  });
+  if (!res.ok) {
+    throw new Error(
+      json.error ||
+        (rawErrorText ? `Server error (${res.status}): ${rawErrorText}` : '') ||
+        `AIRA proactive check failed (${res.status}).`
+    );
+  }
+  return json as AiraProactiveResponse;
+}
+
 export async function executeAiManagerAction(payload: {
   actionType: 'save_product_draft' | 'publish_product' | 'update_product' | 'create_category';
   confirmed: true;
@@ -341,24 +437,18 @@ export async function executeAiManagerAction(payload: {
   patch?: AiManagerPendingAction['patch'];
   categoryPayload?: AiManagerPendingAction['categoryPayload'];
 }): Promise<{ ok: boolean; actionType: string; result: Record<string, unknown> }> {
-  if (!auth.currentUser) {
-    throw new Error('Admin authentication required.');
-  }
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch('/api/ai/manager-action', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  const { data: json, rawErrorText } = await parseApiJson<{
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<{
     ok?: boolean;
     actionType?: string;
     result?: Record<string, unknown>;
     error?: string;
-  }>(res);
+  }>('/api/ai/manager-action', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
   if (!res.ok || !json.ok) {
     throw new Error(
       json.error ||
@@ -384,16 +474,7 @@ export async function fetchAiManagerUsage(): Promise<{
   modelError?: string | null;
   usage: AiManagerUsageInfo;
 }> {
-  if (!auth.currentUser) {
-    throw new Error('Admin authentication required.');
-  }
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch('/api/ai/usage', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  const { data: json, rawErrorText } = await parseApiJson<{
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<{
     geminiConfigured?: boolean;
     provider?: string;
     apiKeyEnvVar?: string;
@@ -404,7 +485,7 @@ export async function fetchAiManagerUsage(): Promise<{
     modelError?: string | null;
     usage?: AiManagerUsageInfo;
     error?: string;
-  }>(res);
+  }>('/api/ai/usage');
   if (!res.ok || !json.usage) {
     throw new Error(
       json.error ||
@@ -437,20 +518,14 @@ export interface GeminiConnectionTestResult {
 }
 
 export async function testGeminiApiConnection(): Promise<GeminiConnectionTestResult> {
-  if (!auth.currentUser) {
-    throw new Error('Admin authentication required.');
-  }
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch('/api/ai/test-connection', {
+  const { res, data: json, rawErrorText } = await fetchWithFreshAuthRetry<
+    Partial<GeminiConnectionTestResult> & { error?: string }
+  >('/api/ai/test-connection', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
     },
   });
-  const { data: json, rawErrorText } = await parseApiJson<
-    Partial<GeminiConnectionTestResult> & { error?: string }
-  >(res);
   if (!res.ok || !json.connected) {
     throw new Error(
       json.error ||
