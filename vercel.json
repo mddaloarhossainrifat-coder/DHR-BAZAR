@@ -31,12 +31,36 @@
   ],
   "rewrites": [
     {
+      "source": "/api/ai/:route",
+      "destination": "/api/ai?route=:route"
+    },
+    {
+      "source": "/api/auth/:route",
+      "destination": "/api/auth?route=:route"
+    },
+    {
+      "source": "/api/orders/:route",
+      "destination": "/api/orders?route=:route"
+    },
+    {
+      "source": "/api/push/config",
+      "destination": "/api/orders?route=push-config"
+    },
+    {
       "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
+      "destination": "/api/seo?type=sitemap"
+    },
+    {
+      "source": "/api/sitemap",
+      "destination": "/api/seo?type=sitemap"
     },
     {
       "source": "/robots.txt",
-      "destination": "/api/robots"
+      "destination": "/api/seo?type=robots"
+    },
+    {
+      "source": "/api/robots",
+      "destination": "/api/seo?type=robots"
     },
     {
       "source": "/((?!api/|sw-push\\.js|site\\.webmanifest|favicon|apple-touch-icon|android-chrome|data/|assets/|brand/).*)",

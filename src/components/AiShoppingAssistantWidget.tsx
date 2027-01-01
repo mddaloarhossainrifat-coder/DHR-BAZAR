@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Bot, Send, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { DEFAULT_AI_SHOPPING_ASSISTANT } from '../pages/admin/AdminAiAssistantPanel';
+import { PipRobotCompanion } from './PipRobotCompanion';
 
 interface SuggestedProduct {
   id: string;
@@ -121,22 +122,48 @@ export const AiShoppingAssistantWidget: React.FC = () => {
   return (
     <>
       {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={title}
-          className="fixed bottom-20 md:bottom-6 right-4 md:right-20 z-40 h-11 px-3.5 rounded-full bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] shadow-lg border border-white/15 inline-flex items-center gap-2 text-xs font-semibold hover:opacity-90 cursor-pointer"
-        >
-          <Bot className="w-4 h-4 shrink-0" />
-          <span className="hidden sm:inline">{lang === 'bn' ? 'শপিং হেল্প' : 'Shopping Help'}</span>
-        </button>
+        <div className="fixed bottom-[calc(8.75rem+env(safe-area-inset-bottom))] md:bottom-4 right-2.5 md:right-20 z-30 flex items-center justify-center">
+          <div className="animate-pip-float-bob">
+            <div className="relative drop-shadow-[0_12px_20px_rgba(14,165,233,0.18)]">
+              <div className="md:hidden">
+                <PipRobotCompanion
+                  expression="idle"
+                  size="xs"
+                  autoCycle
+                  trackCursor={false}
+                  onClick={() => setOpen(true)}
+                  ariaLabel={title}
+                />
+              </div>
+              <div className="hidden md:block">
+                <PipRobotCompanion
+                  expression="idle"
+                  size="sm"
+                  autoCycle
+                  trackCursor
+                  onClick={() => setOpen(true)}
+                  ariaLabel={title}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {open && (
-        <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-5 z-50 w-[calc(100vw-24px)] max-w-[360px] h-[470px] max-h-[75vh] rounded-2xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] shadow-2xl flex flex-col overflow-hidden">
-          <div className="px-4 py-3 bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] flex items-center justify-between gap-2">
+        <div className="fixed bottom-[calc(8.75rem+env(safe-area-inset-bottom))] md:bottom-6 right-3 sm:right-5 z-50 w-[calc(100vw-24px)] max-w-[360px] h-[470px] max-h-[min(470px,calc(100dvh-10.25rem-env(safe-area-inset-bottom)))] md:max-h-[75vh] rounded-2xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] shadow-2xl flex flex-col overflow-hidden">
+          <div className="px-4 py-2.5 bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Bot className="w-4 h-4 shrink-0" />
+              <div className="w-8 h-7 shrink-0 flex items-center justify-center overflow-visible pointer-events-none">
+                <PipRobotCompanion
+                  expression="happy"
+                  size="xs"
+                  autoCycle
+                  trackCursor={false}
+                  className="scale-[0.58] origin-center"
+                  ariaLabel={title}
+                />
+              </div>
               <span className="text-sm font-bold truncate">{title}</span>
             </div>
             <button
