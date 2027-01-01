@@ -57,7 +57,34 @@ import {
   INITIAL_COUPONS,
   INITIAL_PRODUCTS,
 } from '../data/initialData';
-import { BANGLADESH_DIVISIONS } from '../data/bangladeshLocations';
+import { BANGLADESH_DIVISIONS, buildCompactDivisionOverride } from '../data/bangladeshLocations';
+
+export function toEpochMs(value: unknown): number {
+  if (!value) return 0;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string') {
+    const t = Date.parse(value);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  if (typeof value === 'object') {
+    const v = value as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+    if (typeof v.toMillis === 'function') {
+      try {
+        return v.toMillis();
+      } catch {
+        return 0;
+      }
+    }
+    if (typeof v.seconds === 'number') {
+      return v.seconds * 1000 + Math.floor((v.nanoseconds || 0) / 1e6);
+    }
+  }
+  return 0;
+}
+
+function sortByCreatedDesc<T extends { createdAt?: unknown }>(items: T[]): T[] {
+  return [...items].sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
+}
 
 function isTransientOfflineError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
@@ -370,9 +397,11 @@ export async function placeOrderAtomic(
     iconKey: 'package_check' as TrackingIconKey,
   };
 
+  const itemCount = orderInput.items.reduce((sum, item) => sum + (item.quantity || 1), 0);
   const orderDoc: Record<string, unknown> = {
     ...orderInput,
     trackingId: cleanTrack,
+    paymentStatus: orderInput.paymentStatus || 'Pending',
     status: 'Order Received',
     destinationEn: orderInput.division,
     destinationBn: orderInput.division,
@@ -382,15 +411,25 @@ export async function placeOrderAtomic(
     updatedAt: serverTimestamp(),
   };
 
+  // Strip undefined and empty optional fields so strict Firestore rules accept cleanly
+  Object.keys(orderDoc).forEach((key) => {
+    if (orderDoc[key] === undefined) {
+      delete orderDoc[key];
+    }
+  });
   if (orderInput.isGuest || !orderInput.userId) {
     delete orderDoc.userId;
   }
-  if (!orderInput.couponCode) {
-    delete orderDoc.couponCode;
-  }
-  if (!orderInput.instructions) {
-    delete orderDoc.instructions;
-  }
+  if (!orderInput.couponCode) delete orderDoc.couponCode;
+  if (!orderInput.instructions) delete orderDoc.instructions;
+  if (!orderInput.altPhone) delete orderDoc.altPhone;
+  if (!orderInput.email) delete orderDoc.email;
+  if (!orderInput.unionOrMunicipality) delete orderDoc.unionOrMunicipality;
+  if (!orderInput.unionId) delete orderDoc.unionId;
+  if (!orderInput.cityCorporationId) delete orderDoc.cityCorporationId;
+  if (!orderInput.ward) delete orderDoc.ward;
+  if (!orderInput.postalCode) delete orderDoc.postalCode;
+  if (!orderInput.deliveryMethod) delete orderDoc.deliveryMethod;
 
   const trackingDoc: TrackingLookup = {
     lookupKey: cleanTrack,
@@ -400,7 +439,7 @@ export async function placeOrderAtomic(
     destinationEn: 'DHR Bazar Central Hub',
     destinationBn: 'ডিএইচআর বাজার সেন্ট্রাল হাব',
     iconKey: 'package_check',
-    itemCount: orderInput.items.reduce((sum, item) => sum + item.quantity, 0),
+    itemCount,
     total: orderInput.total,
     status: 'Order Received',
     statusHistory: [initialStep],
@@ -413,9 +452,15 @@ export async function placeOrderAtomic(
     type: 'new_order',
     titleEn: `New Order ${orderInput.id}`,
     titleBn: `নতুন অর্ডার ${orderInput.id}`,
-    messageEn: `${orderInput.customerName} (${orderInput.division}) placed a COD order of ৳${orderInput.total}.`,
-    messageBn: `${orderInput.customerName} (${orderInput.division}) ৳${orderInput.total} টাকার অর্ডার করেছেন।`,
+    messageEn: `${orderInput.customerName} (${orderInput.division}) • ${itemCount} item(s) • ৳${orderInput.total}`,
+    messageBn: `${orderInput.customerName} (${orderInput.division}) • ${itemCount}টি পণ্য • ৳${orderInput.total}`,
     relatedId: orderInput.id,
+    orderId: orderInput.id,
+    trackingId: cleanTrack,
+    customerName: orderInput.customerName.slice(0, 120),
+    itemCount,
+    total: orderInput.total,
+    orderStatus: 'Order Received',
     read: false,
     createdAt: serverTimestamp(),
   };
@@ -497,6 +542,7 @@ export const ALL_SUPER_ADMIN_PERMISSIONS: AdminModuleKey[] = [
   'products',
   'categories',
   'orders',
+  'notifications',
   'tracking',
   'customers',
   'reviews',
@@ -711,14 +757,32 @@ export function resolveAdminAccount(
 // ---------------------------------------------------------------------------
 // Admin Subscriptions & Operations
 // ---------------------------------------------------------------------------
-export function subscribeAllOrders(onData: (orders: Order[]) => void) {
+export function subscribeAllOrders(
+  onData: (orders: Order[]) => void,
+  onError?: (err: Error) => void
+) {
   return onSnapshot(
     collection(db, 'orders'),
     (snap) => {
-      onData(snap.docs.map((d) => d.data() as Order));
+      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as Order)));
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'orders')
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, 'orders');
+      }
+    }
   );
+}
+
+export async function fetchAllOrdersServerFallback(): Promise<Order[]> {
+  try {
+    const snap = await getDocsFromServer(collection(db, 'orders'));
+    return sortByCreatedDesc(snap.docs.map((d) => d.data() as Order));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'orders');
+  }
 }
 
 export function subscribeAllCustomers(onData: (customers: CustomerProfile[]) => void) {
@@ -731,14 +795,32 @@ export function subscribeAllCustomers(onData: (customers: CustomerProfile[]) => 
   );
 }
 
-export function subscribeAdminNotifications(onData: (notifs: AdminNotification[]) => void) {
+export function subscribeAdminNotifications(
+  onData: (notifs: AdminNotification[]) => void,
+  onError?: (err: Error) => void
+) {
   return onSnapshot(
     collection(db, 'adminNotifications'),
     (snap) => {
-      onData(snap.docs.map((d) => d.data() as AdminNotification));
+      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as AdminNotification)));
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'adminNotifications')
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, 'adminNotifications');
+      }
+    }
   );
+}
+
+export async function fetchAllNotificationsServerFallback(): Promise<AdminNotification[]> {
+  try {
+    const snap = await getDocsFromServer(collection(db, 'adminNotifications'));
+    return sortByCreatedDesc(snap.docs.map((d) => d.data() as AdminNotification));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'adminNotifications');
+  }
 }
 
 export function subscribeAdminUsers(onData: (admins: AdminUser[]) => void) {
@@ -861,6 +943,10 @@ export async function updateOrderStatusAdmin(
     batch.update(doc(db, 'orders', order.id), orderUpdate);
     batch.set(doc(db, 'trackingLookups', cleanTrack), trackingPayload);
     await batch.commit();
+    // Best-effort sync of linked notification status without risking order update rollback
+    updateDoc(doc(db, 'adminNotifications', `notif-${order.id}`), {
+      orderStatus: nextStatus,
+    }).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, orderPath);
   }
@@ -873,14 +959,21 @@ export async function updateOrderDetailsAdmin(
       Order,
       | 'customerName'
       | 'phone'
+      | 'altPhone'
+      | 'email'
       | 'division'
       | 'district'
       | 'upazila'
+      | 'unionOrMunicipality'
+      | 'ward'
       | 'area'
+      | 'postalCode'
       | 'detailedAddress'
       | 'instructions'
       | 'adminNotes'
       | 'deliveryCharge'
+      | 'deliveryMethod'
+      | 'paymentStatus'
       | 'discount'
       | 'total'
       | 'destinationEn'
@@ -1129,7 +1222,7 @@ export async function deleteCouponAdmin(couponId: string) {
 export async function saveLocationDivisionAdmin(division: LocationDivision) {
   const path = `locations/${division.id}`;
   try {
-    await setDoc(doc(db, 'locations', division.id), division);
+    await setDoc(doc(db, 'locations', division.id), buildCompactDivisionOverride(division));
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -1527,9 +1620,30 @@ export async function deleteReviewsBulkAdmin(reviewIds: string[]) {
 export async function markNotificationReadAdmin(notifId: string) {
   const path = `adminNotifications/${notifId}`;
   try {
-    await updateDoc(doc(db, 'adminNotifications', notifId), { read: true });
+    await updateDoc(doc(db, 'adminNotifications', notifId), {
+      read: true,
+      readAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markAllNotificationsReadAdmin(notifIds: string[]) {
+  if (notifIds.length === 0) return;
+  try {
+    for (let i = 0; i < notifIds.length; i += 400) {
+      const batch = writeBatch(db);
+      notifIds.slice(i, i + 400).forEach((id) => {
+        batch.update(doc(db, 'adminNotifications', id), {
+          read: true,
+          readAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'adminNotifications');
   }
 }
 
@@ -1768,7 +1882,7 @@ export function seedInitialStorefrontData(force = false): Promise<boolean> {
         batch.set(doc(db, 'coupons', cpn.id), cpn);
       }
       for (const div of BANGLADESH_DIVISIONS) {
-        batch.set(doc(db, 'locations', div.id), div);
+        batch.set(doc(db, 'locations', div.id), buildCompactDivisionOverride(div));
       }
       (Object.keys(DEFAULT_SETTINGS) as (keyof AllSettings)[]).forEach((key) => {
         batch.set(doc(db, 'settings', key), {

@@ -5,12 +5,15 @@ import {
   Bell,
   Bot,
   Box,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
+  Clock,
   Database,
   Download,
   Edit3,
   ExternalLink,
+  Eye,
   FolderTree,
   Globe,
   History,
@@ -45,6 +48,8 @@ import {
   Truck,
   Undo2,
   Users,
+  Volume2,
+  VolumeX,
   Wand2,
   X,
   Zap,
@@ -60,13 +65,18 @@ import {
   deleteNotificationAdmin,
   deleteOrderAdmin,
   deleteOrdersBulkAdmin,
+  fetchAllNotificationsServerFallback,
+  fetchAllOrdersServerFallback,
+  markAllNotificationsReadAdmin,
   markNotificationReadAdmin,
   placeOrderAtomic,
   recordAdminAuditLog,
+  saveLocationDivisionAdmin,
   subscribeAdminNotifications,
   subscribeAllCustomers,
   subscribeAllOrders,
   syncTrackingLookupsForOrders,
+  toEpochMs,
   updateOrderDetailsAdmin,
   updateOrderStatusAdmin,
 } from '../services/firestoreService';
@@ -89,6 +99,7 @@ import {
 import { ThermalMemoModal } from '../components/ThermalMemoModal';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
 import { TRACKING_ICON_OPTIONS, TrackingStepIcon } from '../components/TrackingIcon';
+import { SearchableLocationSelect } from '../components/SearchableLocationSelect';
 import {
   AdminBannersPanel,
   AdminCategoriesPanel,
@@ -98,7 +109,6 @@ import {
   AdminReviewsPanel,
 } from './admin/AdminCatalogPanels';
 import {
-  AdminLocationsPanel,
   AdminLogoPanel,
   AdminSettingsFormsPanel,
   AdminThemePanel,
@@ -119,9 +129,35 @@ import { AdminMenuDesignPanel } from './admin/AdminMenuDesignPanel';
 import { AdminInteractiveExperiencePanel } from './admin/AdminInteractiveExperiencePanel';
 import { AdminLoadingExperiencePanel } from './admin/AdminLoadingExperiencePanel';
 import { AdminLayoutSizeManagerPanel } from './admin/AdminLayoutSizeManagerPanel';
+import { AdminNotificationsPanel } from './admin/AdminNotificationsPanel';
+import { AdminOrderDetailsDrawer } from './admin/AdminOrderDetailsDrawer';
+import { AdminAddressManagementPanel } from './admin/AdminAddressManagementPanel';
 import { DhrAiManagerPanel } from '../components/admin/DhrAiManagerPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
+
+function playNewOrderChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  } catch {
+    // Autoplay blocked or AudioContext unavailable
+  }
+}
 
 const CORE_ORDER_STATUSES: OrderStatus[] = [
   'Order Received',
@@ -151,6 +187,7 @@ export const AdminDashboardPage: React.FC = () => {
     logout,
     products,
     categories,
+    locations,
     settings,
     recycleBin,
     canGlobalUndo,
@@ -216,9 +253,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [manualSaving, setManualSaving] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualPhone, setManualPhone] = useState('');
-  const [manualDivision, setManualDivision] = useState('Dhaka');
-  const [manualDistrict, setManualDistrict] = useState('Dhaka');
-  const [manualArea, setManualArea] = useState('Savar');
+  const [manualDivisionId, setManualDivisionId] = useState('div-dhaka');
+  const [manualDistrictId, setManualDistrictId] = useState('dist-dhaka');
+  const [manualUpazilaId, setManualUpazilaId] = useState('upz-savar');
+  const [manualArea, setManualArea] = useState('');
   const [manualAddress, setManualAddress] = useState('');
   const [manualProductId, setManualProductId] = useState('');
   const [manualQty, setManualQty] = useState(1);
@@ -227,9 +265,27 @@ export const AdminDashboardPage: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<CustomerProfile[]>([]);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [notifsLoading, setNotifsLoading] = useState(true);
+  const [ordersRealtimeHealthy, setOrdersRealtimeHealthy] = useState(true);
+  const [notifsRealtimeHealthy, setNotifsRealtimeHealthy] = useState(true);
+  const [notifSoundEnabled, setNotifSoundEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('dhr_admin_notif_sound');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [selectedOrderDetailId, setSelectedOrderDetailId] = useState<string | null>(null);
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [orderDateFilter, setOrderDateFilter] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all');
+  const [orderDateFrom, setOrderDateFrom] = useState('');
+  const [orderDateTo, setOrderDateTo] = useState('');
   const [orderSearch, setOrderSearch] = useState('');
   const [memoOrder, setMemoOrder] = useState<Order | null>(null);
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  const notifSoundRef = useRef(notifSoundEnabled);
+  notifSoundRef.current = notifSoundEnabled;
   const [serviceHealth, setServiceHealth] = useState<{
     cloudinaryConfigured: boolean;
     geminiConfigured: boolean;
@@ -303,9 +359,55 @@ export const AdminDashboardPage: React.FC = () => {
 
   useEffect(() => {
     if (!adminAccount) return;
-    const u1 = subscribeAllOrders(setOrders);
+    seenNotifIdsRef.current = null;
+    setNotifsLoading(true);
+
+    const handleNotifsSnapshot = (list: AdminNotification[]) => {
+      setNotifsRealtimeHealthy(true);
+      setNotifsLoading(false);
+      if (seenNotifIdsRef.current === null) {
+        seenNotifIdsRef.current = new Set(list.map((n) => n.id));
+      } else {
+        const brandNew = list.filter(
+          (n) => !n.read && !seenNotifIdsRef.current!.has(n.id)
+        );
+        list.forEach((n) => seenNotifIdsRef.current!.add(n.id));
+        const newestOrderAlert = brandNew.find((n) => n.type === 'new_order') || brandNew[0];
+        if (newestOrderAlert) {
+          if (notifSoundRef.current) {
+            playNewOrderChime();
+          }
+          const alertText =
+            (lang === 'bn'
+              ? newestOrderAlert.messageBn || newestOrderAlert.messageEn
+              : newestOrderAlert.messageEn || newestOrderAlert.messageBn) || '';
+          const alertTitle =
+            (lang === 'bn'
+              ? newestOrderAlert.titleBn || newestOrderAlert.titleEn
+              : newestOrderAlert.titleEn || newestOrderAlert.titleBn) || 'Order Alert';
+          showToast(`${alertTitle}${alertText ? `: ${alertText}` : ''}`, 'success');
+          triggerBrowserNotificationIfAllowed(alertTitle, alertText);
+        }
+      }
+      setNotifications(list);
+    };
+
+    const u1 = subscribeAllOrders(
+      (list) => {
+        setOrdersRealtimeHealthy(true);
+        setOrders(list);
+      },
+      (err) => {
+        console.warn('Orders realtime listener degraded; enabling fallback sync:', err.message);
+        setOrdersRealtimeHealthy(false);
+      }
+    );
     const u2 = subscribeAllCustomers(setCustomers);
-    const u3 = subscribeAdminNotifications(setNotifications);
+    const u3 = subscribeAdminNotifications(handleNotifsSnapshot, (err) => {
+      console.warn('Notifications realtime listener degraded; enabling fallback sync:', err.message);
+      setNotifsRealtimeHealthy(false);
+      setNotifsLoading(false);
+    });
     checkServerServiceHealth()
       .then(setServiceHealth)
       .catch(() => setServiceHealth({ cloudinaryConfigured: false, geminiConfigured: false }));
@@ -314,7 +416,31 @@ export const AdminDashboardPage: React.FC = () => {
       u2();
       u3();
     };
-  }, [adminAccount]);
+  }, [adminAccount, lang, showToast]);
+
+  // Quota-efficient fallback polling ONLY when real-time listeners encounter connectivity errors
+  useEffect(() => {
+    if (!adminAccount || (ordersRealtimeHealthy && notifsRealtimeHealthy)) return;
+    const syncOnce = async () => {
+      try {
+        if (!ordersRealtimeHealthy) {
+          const freshOrders = await fetchAllOrdersServerFallback();
+          setOrders(freshOrders);
+        }
+        if (!notifsRealtimeHealthy) {
+          const freshNotifs = await fetchAllNotificationsServerFallback();
+          setNotifications(freshNotifs);
+        }
+      } catch {
+        // Keep last good state; retry on next cycle
+      }
+    };
+    void syncOnce();
+    const timer = window.setInterval(() => {
+      void syncOnce();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [adminAccount, ordersRealtimeHealthy, notifsRealtimeHealthy]);
 
   // Trigger AIRA context-aware proactive greeting / check-in once per dashboard entry session
   useEffect(() => {
@@ -401,7 +527,10 @@ export const AdminDashboardPage: React.FC = () => {
     const pendingOrders = orders.filter((o) =>
       !['Delivered', 'Cancelled', 'Returned'].includes(o.status)
     ).length;
+    const confirmedOrders = orders.filter((o) => o.status === 'Confirmed').length;
+    const processingOrders = orders.filter((o) => o.status === 'Packaging in Progress').length;
     const completedOrders = orders.filter((o) => o.status === 'Delivered').length;
+    const cancelledOrdersCount = orders.filter((o) => o.status === 'Cancelled').length;
     const totalRevenue = orders
       .filter((o) => o.status !== 'Cancelled' && o.status !== 'Returned')
       .reduce((sum, o) => sum + (o.total || 0), 0);
@@ -409,29 +538,63 @@ export const AdminDashboardPage: React.FC = () => {
       totalOrders: orders.length,
       newOrders,
       pendingOrders,
+      confirmedOrders,
+      processingOrders,
       completedOrders,
+      cancelledOrdersCount,
+      totalCustomers: customers.length,
       totalProducts: products.length,
       lowStock: lowStockProducts.length,
       totalRevenue,
     };
-  }, [orders, products.length, lowStockProducts.length]);
+  }, [orders, customers.length, products.length, lowStockProducts.length]);
+
+  const activeOrderDetail = useMemo(
+    () => (selectedOrderDetailId ? orders.find((o) => o.id === selectedOrderDetailId) || null : null),
+    [orders, selectedOrderDetailId]
+  );
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
+    const now = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayMs = startOfToday.getTime();
+    const fromMs = orderDateFrom ? new Date(`${orderDateFrom}T00:00:00`).getTime() : 0;
+    const toMs = orderDateTo ? new Date(`${orderDateTo}T23:59:59`).getTime() : Infinity;
+
     return orders.filter((o) => {
       if (orderStatusFilter !== 'all' && o.status !== orderStatusFilter) return false;
+      if (orderDateFilter !== 'all') {
+        const orderMs = toEpochMs(o.createdAt);
+        if (orderDateFilter === 'today' && orderMs < todayMs) return false;
+        if (orderDateFilter === '7d' && orderMs < now - 7 * 86400000) return false;
+        if (orderDateFilter === '30d' && orderMs < now - 30 * 86400000) return false;
+        if (orderDateFilter === 'custom' && (orderMs < fromMs || orderMs > toMs)) return false;
+      }
       if (q) {
-        return (
-          o.id.toLowerCase().includes(q) ||
-          o.trackingId.toLowerCase().includes(q) ||
-          o.customerName.toLowerCase().includes(q) ||
-          o.phone.toLowerCase().includes(q) ||
-          (o.destinationEn || '').toLowerCase().includes(q)
-        );
+        return [
+          o.id,
+          o.trackingId,
+          o.customerName,
+          o.phone,
+          o.altPhone,
+          o.email,
+          o.division,
+          o.district,
+          o.upazila,
+          o.unionOrMunicipality,
+          o.area,
+          o.destinationEn,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
       }
       return true;
     });
-  }, [orders, orderStatusFilter, orderSearch]);
+  }, [orders, orderStatusFilter, orderDateFilter, orderDateFrom, orderDateTo, orderSearch]);
 
   if (!adminAccount) {
     return <FullScreenLoader open label={t.common.loading} />;
@@ -507,6 +670,7 @@ export const AdminDashboardPage: React.FC = () => {
       labelBn: 'অর্ডার ও ট্র্যাকিং',
       items: [
         { key: 'orders', label: 'অর্ডারসমূহ', icon: Package },
+        { key: 'notifications', label: lang === 'bn' ? 'নোটিফিকেশন' : 'Notifications', icon: Bell },
         { key: 'tracking', label: 'ট্র্যাকিং স্টুডিও', icon: Navigation },
         { key: 'memos', label: 'অর্ডার মেমো (৫৮মিমি)', icon: Printer },
         { key: 'customers', label: 'ক্রেতা তালিকা', icon: Users },
@@ -623,6 +787,96 @@ export const AdminDashboardPage: React.FC = () => {
     requestModuleChange('products');
   };
 
+  const manualDivisionObj = useMemo(
+    () => locations.find((d) => d.id === manualDivisionId) || locations[0],
+    [locations, manualDivisionId]
+  );
+  const manualDistrictObj = useMemo(
+    () => manualDivisionObj?.districts.find((d) => d.id === manualDistrictId),
+    [manualDivisionObj, manualDistrictId]
+  );
+  const manualUpazilaObj = useMemo(
+    () => manualDistrictObj?.upazilas.find((u) => u.id === manualUpazilaId),
+    [manualDistrictObj, manualUpazilaId]
+  );
+
+  const handleToggleNotifSound = () => {
+    setNotifSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('dhr_admin_notif_sound', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleRefreshOrdersAndNotifs = async () => {
+    setNotifsLoading(true);
+    try {
+      const [freshOrders, freshNotifs] = await Promise.all([
+        fetchAllOrdersServerFallback(),
+        fetchAllNotificationsServerFallback(),
+      ]);
+      setOrders(freshOrders);
+      setNotifications(freshNotifs);
+      setOrdersRealtimeHealthy(true);
+      setNotifsRealtimeHealthy(true);
+      showToast(lang === 'bn' ? 'লাইভ ডেটা রিফ্রেশ হয়েছে' : 'Orders & notifications refreshed', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Refresh failed', 'error');
+    } finally {
+      setNotifsLoading(false);
+    }
+  };
+
+  const handleOpenOrderFromNotification = async (orderId: string, notifId?: string) => {
+    setNotifOpen(false);
+    if (notifId) {
+      const n = notifications.find((item) => item.id === notifId);
+      if (n && !n.read) {
+        void markNotificationReadAdmin(notifId);
+      }
+    }
+    const existing = orders.find((o) => o.id === orderId);
+    if (existing) {
+      setSelectedOrderDetailId(existing.id);
+      return;
+    }
+    try {
+      const freshOrders = await fetchAllOrdersServerFallback();
+      setOrders(freshOrders);
+      const found = freshOrders.find((o) => o.id === orderId);
+      if (found) {
+        setSelectedOrderDetailId(found.id);
+      } else {
+        showToast(lang === 'bn' ? 'অর্ডারটি খুঁজে পাওয়া যায়নি' : 'Order record not found', 'error');
+      }
+    } catch {
+      showToast(lang === 'bn' ? 'অর্ডার লোড করা যায়নি' : 'Could not load order details', 'error');
+    }
+  };
+
+  const handleMarkAllNotifsRead = async () => {
+    const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
+    if (unreadIds.length === 0) return;
+    await markAllNotificationsReadAdmin(unreadIds);
+    showToast(
+      lang === 'bn' ? `${unreadIds.length}টি নোটিফিকেশন পঠিত করা হয়েছে` : `Marked ${unreadIds.length} alert(s) as read`,
+      'success'
+    );
+  };
+
+  const handleCopyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(lang === 'bn' ? `${label} কপি হয়েছে` : `${label} copied`, 'success');
+    } catch {
+      showToast(value, 'info');
+    }
+  };
+
   const handleCreateManualOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (manualSaving) return;
@@ -633,10 +887,14 @@ export const AdminDashboardPage: React.FC = () => {
       const unitPrice = prod.discountPrice ?? prod.price;
       const qty = Math.max(1, manualQty);
       const subtotal = unitPrice * qty;
-      const deliveryCharge =
-        manualDivision.toLowerCase() === 'dhaka'
-          ? settings.delivery.insideDhakaCharge
-          : settings.delivery.outsideDhakaCharge;
+      const divName = manualDivisionObj?.nameEn || 'Dhaka';
+      const distName = manualDistrictObj?.nameEn || 'Dhaka';
+      const upzName = manualUpazilaObj?.nameEn || 'Savar';
+      const isDhakaCity =
+        divName.toLowerCase() === 'dhaka' && distName.toLowerCase() === 'dhaka';
+      const deliveryCharge = isDhakaCity
+        ? settings.delivery.insideDhakaCharge
+        : settings.delivery.outsideDhakaCharge;
       const orderId = `DHR-${Math.floor(100000 + Math.random() * 900000)}`;
       const trackingId = `TRK-${Math.floor(100000 + Math.random() * 900000)}`;
       const cleanPhone = manualPhone.trim();
@@ -649,11 +907,15 @@ export const AdminDashboardPage: React.FC = () => {
         phone: cleanPhone,
         phoneLast4,
         country: 'Bangladesh',
-        division: manualDivision,
-        district: manualDistrict || manualDivision,
-        upazila: manualArea || 'Sadar',
-        area: manualArea || 'Main Town',
-        detailedAddress: manualAddress.trim() || manualArea,
+        division: divName,
+        divisionId: manualDivisionObj?.id,
+        district: distName,
+        districtId: manualDistrictObj?.id,
+        upazila: upzName,
+        upazilaId: manualUpazilaObj?.id,
+        upazilaType: manualUpazilaObj?.locationType,
+        area: manualArea.trim() || upzName,
+        detailedAddress: manualAddress.trim() || manualArea.trim() || upzName,
         adminNotes: manualNote.trim() || 'Created manually from Admin Dashboard',
         items: [
           {
@@ -671,8 +933,10 @@ export const AdminDashboardPage: React.FC = () => {
         subtotal,
         discount: 0,
         deliveryCharge,
+        deliveryMethod: isDhakaCity ? 'Inside Dhaka Standard' : 'Outside Dhaka Courier',
         total: subtotal + deliveryCharge,
         paymentMethod: 'COD',
+        paymentStatus: 'Pending',
       });
       await recordAdminAuditLog(
         adminAccount,
@@ -685,9 +949,11 @@ export const AdminDashboardPage: React.FC = () => {
       setManualOrderOpen(false);
       setManualName('');
       setManualPhone('');
+      setManualArea('');
       setManualAddress('');
       setManualNote('');
       setManualQty(1);
+      setSelectedOrderDetailId(orderId);
       commitModuleSwitch('orders');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to create order', 'error');
@@ -832,14 +1098,21 @@ export const AdminDashboardPage: React.FC = () => {
       await updateOrderDetailsAdmin(original, {
         customerName: editOrder.customerName,
         phone: editOrder.phone,
+        altPhone: editOrder.altPhone || '',
+        email: editOrder.email || '',
         division: editOrder.division,
         district: editOrder.district,
         upazila: editOrder.upazila,
+        unionOrMunicipality: editOrder.unionOrMunicipality || '',
+        ward: editOrder.ward || '',
         area: editOrder.area,
+        postalCode: editOrder.postalCode || '',
         detailedAddress: editOrder.detailedAddress,
         instructions: editOrder.instructions || '',
         adminNotes: editOrder.adminNotes || '',
         deliveryCharge: Number(editOrder.deliveryCharge || 0),
+        deliveryMethod: editOrder.deliveryMethod || '',
+        paymentStatus: editOrder.paymentStatus || 'Pending',
         discount: Number(editOrder.discount || 0),
         total: computedTotal,
       });
@@ -1013,7 +1286,12 @@ export const AdminDashboardPage: React.FC = () => {
                             }`}
                           >
                             <Icon className="w-4 h-4 shrink-0" />
-                            <span className="truncate">{item.label}</span>
+                            <span className="truncate flex-1">{item.label}</span>
+                            {item.key === 'notifications' && unreadCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                                {unreadCount}
+                              </span>
+                            )}
                           </button>
                           {item.key === 'products' && (
                             <button
@@ -1120,7 +1398,12 @@ export const AdminDashboardPage: React.FC = () => {
                               }`}
                             >
                               <Icon className="w-4 h-4 shrink-0" />
-                              <span>{item.label}</span>
+                              <span className="truncate flex-1">{item.label}</span>
+                              {item.key === 'notifications' && unreadCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                                  {unreadCount}
+                                </span>
+                              )}
                             </button>
                             {item.key === 'products' && (
                               <button
@@ -1375,46 +1658,42 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-84 max-w-[92vw] bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl shadow-xl p-3 space-y-2 z-50">
+                <div className="absolute right-0 mt-2 w-96 max-w-[94vw] bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl shadow-xl p-3 space-y-2 z-50">
                   <div className="flex items-center justify-between gap-2 px-1">
-                    <span className="text-xs font-bold">
-                      {lang === 'bn' ? 'অ্যাডমিন অ্যালার্ট' : 'Admin Alerts'}
+                    <span className="text-xs font-bold flex items-center gap-1.5">
+                      <span>{lang === 'bn' ? 'অর্ডার ও অ্যালার্ট' : 'Orders & Alerts'}</span>
+                      {unreadCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tabular-nums">
+                          {unreadCount}
+                        </span>
+                      )}
                     </span>
-                    {notifications.length > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        {notifications.some((n) => n.read) && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const readIds = notifications.filter((n) => n.read).map((n) => n.id);
-                              await clearNotificationsAdmin(readIds);
-                              showToast(
-                                lang === 'bn' ? 'পঠিত নোটিফিকেশন মুছে ফেলা হয়েছে' : 'Cleared read alerts',
-                                'info'
-                              );
-                            }}
-                            className="px-2 py-0.5 rounded-md bg-[var(--dhr-surface)] text-[10px] font-semibold hover:opacity-80 cursor-pointer"
-                          >
-                            {lang === 'bn' ? 'পঠিত মুছুন' : 'Clear Read'}
-                          </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handleToggleNotifSound}
+                        title={notifSoundEnabled ? 'Mute order chime' : 'Enable order chime'}
+                        className="p-1 rounded-md hover:bg-[var(--dhr-surface)] text-[var(--dhr-muted)] cursor-pointer"
+                      >
+                        {notifSoundEnabled ? (
+                          <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <VolumeX className="w-3.5 h-3.5" />
                         )}
+                      </button>
+                      {unreadCount > 0 && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            await clearNotificationsAdmin(notifications.map((n) => n.id));
-                            showToast(
-                              lang === 'bn' ? 'সব নোটিফিকেশন ডিলিট হয়েছে' : 'Cleared all alerts',
-                              'info'
-                            );
-                          }}
-                          className="px-2 py-0.5 rounded-md bg-red-50 text-red-700 text-[10px] font-semibold hover:bg-red-100 cursor-pointer"
+                          onClick={handleMarkAllNotifsRead}
+                          className="px-2 py-0.5 rounded-md bg-[var(--dhr-accent)]/10 text-[var(--dhr-accent)] text-[10px] font-semibold inline-flex items-center gap-1 hover:opacity-80 cursor-pointer"
                         >
-                          {lang === 'bn' ? 'সব মুছুন' : 'Clear All'}
+                          <CheckCheck className="w-3 h-3" />
+                          <span>{lang === 'bn' ? 'সব পঠিত' : 'Mark All Read'}</span>
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto space-y-1.5">
+                  <div className="max-h-80 overflow-y-auto space-y-1.5">
                     {lowStockProducts.map((p) => (
                       <div
                         key={`low-${p.id}`}
@@ -1428,47 +1707,100 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
                     ))}
                     {notifications.length === 0 && lowStockProducts.length === 0 ? (
-                      <p className="text-xs text-[var(--dhr-muted)] p-2">
+                      <p className="text-xs text-[var(--dhr-muted)] p-3 text-center">
                         {lang === 'bn' ? 'কোনো অ্যালার্ট জমে নেই।' : 'No active alerts.'}
                       </p>
                     ) : (
-                      notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 ${
-                            n.read
-                              ? 'bg-[var(--dhr-canvas)] border-[var(--dhr-border)] opacity-70'
-                              : 'bg-[var(--dhr-surface)] border-[var(--dhr-accent)]/30'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => markNotificationReadAdmin(n.id)}
-                            className="flex-1 text-left cursor-pointer min-w-0"
+                      notifications.slice(0, 12).map((n) => {
+                        const orderId = n.orderId || n.relatedId || '';
+                        const isOrderNotif = n.type === 'new_order' && Boolean(orderId);
+                        const ms = toEpochMs(n.createdAt);
+                        const timeStr = ms
+                          ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          : 'Now';
+                        return (
+                          <div
+                            key={n.id}
+                            className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 transition-colors ${
+                              n.read
+                                ? 'bg-[var(--dhr-canvas)] border-[var(--dhr-border)] opacity-75'
+                                : 'bg-[var(--dhr-surface)] border-[var(--dhr-accent)]/40'
+                            }`}
                           >
-                            <div className="font-semibold truncate">
-                              {lang === 'bn' ? n.titleBn : n.titleEn}
-                            </div>
-                            <div className="text-[var(--dhr-muted)] mt-0.5">
-                              {lang === 'bn' ? n.messageBn : n.messageEn}
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Delete notification"
-                            onClick={async () => {
-                              await deleteNotificationAdmin(n.id);
-                              showToast(
-                                lang === 'bn' ? 'নোটিফিকেশন ডিলিট হয়েছে' : 'Alert deleted',
-                                'info'
-                              );
-                            }}
-                            className="p-1 rounded-lg text-red-600 hover:bg-red-50 shrink-0 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isOrderNotif) {
+                                  void handleOpenOrderFromNotification(orderId, n.id);
+                                } else {
+                                  void markNotificationReadAdmin(n.id);
+                                }
+                              }}
+                              className="flex-1 text-left cursor-pointer min-w-0 space-y-0.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold truncate">
+                                  {isOrderNotif ? `NEW ORDER #${orderId}` : lang === 'bn' ? n.titleBn : n.titleEn}
+                                </span>
+                                <span className="text-[10px] text-[var(--dhr-muted)] shrink-0 tabular-nums">
+                                  {timeStr}
+                                </span>
+                              </div>
+                              <div className="text-[var(--dhr-muted)] line-clamp-2">
+                                {lang === 'bn' ? n.messageBn : n.messageEn}
+                              </div>
+                              {isOrderNotif && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--dhr-accent)] pt-0.5">
+                                  <Eye className="w-3 h-3" />
+                                  <span>{lang === 'bn' ? 'অর্ডার দেখুন' : 'VIEW ORDER'}</span>
+                                </span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Delete notification"
+                              onClick={async () => {
+                                await deleteNotificationAdmin(n.id);
+                                showToast(
+                                  lang === 'bn' ? 'নোটিফিকেশন ডিলিট হয়েছে' : 'Alert deleted',
+                                  'info'
+                                );
+                              }}
+                              className="p-1 rounded-lg text-red-600 hover:bg-red-50 shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className="pt-2 border-t border-[var(--dhr-border)] flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        requestModuleChange('notifications');
+                      }}
+                      className="text-xs font-bold text-[var(--dhr-accent)] hover:underline cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'সব নোটিফিকেশন দেখুন' : 'View All Notifications'}
+                    </button>
+                    {notifications.some((n) => n.read) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const readIds = notifications.filter((n) => n.read).map((n) => n.id);
+                          await clearNotificationsAdmin(readIds);
+                          showToast(
+                            lang === 'bn' ? 'পঠিত নোটিফিকেশন মুছে ফেলা হয়েছে' : 'Cleared read alerts',
+                            'info'
+                          );
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-[var(--dhr-surface)] text-[10px] font-semibold hover:opacity-80 cursor-pointer"
+                      >
+                        {lang === 'bn' ? 'পঠিত মুছুন' : 'Clear Read'}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -1635,29 +1967,41 @@ export const AdminDashboardPage: React.FC = () => {
                   })}
               </div>
 
-              {/* KPI Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+              {/* KPI Grid (8 Requested Order & Customer Metrics) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { label: 'Total Orders', value: stats.totalOrders },
-                  { label: 'New Orders', value: stats.newOrders },
-                  { label: 'Pending Orders', value: stats.pendingOrders },
-                  { label: 'Completed', value: stats.completedOrders },
-                  { label: 'Total Products', value: stats.totalProducts },
-                  { label: 'Low Stock', value: stats.lowStock },
+                  { label: lang === 'bn' ? 'মোট অর্ডার' : 'Total Orders', value: stats.totalOrders, module: 'orders' as AdminModuleKey },
+                  { label: lang === 'bn' ? 'নতুন অর্ডার' : 'New Orders', value: stats.newOrders, filter: 'Order Received' as OrderStatus },
+                  { label: lang === 'bn' ? 'পেন্ডিং অর্ডার' : 'Pending Orders', value: stats.pendingOrders, module: 'orders' as AdminModuleKey },
+                  { label: lang === 'bn' ? 'কনফার্মড' : 'Confirmed Orders', value: stats.confirmedOrders, filter: 'Confirmed' as OrderStatus },
+                  { label: lang === 'bn' ? 'প্রসেসিং' : 'Processing Orders', value: stats.processingOrders, filter: 'Packaging in Progress' as OrderStatus },
+                  { label: lang === 'bn' ? 'ডেলিভার্ড' : 'Delivered Orders', value: stats.completedOrders, filter: 'Delivered' as OrderStatus },
+                  { label: lang === 'bn' ? 'বাতিল অর্ডার' : 'Cancelled Orders', value: stats.cancelledOrdersCount, filter: 'Cancelled' as OrderStatus },
+                  { label: lang === 'bn' ? 'মোট গ্রাহক' : 'Total Customers', value: stats.totalCustomers, module: 'customers' as AdminModuleKey },
                 ].map((kpi) => (
-                  <div
+                  <button
                     key={kpi.label}
-                    className="p-4 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)]"
+                    type="button"
+                    onClick={() => {
+                      if (kpi.filter) {
+                        setOrderStatusFilter(kpi.filter);
+                        requestModuleChange('orders');
+                      } else if (kpi.module) {
+                        if (kpi.module === 'orders') setOrderStatusFilter('all');
+                        requestModuleChange(kpi.module);
+                      }
+                    }}
+                    className="p-4 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] text-left hover:border-[var(--dhr-accent)] transition-colors cursor-pointer"
                   >
                     <div className="text-xs text-[var(--dhr-muted)]">{kpi.label}</div>
                     <div className="text-2xl font-bold tabular-nums mt-1">{kpi.value}</div>
-                  </div>
+                  </button>
                 ))}
               </div>
 
-              {/* Sales Overview & Status Breakdown */}
+              {/* Sales Overview, Recent Orders & Latest Notifications */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-5 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
+                <div className="lg:col-span-4 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-xs text-[var(--dhr-muted)]">Gross COD Order Value</div>
@@ -1699,12 +2043,15 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="lg:col-span-7 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3 overflow-x-auto">
+                <div className="lg:col-span-5 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3 overflow-x-auto">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-base font-bold">Recent Orders</h3>
                     <button
                       type="button"
-                      onClick={() => setActiveModule('orders')}
+                      onClick={() => {
+                        setOrderStatusFilter('all');
+                        setActiveModule('orders');
+                      }}
                       className="text-xs font-semibold text-[var(--dhr-accent)] hover:underline cursor-pointer"
                     >
                       Manage All
@@ -1729,8 +2076,14 @@ export const AdminDashboardPage: React.FC = () => {
                       </thead>
                       <tbody className="divide-y divide-[var(--dhr-border)]">
                         {orders.slice(0, 6).map((o) => (
-                          <tr key={o.id}>
-                            <td className="py-2.5 font-mono-tabular font-semibold">{o.id}</td>
+                          <tr
+                            key={o.id}
+                            onClick={() => setSelectedOrderDetailId(o.id)}
+                            className="hover:bg-[var(--dhr-surface)]/75 cursor-pointer transition-colors"
+                          >
+                            <td className="py-2.5 font-mono-tabular font-semibold text-[var(--dhr-accent)]">
+                              {o.id}
+                            </td>
                             <td className="py-2.5">{o.customerName}</td>
                             <td className="py-2.5 tabular-nums font-semibold">৳{o.total}</td>
                             <td className="py-2.5">
@@ -1744,6 +2097,60 @@ export const AdminDashboardPage: React.FC = () => {
                         ))}
                       </tbody>
                     </table>
+                  )}
+                </div>
+
+                <div className="lg:col-span-3 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-base font-bold flex items-center gap-1.5">
+                      <Bell className="w-4 h-4 text-[var(--dhr-accent)]" />
+                      <span>{lang === 'bn' ? 'সর্বশেষ অ্যালার্ট' : 'Latest Alerts'}</span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => requestModuleChange('notifications')}
+                      className="text-xs font-semibold text-[var(--dhr-accent)] hover:underline cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'সব দেখুন' : 'View All'}
+                    </button>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="text-xs text-[var(--dhr-muted)] py-4 text-center">
+                      {lang === 'bn' ? 'কোনো নতুন নোটিফিকেশন নেই।' : 'No notifications yet.'}
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {notifications.slice(0, 5).map((n) => {
+                        const orderId = n.orderId || n.relatedId || '';
+                        const isOrderNotif = n.type === 'new_order' && Boolean(orderId);
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              if (isOrderNotif) {
+                                void handleOpenOrderFromNotification(orderId, n.id);
+                              } else {
+                                void markNotificationReadAdmin(n.id);
+                              }
+                            }}
+                            className={`w-full text-left p-2.5 rounded-xl border text-xs transition-colors cursor-pointer ${
+                              !n.read
+                                ? 'bg-[var(--dhr-surface)] border-[var(--dhr-accent)]/40'
+                                : 'bg-[var(--dhr-canvas)] border-[var(--dhr-border)] opacity-75'
+                            }`}
+                          >
+                            <div className="font-semibold truncate flex items-center gap-1.5">
+                              {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />}
+                              <span className="truncate">{lang === 'bn' ? n.titleBn : n.titleEn}</span>
+                            </div>
+                            <div className="text-[var(--dhr-muted)] truncate mt-0.5">
+                              {lang === 'bn' ? n.messageBn : n.messageEn}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               </div>
@@ -1841,14 +2248,14 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Search & Status Filter Bar */}
+              {/* Search, Status & Date Filter Bar */}
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-3 flex flex-wrap items-center gap-3">
                 <div className="relative flex-1 min-w-[200px]">
                   <Search className="w-3.5 h-3.5 text-[var(--dhr-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Search Order ID, Tracking ID, Customer Name, Phone, Destination..."
+                    placeholder="Search Order ID, Tracking ID, Customer Name, Phone, District, Upazila..."
                     className="w-full h-9 pl-8 pr-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
                   />
                 </div>
@@ -1864,6 +2271,36 @@ export const AdminDashboardPage: React.FC = () => {
                     </option>
                   ))}
                 </select>
+                <select
+                  value={orderDateFilter}
+                  onChange={(e) =>
+                    setOrderDateFilter(e.target.value as 'all' | 'today' | '7d' | '30d' | 'custom')
+                  }
+                  className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs font-semibold"
+                >
+                  <option value="all">All Dates</option>
+                  <option value="today">Today</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                  <option value="custom">Custom Range</option>
+                </select>
+                {orderDateFilter === 'custom' && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={orderDateFrom}
+                      onChange={(e) => setOrderDateFrom(e.target.value)}
+                      className="h-9 px-2 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                    />
+                    <span className="text-xs text-[var(--dhr-muted)]">to</span>
+                    <input
+                      type="date"
+                      value={orderDateTo}
+                      onChange={(e) => setOrderDateTo(e.target.value)}
+                      className="h-9 px-2 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs"
+                    />
+                  </div>
+                )}
               </div>
 
               {filteredOrders.length === 0 ? (
@@ -1876,7 +2313,8 @@ export const AdminDashboardPage: React.FC = () => {
                   {filteredOrders.map((ord) => (
                     <div
                       key={ord.id}
-                      className="p-4 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      onClick={() => setSelectedOrderDetailId(ord.id)}
+                      className="p-4 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] hover:border-[var(--dhr-accent)]/60 transition-colors cursor-pointer flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                     >
                       <div className="flex items-start gap-3">
                         {ord.status === 'Cancelled' ? (
@@ -1897,15 +2335,23 @@ export const AdminDashboardPage: React.FC = () => {
                         )}
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-mono-tabular font-bold">{ord.id}</span>
+                            <span className="font-mono-tabular font-bold text-[var(--dhr-accent)]">
+                              {ord.id}
+                            </span>
                             <span>·</span>
-                            <span className="font-mono-tabular font-semibold text-[var(--dhr-accent)]">
+                            <span className="font-mono-tabular font-semibold">
                               {ord.trackingId}
                             </span>
                             <span>·</span>
                             <span className="font-semibold">
                               ৳{ord.total.toLocaleString()} ({ord.paymentMethod})
                             </span>
+                            {toEpochMs(ord.createdAt) > 0 && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[var(--dhr-muted)]">
+                                <Clock className="w-3 h-3" />
+                                {new Date(toEpochMs(ord.createdAt)).toLocaleDateString()}
+                              </span>
+                            )}
                             {(ord.destinationEn || ord.destinationBn) && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--dhr-surface)] text-[11px] font-medium">
                                 <TrackingStepIcon iconKey={ord.iconKey} className="w-3 h-3 text-[var(--dhr-accent)]" />
@@ -1919,13 +2365,32 @@ export const AdminDashboardPage: React.FC = () => {
                             {ord.customerName} · <span className="tabular-nums">{ord.phone}</span>
                           </div>
                           <div className="text-xs text-[var(--dhr-muted)]">
-                            {ord.detailedAddress}, {ord.area}, {ord.upazila}, {ord.district},{' '}
-                            {ord.division}
+                            {[
+                              ord.detailedAddress,
+                              ord.area,
+                              ord.unionOrMunicipality,
+                              ord.upazila,
+                              ord.district,
+                              ord.division,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div
+                        className="flex flex-wrap items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderDetailId(ord.id)}
+                          className="h-9 px-3 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View Details</span>
+                        </button>
                         <select
                           value={ord.status}
                           onChange={(e) =>
@@ -2125,6 +2590,32 @@ export const AdminDashboardPage: React.FC = () => {
               showToast={showToast}
             />
           )}
+          {effectiveModule === 'notifications' && (
+            <AdminNotificationsPanel
+              lang={lang}
+              notifications={notifications}
+              orders={orders}
+              realtimeHealthy={ordersRealtimeHealthy && notifsRealtimeHealthy}
+              soundEnabled={notifSoundEnabled}
+              loading={notifsLoading}
+              onToggleSound={handleToggleNotifSound}
+              onRefresh={handleRefreshOrdersAndNotifs}
+              onMarkRead={async (notifId) => {
+                await markNotificationReadAdmin(notifId);
+              }}
+              onMarkAllRead={handleMarkAllNotifsRead}
+              onDelete={async (notifId) => {
+                await deleteNotificationAdmin(notifId);
+                showToast(lang === 'bn' ? 'নোটিফিকেশন ডিলিট হয়েছে' : 'Alert deleted', 'info');
+              }}
+              onClearRead={async () => {
+                const readIds = notifications.filter((n) => n.read).map((n) => n.id);
+                await clearNotificationsAdmin(readIds);
+                showToast(lang === 'bn' ? 'পঠিত নোটিফিকেশন মুছে ফেলা হয়েছে' : 'Cleared read alerts', 'info');
+              }}
+              onOpenOrder={handleOpenOrderFromNotification}
+            />
+          )}
           {effectiveModule === 'tracking' && <AdminTrackingPanel />}
           {effectiveModule === 'products' && (
             <AdminProductsPanel
@@ -2143,7 +2634,19 @@ export const AdminDashboardPage: React.FC = () => {
           {effectiveModule === 'coupons' && <AdminCouponsPanel />}
           {effectiveModule === 'inventory' && <AdminInventoryPanel />}
           {effectiveModule === 'reviews' && <AdminReviewsPanel />}
-          {effectiveModule === 'locations' && <AdminLocationsPanel />}
+          {effectiveModule === 'locations' && (
+            <AdminAddressManagementPanel
+              lang={lang}
+              locations={locations}
+              onSaveDivision={async (division) => {
+                await saveLocationDivisionAdmin(division);
+                showToast(
+                  lang === 'bn' ? 'লোকেশন আপডেট হয়েছে' : 'Location override saved',
+                  'success'
+                );
+              }}
+            />
+          )}
           {effectiveModule === 'theme' && (
             <AdminThemePanel onDirtyChange={setHasUnsavedChanges} />
           )}
@@ -2407,6 +2910,77 @@ export const AdminDashboardPage: React.FC = () => {
                   className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Alternative Phone</label>
+                <input
+                  value={editOrder.altPhone || ''}
+                  onChange={(e) => setEditOrder({ ...editOrder, altPhone: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Email</label>
+                <input
+                  type="email"
+                  value={editOrder.email || ''}
+                  onChange={(e) => setEditOrder({ ...editOrder, email: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Union / City Corp / Municipality</label>
+                <input
+                  value={editOrder.unionOrMunicipality || ''}
+                  onChange={(e) =>
+                    setEditOrder({ ...editOrder, unionOrMunicipality: e.target.value })
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Ward / Postal Code</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={editOrder.ward || ''}
+                    onChange={(e) => setEditOrder({ ...editOrder, ward: e.target.value })}
+                    placeholder="Ward"
+                    className="w-full h-10 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
+                  />
+                  <input
+                    value={editOrder.postalCode || ''}
+                    onChange={(e) => setEditOrder({ ...editOrder, postalCode: e.target.value })}
+                    placeholder="Postcode"
+                    className="w-full h-10 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Payment Status</label>
+                <select
+                  value={editOrder.paymentStatus || 'Pending'}
+                  onChange={(e) =>
+                    setEditOrder({
+                      ...editOrder,
+                      paymentStatus: e.target.value as Order['paymentStatus'],
+                    })
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs font-semibold"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Unpaid">Unpaid</option>
+                  <option value="Refunded">Refunded</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Delivery Method</label>
+                <input
+                  value={editOrder.deliveryMethod || ''}
+                  onChange={(e) => setEditOrder({ ...editOrder, deliveryMethod: e.target.value })}
+                  placeholder="Standard / Express Courier"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)] text-xs"
+                />
+              </div>
             </div>
 
             <div>
@@ -2476,6 +3050,19 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
+      {activeOrderDetail && (
+        <AdminOrderDetailsDrawer
+          order={activeOrderDetail}
+          lang={lang}
+          onClose={() => setSelectedOrderDetailId(null)}
+          onChangeStatus={handleStatusChange}
+          onPrintInvoice={(ord) => setMemoOrder(ord)}
+          onEditOrder={(ord) => setEditOrder({ ...ord })}
+          onOpenTrackingModal={(ord) => openTrackingModal(ord)}
+          onCopyText={handleCopyText}
+        />
+      )}
+
       {memoOrder && (
         <ThermalMemoModal order={memoOrder} onClose={() => setMemoOrder(null)} />
       )}
@@ -2543,7 +3130,7 @@ export const AdminDashboardPage: React.FC = () => {
         recentModules={recentModules}
         onNavigateModule={(k) => requestModuleChange(k)}
         onSelectOrder={(ord) => {
-          setOrderSearch(ord.id);
+          setSelectedOrderDetailId(ord.id);
           requestModuleChange('orders');
         }}
         onOpenCreateOrder={() => {
@@ -2619,29 +3206,66 @@ export const AdminDashboardPage: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold mb-1">Division</label>
-                  <input
-                    value={manualDivision}
-                    onChange={(e) => setManualDivision(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)]"
+                  <label className="block font-semibold mb-1">Division *</label>
+                  <SearchableLocationSelect
+                    lang={lang}
+                    value={manualDivisionId}
+                    options={locations.map((d) => ({
+                      value: d.id,
+                      labelEn: d.nameEn,
+                      labelBn: d.nameBn,
+                    }))}
+                    onChange={(val) => {
+                      setManualDivisionId(val);
+                      setManualDistrictId('');
+                      setManualUpazilaId('');
+                    }}
+                    placeholder="Select Division"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">District</label>
-                  <input
-                    value={manualDistrict}
-                    onChange={(e) => setManualDistrict(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)]"
+                  <label className="block font-semibold mb-1">District *</label>
+                  <SearchableLocationSelect
+                    lang={lang}
+                    value={manualDistrictId}
+                    disabled={!manualDivisionObj}
+                    options={(manualDivisionObj?.districts || []).map((d) => ({
+                      value: d.id,
+                      labelEn: d.nameEn,
+                      labelBn: d.nameBn,
+                    }))}
+                    onChange={(val) => {
+                      setManualDistrictId(val);
+                      setManualUpazilaId('');
+                    }}
+                    placeholder="Select District"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">Area / Upazila</label>
+                  <label className="block font-semibold mb-1">Upazila / Thana *</label>
+                  <SearchableLocationSelect
+                    lang={lang}
+                    value={manualUpazilaId}
+                    disabled={!manualDistrictObj}
+                    options={(manualDistrictObj?.upazilas || []).map((u) => ({
+                      value: u.id,
+                      labelEn: u.nameEn,
+                      labelBn: u.nameBn,
+                      badge: u.locationType === 'thana' ? 'Thana' : 'Upazila',
+                    }))}
+                    onChange={setManualUpazilaId}
+                    placeholder="Select Upazila / Thana"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Area / Village / Mohalla</label>
                   <input
                     value={manualArea}
                     onChange={(e) => setManualArea(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)]"
+                    placeholder="e.g. Nabinagar, Ward 5..."
+                    className="w-full h-11 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-card)]"
                   />
                 </div>
               </div>

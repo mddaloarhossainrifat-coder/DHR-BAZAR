@@ -1,0 +1,110 @@
+[
+  {
+    "id": "cc-barishal-city-corporation",
+    "divisionId": "div-barishal",
+    "districtId": "dist-barishal",
+    "bbsCode": "BD10065000",
+    "nameEn": "Barishal City Corporation",
+    "nameBn": "বরিশাল সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-chattogram-city-corporation",
+    "divisionId": "div-chattogram",
+    "districtId": "dist-chattogram",
+    "bbsCode": "BD20151600",
+    "nameEn": "Chattogram City Corporation",
+    "nameBn": "চট্টগ্রাম সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-cumilla-city-corporation",
+    "divisionId": "div-chattogram",
+    "districtId": "dist-cumilla",
+    "bbsCode": "BD20195000",
+    "nameEn": "Cumilla City Corporation",
+    "nameBn": "কুমিল্লা সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-dhaka-south-city-corporation",
+    "divisionId": "div-dhaka",
+    "districtId": "dist-dhaka",
+    "bbsCode": "BD30262000",
+    "nameEn": "Dhaka South City Corporation",
+    "nameBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-dhaka-north-city-corporation",
+    "divisionId": "div-dhaka",
+    "districtId": "dist-dhaka",
+    "bbsCode": "BD30262500",
+    "nameEn": "Dhaka North City Corporation",
+    "nameBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-gazipur-city-corporation",
+    "divisionId": "div-dhaka",
+    "districtId": "dist-gazipur",
+    "bbsCode": "BD30333300",
+    "nameEn": "Gazipur City Corporation",
+    "nameBn": "গাজীপুর সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-narayanganj-city-corporation",
+    "divisionId": "div-dhaka",
+    "districtId": "dist-narayanganj",
+    "bbsCode": "BD30674400",
+    "nameEn": "Narayanganj City Corporation",
+    "nameBn": "নারায়ণগঞ্জ সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-khulna-city-corporation",
+    "divisionId": "div-khulna",
+    "districtId": "dist-khulna",
+    "bbsCode": "BD40473300",
+    "nameEn": "Khulna City Corporation",
+    "nameBn": "খুলনা সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-mymensingh-city-corporation",
+    "divisionId": "div-mymensingh",
+    "districtId": "dist-mymensingh",
+    "bbsCode": "BD45614000",
+    "nameEn": "Mymensingh City Corporation",
+    "nameBn": "ময়মনসিংহ সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-rajshahi-city-corporation",
+    "divisionId": "div-rajshahi",
+    "districtId": "dist-rajshahi",
+    "bbsCode": "BD50816600",
+    "nameEn": "Rajshahi City Corporation",
+    "nameBn": "রাজশাহী সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-rangpur-city-corporation",
+    "divisionId": "div-rangpur",
+    "districtId": "dist-rangpur",
+    "bbsCode": "BD55857500",
+    "nameEn": "Rangpur City Corporation",
+    "nameBn": "রংপুর সিটি কর্পোরেশন",
+    "isActive": true
+  },
+  {
+    "id": "cc-sylhet-city-corporation",
+    "divisionId": "div-sylhet",
+    "districtId": "dist-sylhet",
+    "bbsCode": "BD60915000",
+    "nameEn": "Sylhet City Corporation",
+    "nameBn": "সিলেট সিটি কর্পোরেশন",
+    "isActive": true
+  }
+]

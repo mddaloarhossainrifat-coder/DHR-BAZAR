@@ -1,0 +1,514 @@
+[
+  {
+    "id": "dist-bagerhat",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4001",
+    "nameEn": "Bagerhat",
+    "nameBn": "বাগেরহাট",
+    "isActive": true
+  },
+  {
+    "id": "dist-bandarban",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2003",
+    "nameEn": "Bandarban",
+    "nameBn": "বান্দরবান",
+    "isActive": true
+  },
+  {
+    "id": "dist-barguna",
+    "divisionId": "div-barishal",
+    "bbsCode": "BD1004",
+    "nameEn": "Barguna",
+    "nameBn": "বরগুনা",
+    "isActive": true
+  },
+  {
+    "id": "dist-barishal",
+    "divisionId": "div-barishal",
+    "bbsCode": "BD1006",
+    "nameEn": "Barishal",
+    "nameBn": "বরিশাল",
+    "isActive": true
+  },
+  {
+    "id": "dist-bhola",
+    "divisionId": "div-barishal",
+    "bbsCode": "BD1009",
+    "nameEn": "Bhola",
+    "nameBn": "ভোলা",
+    "isActive": true
+  },
+  {
+    "id": "dist-bogura",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5010",
+    "nameEn": "Bogura",
+    "nameBn": "বগুড়া",
+    "isActive": true
+  },
+  {
+    "id": "dist-brahmanbaria",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2012",
+    "nameEn": "Brahmanbaria",
+    "nameBn": "ব্রাহ্মণবাড়িয়া",
+    "isActive": true
+  },
+  {
+    "id": "dist-chandpur",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2013",
+    "nameEn": "Chandpur",
+    "nameBn": "চাঁদপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-chapainababganj",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5070",
+    "nameEn": "Chapainababganj",
+    "nameBn": "চাঁপাইনবাবগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-chattogram",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2015",
+    "nameEn": "Chattogram",
+    "nameBn": "চট্টগ্রাম",
+    "isActive": true
+  },
+  {
+    "id": "dist-chuadanga",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4018",
+    "nameEn": "Chuadanga",
+    "nameBn": "চুয়াডাঙ্গা",
+    "isActive": true
+  },
+  {
+    "id": "dist-cox-s-bazar",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2022",
+    "nameEn": "Cox's Bazar",
+    "nameBn": "কক্সবাজার",
+    "isActive": true
+  },
+  {
+    "id": "dist-cumilla",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2019",
+    "nameEn": "Cumilla",
+    "nameBn": "কুমিল্লা",
+    "isActive": true
+  },
+  {
+    "id": "dist-dhaka",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3026",
+    "nameEn": "Dhaka",
+    "nameBn": "ঢাকা",
+    "isActive": true
+  },
+  {
+    "id": "dist-dinajpur",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5527",
+    "nameEn": "Dinajpur",
+    "nameBn": "দিনাজপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-faridpur",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3029",
+    "nameEn": "Faridpur",
+    "nameBn": "ফরিদপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-feni",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2030",
+    "nameEn": "Feni",
+    "nameBn": "ফেনী",
+    "isActive": true
+  },
+  {
+    "id": "dist-gaibandha",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5532",
+    "nameEn": "Gaibandha",
+    "nameBn": "গাইবান্ধা",
+    "isActive": true
+  },
+  {
+    "id": "dist-gazipur",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3033",
+    "nameEn": "Gazipur",
+    "nameBn": "গাজীপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-gopalganj",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3035",
+    "nameEn": "Gopalganj",
+    "nameBn": "গোপালগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-habiganj",
+    "divisionId": "div-sylhet",
+    "bbsCode": "BD6036",
+    "nameEn": "Habiganj",
+    "nameBn": "হবিগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-jamalpur",
+    "divisionId": "div-mymensingh",
+    "bbsCode": "BD4539",
+    "nameEn": "Jamalpur",
+    "nameBn": "জামালপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-jashore",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4041",
+    "nameEn": "Jashore",
+    "nameBn": "যশোর",
+    "isActive": true
+  },
+  {
+    "id": "dist-jhalokati",
+    "divisionId": "div-barishal",
+    "bbsCode": "BD1042",
+    "nameEn": "Jhalokati",
+    "nameBn": "ঝালকাঠি",
+    "isActive": true
+  },
+  {
+    "id": "dist-jhenaidah",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4044",
+    "nameEn": "Jhenaidah",
+    "nameBn": "ঝিনাইদহ",
+    "isActive": true
+  },
+  {
+    "id": "dist-joypurhat",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5038",
+    "nameEn": "Joypurhat",
+    "nameBn": "জয়পুরহাট",
+    "isActive": true
+  },
+  {
+    "id": "dist-khagrachhari",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2046",
+    "nameEn": "Khagrachhari",
+    "nameBn": "খাগড়াছড়ি",
+    "isActive": true
+  },
+  {
+    "id": "dist-khulna",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4047",
+    "nameEn": "Khulna",
+    "nameBn": "খুলনা",
+    "isActive": true
+  },
+  {
+    "id": "dist-kishoreganj",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3048",
+    "nameEn": "Kishoreganj",
+    "nameBn": "কিশোরগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-kurigram",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5549",
+    "nameEn": "Kurigram",
+    "nameBn": "কুড়িগ্রাম",
+    "isActive": true
+  },
+  {
+    "id": "dist-kushtia",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4050",
+    "nameEn": "Kushtia",
+    "nameBn": "কুষ্টিয়া",
+    "isActive": true
+  },
+  {
+    "id": "dist-lakshmipur",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2051",
+    "nameEn": "Lakshmipur",
+    "nameBn": "লক্ষ্মীপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-lalmonirhat",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5552",
+    "nameEn": "Lalmonirhat",
+    "nameBn": "লালমনিরহাট",
+    "isActive": true
+  },
+  {
+    "id": "dist-madaripur",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3054",
+    "nameEn": "Madaripur",
+    "nameBn": "মাদারীপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-magura",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4055",
+    "nameEn": "Magura",
+    "nameBn": "মাগুরা",
+    "isActive": true
+  },
+  {
+    "id": "dist-manikganj",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3056",
+    "nameEn": "Manikganj",
+    "nameBn": "মানিকগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-meherpur",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4057",
+    "nameEn": "Meherpur",
+    "nameBn": "মেহেরপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-moulvibazar",
+    "divisionId": "div-sylhet",
+    "bbsCode": "BD6058",
+    "nameEn": "Moulvibazar",
+    "nameBn": "মৌলভীবাজার",
+    "isActive": true
+  },
+  {
+    "id": "dist-munshiganj",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3059",
+    "nameEn": "Munshiganj",
+    "nameBn": "মুন্সিগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-mymensingh",
+    "divisionId": "div-mymensingh",
+    "bbsCode": "BD4561",
+    "nameEn": "Mymensingh",
+    "nameBn": "ময়মনসিংহ",
+    "isActive": true
+  },
+  {
+    "id": "dist-naogaon",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5064",
+    "nameEn": "Naogaon",
+    "nameBn": "নওগাঁ",
+    "isActive": true
+  },
+  {
+    "id": "dist-narail",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4065",
+    "nameEn": "Narail",
+    "nameBn": "নড়াইল",
+    "isActive": true
+  },
+  {
+    "id": "dist-narayanganj",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3067",
+    "nameEn": "Narayanganj",
+    "nameBn": "নারায়ণগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-narsingdi",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3068",
+    "nameEn": "Narsingdi",
+    "nameBn": "নরসিংদী",
+    "isActive": true
+  },
+  {
+    "id": "dist-natore",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5069",
+    "nameEn": "Natore",
+    "nameBn": "নাটোর",
+    "isActive": true
+  },
+  {
+    "id": "dist-netrakona",
+    "divisionId": "div-mymensingh",
+    "bbsCode": "BD4572",
+    "nameEn": "Netrakona",
+    "nameBn": "নেত্রকোণা",
+    "isActive": true
+  },
+  {
+    "id": "dist-nilphamari",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5573",
+    "nameEn": "Nilphamari",
+    "nameBn": "নীলফামারী",
+    "isActive": true
+  },
+  {
+    "id": "dist-noakhali",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2075",
+    "nameEn": "Noakhali",
+    "nameBn": "নোয়াখালী",
+    "isActive": true
+  },
+  {
+    "id": "dist-pabna",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5076",
+    "nameEn": "Pabna",
+    "nameBn": "পাবনা",
+    "isActive": true
+  },
+  {
+    "id": "dist-panchagarh",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5577",
+    "nameEn": "Panchagarh",
+    "nameBn": "পঞ্চগড়",
+    "isActive": true
+  },
+  {
+    "id": "dist-patuakhali",
+    "divisionId": "div-barishal",
+    "bbsCode": "BD1078",
+    "nameEn": "Patuakhali",
+    "nameBn": "পটুয়াখালী",
+    "isActive": true
+  },
+  {
+    "id": "dist-pirojpur",
+    "divisionId": "div-barishal",
+    "bbsCode": "BD1079",
+    "nameEn": "Pirojpur",
+    "nameBn": "পিরোজপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-rajbari",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3082",
+    "nameEn": "Rajbari",
+    "nameBn": "রাজবাড়ী",
+    "isActive": true
+  },
+  {
+    "id": "dist-rajshahi",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5081",
+    "nameEn": "Rajshahi",
+    "nameBn": "রাজশাহী",
+    "isActive": true
+  },
+  {
+    "id": "dist-rangamati",
+    "divisionId": "div-chattogram",
+    "bbsCode": "BD2084",
+    "nameEn": "Rangamati",
+    "nameBn": "রাঙ্গামাটি",
+    "isActive": true
+  },
+  {
+    "id": "dist-rangpur",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5585",
+    "nameEn": "Rangpur",
+    "nameBn": "রংপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-satkhira",
+    "divisionId": "div-khulna",
+    "bbsCode": "BD4087",
+    "nameEn": "Satkhira",
+    "nameBn": "সাতক্ষীরা",
+    "isActive": true
+  },
+  {
+    "id": "dist-shariatpur",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3086",
+    "nameEn": "Shariatpur",
+    "nameBn": "শরীয়তপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-sherpur",
+    "divisionId": "div-mymensingh",
+    "bbsCode": "BD4589",
+    "nameEn": "Sherpur",
+    "nameBn": "শেরপুর",
+    "isActive": true
+  },
+  {
+    "id": "dist-sirajganj",
+    "divisionId": "div-rajshahi",
+    "bbsCode": "BD5088",
+    "nameEn": "Sirajganj",
+    "nameBn": "সিরাজগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-sunamganj",
+    "divisionId": "div-sylhet",
+    "bbsCode": "BD6090",
+    "nameEn": "Sunamganj",
+    "nameBn": "সুনামগঞ্জ",
+    "isActive": true
+  },
+  {
+    "id": "dist-sylhet",
+    "divisionId": "div-sylhet",
+    "bbsCode": "BD6091",
+    "nameEn": "Sylhet",
+    "nameBn": "সিলেট",
+    "isActive": true
+  },
+  {
+    "id": "dist-tangail",
+    "divisionId": "div-dhaka",
+    "bbsCode": "BD3093",
+    "nameEn": "Tangail",
+    "nameBn": "টাঙ্গাইল",
+    "isActive": true
+  },
+  {
+    "id": "dist-thakurgaon",
+    "divisionId": "div-rangpur",
+    "bbsCode": "BD5594",
+    "nameEn": "Thakurgaon",
+    "nameBn": "ঠাকুরগাঁও",
+    "isActive": true
+  }
+]

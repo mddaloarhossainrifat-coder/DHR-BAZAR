@@ -1,0 +1,58 @@
+[
+  {
+    "id": "div-barishal",
+    "bbsCode": "BD10",
+    "nameEn": "Barishal",
+    "nameBn": "বরিশাল",
+    "isActive": true
+  },
+  {
+    "id": "div-chattogram",
+    "bbsCode": "BD20",
+    "nameEn": "Chattogram",
+    "nameBn": "চট্টগ্রাম",
+    "isActive": true
+  },
+  {
+    "id": "div-dhaka",
+    "bbsCode": "BD30",
+    "nameEn": "Dhaka",
+    "nameBn": "ঢাকা",
+    "isActive": true
+  },
+  {
+    "id": "div-khulna",
+    "bbsCode": "BD40",
+    "nameEn": "Khulna",
+    "nameBn": "খুলনা",
+    "isActive": true
+  },
+  {
+    "id": "div-mymensingh",
+    "bbsCode": "BD45",
+    "nameEn": "Mymensingh",
+    "nameBn": "ময়মনসিংহ",
+    "isActive": true
+  },
+  {
+    "id": "div-rajshahi",
+    "bbsCode": "BD50",
+    "nameEn": "Rajshahi",
+    "nameBn": "রাজশাহী",
+    "isActive": true
+  },
+  {
+    "id": "div-rangpur",
+    "bbsCode": "BD55",
+    "nameEn": "Rangpur",
+    "nameBn": "রংপুর",
+    "isActive": true
+  },
+  {
+    "id": "div-sylhet",
+    "bbsCode": "BD60",
+    "nameEn": "Sylhet",
+    "nameBn": "সিলেট",
+    "isActive": true
+  }
+]

@@ -38,7 +38,10 @@ import {
   INITIAL_COUPONS,
   INITIAL_PRODUCTS,
 } from '../data/initialData';
-import { BANGLADESH_DIVISIONS } from '../data/bangladeshLocations';
+import {
+  BANGLADESH_DIVISIONS,
+  mergeLocationsWithFirestoreOverrides,
+} from '../data/bangladeshLocations';
 import {
   ensureCustomerProfile,
   fetchSettingsFromServer,
@@ -553,7 +556,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const categories = fsCategories.length > 0 ? fsCategories : INITIAL_CATEGORIES;
   const banners = fsBanners.length > 0 ? fsBanners : INITIAL_BANNERS;
   const coupons = fsCoupons.length > 0 ? fsCoupons : INITIAL_COUPONS;
-  const locations = fsLocations.length > 0 ? fsLocations : BANGLADESH_DIVISIONS;
+  const locations = useMemo(
+    () =>
+      fsLocations.length > 0
+        ? mergeLocationsWithFirestoreOverrides(fsLocations)
+        : BANGLADESH_DIVISIONS,
+    [fsLocations]
+  );
   const reviews = fsReviews;
   const dataSource: 'firebase' | 'initial' = fsProducts.length > 0 ? 'firebase' : 'initial';
 

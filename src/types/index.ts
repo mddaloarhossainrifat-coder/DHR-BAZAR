@@ -171,12 +171,23 @@ export interface Order {
   isGuest: boolean;
   customerName: string;
   phone: string;
+  altPhone?: string;
+  email?: string;
   phoneLast4: string;
   country: string;
   division: string;
+  divisionId?: string;
   district: string;
+  districtId?: string;
   upazila: string;
+  upazilaId?: string;
+  upazilaType?: 'upazila' | 'thana';
+  unionOrMunicipality?: string;
+  unionId?: string;
+  cityCorporationId?: string;
+  ward?: string;
   area: string;
+  postalCode?: string;
   detailedAddress: string;
   instructions?: string;
   adminNotes?: string;
@@ -185,8 +196,10 @@ export interface Order {
   discount: number;
   couponCode?: string;
   deliveryCharge: number;
+  deliveryMethod?: string;
   total: number;
   paymentMethod: 'COD';
+  paymentStatus?: 'Pending' | 'Paid' | 'Unpaid' | 'Refunded';
   status: OrderStatus;
   customStatusLabelEn?: string;
   customStatusLabelBn?: string;
@@ -289,6 +302,9 @@ export interface LocationUpazila {
   nameEn: string;
   nameBn: string;
   isActive: boolean;
+  locationType?: 'upazila' | 'thana';
+  cityCorporationId?: string;
+  bbsCode?: string;
   areas: LocationArea[];
 }
 
@@ -297,6 +313,7 @@ export interface LocationDistrict {
   nameEn: string;
   nameBn: string;
   isActive: boolean;
+  bbsCode?: string;
   upazilas: LocationUpazila[];
 }
 
@@ -305,6 +322,7 @@ export interface LocationDivision {
   nameEn: string;
   nameBn: string;
   isActive: boolean;
+  bbsCode?: string;
   districts: LocationDistrict[];
 }
 
@@ -1040,6 +1058,7 @@ export type AdminModuleKey =
   | 'products'
   | 'categories'
   | 'orders'
+  | 'notifications'
   | 'tracking'
   | 'customers'
   | 'reviews'
@@ -1093,7 +1112,14 @@ export interface AdminNotification {
   messageEn?: string;
   messageBn?: string;
   relatedId?: string;
+  orderId?: string;
+  trackingId?: string;
+  customerName?: string;
+  itemCount?: number;
+  total?: number;
+  orderStatus?: string;
   read: boolean;
+  readAt?: unknown;
   createdAt?: unknown;
 }
 

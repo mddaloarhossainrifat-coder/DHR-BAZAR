@@ -189,10 +189,13 @@ service cloud.firestore {
           'paymentMethod', 'status', 'statusHistory', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'trackingId', 'userId', 'isGuest', 'customerName', 'phone', 'phoneLast4',
-          'country', 'division', 'district', 'upazila', 'area', 'detailedAddress',
+          'id', 'trackingId', 'userId', 'isGuest', 'customerName', 'phone', 'altPhone', 'email', 'phoneLast4',
+          'country', 'division', 'divisionId', 'district', 'districtId',
+          'upazila', 'upazilaId', 'upazilaType',
+          'unionOrMunicipality', 'unionId', 'cityCorporationId', 'ward',
+          'area', 'postalCode', 'detailedAddress',
           'instructions', 'adminNotes', 'items', 'subtotal', 'discount', 'couponCode',
-          'deliveryCharge', 'total', 'paymentMethod', 'status',
+          'deliveryCharge', 'deliveryMethod', 'total', 'paymentMethod', 'paymentStatus', 'status',
           'customStatusLabelEn', 'customStatusLabelBn', 'destinationEn', 'destinationBn',
           'iconKey', 'carrierName', 'estimatedDelivery', 'statusHistory',
           'createdAt', 'updatedAt'
@@ -203,12 +206,23 @@ service cloud.firestore {
         (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
         data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
         data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+        (!('altPhone' in data) || (data.altPhone is string && data.altPhone.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
         isValidPhoneLast4(data.phoneLast4) &&
         data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
         data.division is string && data.division.size() >= 2 && data.division.size() <= 80 &&
+        (!('divisionId' in data) || (data.divisionId is string && data.divisionId.size() <= 80)) &&
         data.district is string && data.district.size() >= 2 && data.district.size() <= 80 &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 80)) &&
         data.upazila is string && data.upazila.size() >= 2 && data.upazila.size() <= 80 &&
+        (!('upazilaId' in data) || (data.upazilaId is string && data.upazilaId.size() <= 120)) &&
+        (!('upazilaType' in data) || data.upazilaType in ['upazila', 'thana']) &&
+        (!('unionOrMunicipality' in data) || (data.unionOrMunicipality is string && data.unionOrMunicipality.size() <= 160)) &&
+        (!('unionId' in data) || (data.unionId is string && data.unionId.size() <= 120)) &&
+        (!('cityCorporationId' in data) || (data.cityCorporationId is string && data.cityCorporationId.size() <= 120)) &&
+        (!('ward' in data) || (data.ward is string && data.ward.size() <= 60)) &&
         data.area is string && data.area.size() >= 2 && data.area.size() <= 120 &&
+        (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
         data.detailedAddress is string && data.detailedAddress.size() >= 4 && data.detailedAddress.size() <= 400 &&
         (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 500)) &&
         (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 500)) &&
@@ -217,8 +231,10 @@ service cloud.firestore {
         data.discount is number && data.discount >= 0 &&
         (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 40)) &&
         data.deliveryCharge is number && data.deliveryCharge >= 0 &&
+        (!('deliveryMethod' in data) || (data.deliveryMethod is string && data.deliveryMethod.size() <= 80)) &&
         data.total is number && data.total >= 0 &&
         data.paymentMethod == 'COD' &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['Pending', 'Paid', 'Unpaid', 'Refunded']) &&
         isValidOrderStatus(data.status) &&
         (!('customStatusLabelEn' in data) || (data.customStatusLabelEn is string && data.customStatusLabelEn.size() <= 120)) &&
         (!('customStatusLabelBn' in data) || (data.customStatusLabelBn is string && data.customStatusLabelBn.size() <= 120)) &&
@@ -357,7 +373,11 @@ service cloud.firestore {
 
     function isValidAdminNotification(data) {
       return data.keys().hasAll(['id', 'type', 'titleEn', 'titleBn', 'read', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'type', 'titleEn', 'titleBn', 'messageEn', 'messageBn', 'relatedId', 'read', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'type', 'titleEn', 'titleBn', 'messageEn', 'messageBn',
+          'relatedId', 'orderId', 'trackingId', 'customerName', 'itemCount',
+          'total', 'orderStatus', 'read', 'readAt', 'createdAt'
+        ]) &&
         isValidId(data.id) &&
         data.type in ['new_order', 'status_update', 'low_stock', 'system'] &&
         data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160 &&
@@ -365,7 +385,14 @@ service cloud.firestore {
         (!('messageEn' in data) || (data.messageEn is string && data.messageEn.size() <= 400)) &&
         (!('messageBn' in data) || (data.messageBn is string && data.messageBn.size() <= 400)) &&
         (!('relatedId' in data) || (data.relatedId is string && data.relatedId.size() <= 128)) &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('trackingId' in data) || (data.trackingId is string && data.trackingId.size() <= 128)) &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 120)) &&
+        (!('itemCount' in data) || (data.itemCount is number && data.itemCount >= 0 && data.itemCount <= 500)) &&
+        (!('total' in data) || (data.total is number && data.total >= 0)) &&
+        (!('orderStatus' in data) || (data.orderStatus is string && data.orderStatus.size() <= 80)) &&
         data.read is bool &&
+        (!('readAt' in data) || data.readAt is timestamp) &&
         data.createdAt is timestamp;
     }
 
@@ -813,7 +840,7 @@ service cloud.firestore {
       allow update: if isValidId(notificationId) &&
         isAdmin() &&
         isValidAdminNotification(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'readAt', 'orderStatus']);
       allow delete: if isValidId(notificationId) && isAdmin();
     }
 

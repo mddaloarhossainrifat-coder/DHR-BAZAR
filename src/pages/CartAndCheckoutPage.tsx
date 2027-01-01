@@ -25,18 +25,36 @@ import {
   validateCustomerName,
   validateDetailedAddress,
 } from '../utils/checkoutValidation';
+import {
+  SearchableLocationOption,
+  SearchableLocationSelect,
+} from '../components/SearchableLocationSelect';
+import {
+  BdUnionRecord,
+  getCityCorporationsForDistrict,
+  getPostcodesForDistrict,
+  getPostcodesForUpazila,
+  getUnionsForUpazila,
+} from '../data/bangladeshLocations';
 
 const CUSTOM_AREA_VALUE = '__CUSTOM_AREA__';
-const CHECKOUT_DRAFT_KEY = 'dhr_checkout_draft_v1';
+const CUSTOM_UNION_VALUE = '__CUSTOM_UNION__';
+const CHECKOUT_DRAFT_KEY = 'dhr_checkout_draft_v2';
 
 interface CheckoutDraft {
   customerName: string;
   phone: string;
+  altPhone: string;
+  email: string;
   divisionId: string;
   districtId: string;
   upazilaId: string;
+  unionSelection: string;
+  customUnion: string;
+  ward: string;
   areaId: string;
   customArea: string;
+  postalCode: string;
   detailedAddress: string;
   instructions: string;
 }
@@ -90,14 +108,22 @@ export const CartAndCheckoutPage: React.FC = () => {
     savedDraft.customerName || customerProfile?.name || user?.displayName || ''
   );
   const [phone, setPhone] = useState(savedDraft.phone || customerProfile?.phone || '');
+  const [altPhone, setAltPhone] = useState(savedDraft.altPhone || '');
+  const [email, setEmail] = useState(savedDraft.email || customerProfile?.email || user?.email || '');
   const country = 'Bangladesh';
   const [divisionId, setDivisionId] = useState(savedDraft.divisionId || 'div-dhaka');
   const [districtId, setDistrictId] = useState(savedDraft.districtId || 'dist-dhaka');
   const [upazilaId, setUpazilaId] = useState(savedDraft.upazilaId || 'upz-savar');
+  const [unionSelection, setUnionSelection] = useState(savedDraft.unionSelection || '');
+  const [customUnion, setCustomUnion] = useState(savedDraft.customUnion || '');
+  const [ward, setWard] = useState(savedDraft.ward || '');
   const [areaId, setAreaId] = useState(savedDraft.areaId || 'ar-nabinagar');
   const [customArea, setCustomArea] = useState(savedDraft.customArea || '');
+  const [postalCode, setPostalCode] = useState(savedDraft.postalCode || '');
   const [detailedAddress, setDetailedAddress] = useState(savedDraft.detailedAddress || '');
   const [instructions, setInstructions] = useState(savedDraft.instructions || '');
+  const [loadedUnions, setLoadedUnions] = useState<BdUnionRecord[]>([]);
+  const [unionsLoading, setUnionsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitError, setSubmitError] = useState('');
@@ -112,10 +138,10 @@ export const CartAndCheckoutPage: React.FC = () => {
   // Input refs for automatic focus on invalid submit
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
-  const divisionRef = useRef<HTMLSelectElement>(null);
-  const districtRef = useRef<HTMLSelectElement>(null);
-  const upazilaRef = useRef<HTMLSelectElement>(null);
-  const areaRef = useRef<HTMLSelectElement>(null);
+  const divisionRef = useRef<HTMLButtonElement>(null);
+  const districtRef = useRef<HTMLButtonElement>(null);
+  const upazilaRef = useRef<HTMLButtonElement>(null);
+  const areaRef = useRef<HTMLButtonElement>(null);
   const customAreaRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLTextAreaElement>(null);
 
@@ -170,11 +196,17 @@ export const CartAndCheckoutPage: React.FC = () => {
       const draft: CheckoutDraft = {
         customerName,
         phone,
+        altPhone,
+        email,
         divisionId,
         districtId,
         upazilaId,
+        unionSelection,
+        customUnion,
+        ward,
         areaId,
         customArea,
+        postalCode,
         detailedAddress,
         instructions,
       };
@@ -185,14 +217,41 @@ export const CartAndCheckoutPage: React.FC = () => {
   }, [
     customerName,
     phone,
+    altPhone,
+    email,
     divisionId,
     districtId,
     upazilaId,
+    unionSelection,
+    customUnion,
+    ward,
     areaId,
     customArea,
+    postalCode,
     detailedAddress,
     instructions,
   ]);
+
+  // Lazy-load verified unions whenever selected upazila changes
+  useEffect(() => {
+    let active = true;
+    if (!upazilaId) {
+      setLoadedUnions([]);
+      setUnionsLoading(false);
+      return;
+    }
+    setUnionsLoading(true);
+    getUnionsForUpazila(upazilaId)
+      .then((list) => {
+        if (active) setLoadedUnions(list);
+      })
+      .finally(() => {
+        if (active) setUnionsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [upazilaId]);
 
   const activeDivisions = useMemo(() => locations.filter((d) => d.isActive), [locations]);
   const selectedDivision = useMemo(
@@ -215,6 +274,18 @@ export const CartAndCheckoutPage: React.FC = () => {
     () => activeUpazilas.find((u) => u.id === upazilaId),
     [activeUpazilas, upazilaId]
   );
+  const districtCityCorps = useMemo(
+    () => (selectedDistrict ? getCityCorporationsForDistrict(selectedDistrict.id) : []),
+    [selectedDistrict]
+  );
+  const upazilaPostcodes = useMemo(() => {
+    if (selectedUpazila) {
+      const exact = getPostcodesForUpazila(selectedUpazila.id);
+      if (exact.length > 0) return exact;
+    }
+    if (selectedDistrict) return getPostcodesForDistrict(selectedDistrict.id);
+    return [];
+  }, [selectedUpazila, selectedDistrict]);
   const activeAreas = useMemo(
     () => (selectedUpazila?.areas || []).filter((a) => a.isActive),
     [selectedUpazila]
@@ -223,6 +294,110 @@ export const CartAndCheckoutPage: React.FC = () => {
     () => activeAreas.find((a) => a.id === areaId),
     [activeAreas, areaId]
   );
+
+  // Build searchable options for each cascading level
+  const divisionOptions: SearchableLocationOption[] = useMemo(
+    () =>
+      activeDivisions.map((d) => ({
+        value: d.id,
+        labelEn: d.nameEn,
+        labelBn: d.nameBn,
+      })),
+    [activeDivisions]
+  );
+
+  const districtOptions: SearchableLocationOption[] = useMemo(
+    () =>
+      activeDistricts.map((d) => ({
+        value: d.id,
+        labelEn: d.nameEn,
+        labelBn: d.nameBn,
+      })),
+    [activeDistricts]
+  );
+
+  const upazilaOptions: SearchableLocationOption[] = useMemo(
+    () =>
+      activeUpazilas.map((u) => ({
+        value: u.id,
+        labelEn: u.nameEn,
+        labelBn: u.nameBn,
+        badge:
+          u.locationType === 'thana'
+            ? lang === 'bn'
+              ? 'থানা'
+              : 'Thana'
+            : lang === 'bn'
+            ? 'উপজেলা'
+            : 'Upazila',
+      })),
+    [activeUpazilas, lang]
+  );
+
+  const unionOrCityOptions: SearchableLocationOption[] = useMemo(() => {
+    const cityOpts: SearchableLocationOption[] = districtCityCorps.map((cc) => ({
+      value: `cc:${cc.id}`,
+      labelEn: cc.nameEn,
+      labelBn: cc.nameBn,
+      badge: lang === 'bn' ? 'সিটি কর্পো.' : 'City Corp',
+    }));
+    const unionOpts: SearchableLocationOption[] = loadedUnions.map((un) => ({
+      value: `un:${un.id}`,
+      labelEn: un.nameEn,
+      labelBn: un.nameBn,
+      badge: lang === 'bn' ? 'ইউনিয়ন' : 'Union',
+    }));
+    return [
+      ...cityOpts,
+      ...unionOpts,
+      {
+        value: CUSTOM_UNION_VALUE,
+        labelEn: 'Enter municipality / union manually',
+        labelBn: 'পৌরসভা / ইউনিয়ন নিজে লিখুন',
+        badge: lang === 'bn' ? 'ম্যানুয়াল' : 'Manual',
+        muted: true,
+      },
+    ];
+  }, [districtCityCorps, loadedUnions, lang]);
+
+  const areaOptions: SearchableLocationOption[] = useMemo(() => {
+    const list: SearchableLocationOption[] = activeAreas.map((ar) => ({
+      value: ar.id,
+      labelEn: ar.nameEn,
+      labelBn: ar.nameBn,
+    }));
+    list.push({
+      value: CUSTOM_AREA_VALUE,
+      labelEn: "Can't find your area? Enter manually",
+      labelBn: 'আপনার এলাকা খুঁজে পাননি? নিজে লিখুন',
+      badge: lang === 'bn' ? 'ম্যানুয়াল' : 'Manual',
+      muted: true,
+    });
+    return list;
+  }, [activeAreas, lang]);
+
+  const selectedUnionRecord = useMemo(
+    () =>
+      unionSelection.startsWith('un:')
+        ? loadedUnions.find((u) => u.id === unionSelection.slice(3))
+        : undefined,
+    [unionSelection, loadedUnions]
+  );
+  const selectedCityCorpRecord = useMemo(
+    () =>
+      unionSelection.startsWith('cc:')
+        ? districtCityCorps.find((cc) => cc.id === unionSelection.slice(3))
+        : undefined,
+    [unionSelection, districtCityCorps]
+  );
+  const resolvedUnionOrMunicipality =
+    unionSelection === CUSTOM_UNION_VALUE
+      ? customUnion.trim()
+      : selectedCityCorpRecord
+      ? selectedCityCorpRecord.nameEn
+      : selectedUnionRecord
+      ? selectedUnionRecord.nameEn
+      : '';
 
   const isInsideDhaka =
     selectedDivision?.nameEn.toLowerCase() === 'dhaka' &&
@@ -450,8 +625,12 @@ export const CartAndCheckoutPage: React.FC = () => {
     setDivisionId(nextDivId);
     setDistrictId('');
     setUpazilaId('');
+    setUnionSelection('');
+    setCustomUnion('');
+    setWard('');
     setAreaId('');
     setCustomArea('');
+    setPostalCode('');
     if (!nextDivId) {
       triggerPipMotion('confused', 'none', lang === 'bn' ? 'বিভাগ নির্বাচন করুন!' : 'Please select Division.', 'neutral');
     } else {
@@ -462,8 +641,12 @@ export const CartAndCheckoutPage: React.FC = () => {
   const handleDistrictChange = (nextDistId: string) => {
     setDistrictId(nextDistId);
     setUpazilaId('');
+    setUnionSelection('');
+    setCustomUnion('');
+    setWard('');
     setAreaId('');
     setCustomArea('');
+    setPostalCode('');
     if (!nextDistId) {
       triggerPipMotion('confused', 'none', lang === 'bn' ? 'জেলা নির্বাচন করুন!' : 'Please select District.', 'neutral');
     } else {
@@ -473,8 +656,16 @@ export const CartAndCheckoutPage: React.FC = () => {
 
   const handleUpazilaChange = (nextUpzId: string) => {
     setUpazilaId(nextUpzId);
+    setUnionSelection('');
+    setCustomUnion('');
     setAreaId('');
     setCustomArea('');
+    const matchedCodes = getPostcodesForUpazila(nextUpzId);
+    if (matchedCodes.length === 1 && matchedCodes[0].postcode) {
+      setPostalCode(matchedCodes[0].postcode);
+    } else {
+      setPostalCode('');
+    }
     if (!nextUpzId) {
       triggerPipMotion('confused', 'none', lang === 'bn' ? 'উপজেলা / থানা নির্বাচন করুন!' : 'Please select Upazila.', 'neutral');
     } else {
@@ -601,6 +792,7 @@ export const CartAndCheckoutPage: React.FC = () => {
       const orderId = `DHR-${Date.now().toString().slice(-6)}-${rand4}`;
       const trackingId = `TRK-${rand6}`;
 
+      const deliveryMethodLabel = isInsideDhaka ? 'Inside Dhaka Standard' : 'Outside Dhaka Courier';
       const savedOrder = await placeOrderAtomic({
         id: orderId,
         trackingId,
@@ -608,12 +800,23 @@ export const CartAndCheckoutPage: React.FC = () => {
         isGuest: !user,
         customerName: nameValidation.normalized,
         phone: cleanPhone,
+        altPhone: altPhone.trim() || undefined,
+        email: email.trim() || undefined,
         phoneLast4,
         country,
         division: selectedDivision?.nameEn || 'Dhaka',
+        divisionId: selectedDivision?.id,
         district: selectedDistrict?.nameEn || 'Dhaka',
+        districtId: selectedDistrict?.id,
         upazila: selectedUpazila?.nameEn || 'Savar',
+        upazilaId: selectedUpazila?.id,
+        upazilaType: selectedUpazila?.locationType,
+        unionOrMunicipality: resolvedUnionOrMunicipality || undefined,
+        unionId: selectedUnionRecord?.id,
+        cityCorporationId: selectedCityCorpRecord?.id || selectedUpazila?.cityCorporationId,
+        ward: ward.trim() || undefined,
         area: resolvedAreaLabel,
+        postalCode: postalCode.trim() || undefined,
         detailedAddress: addressValidation.normalized,
         instructions: instructions.trim() || undefined,
         items: cart.map((c) => ({
@@ -631,8 +834,10 @@ export const CartAndCheckoutPage: React.FC = () => {
         discount: cartDiscount,
         couponCode: appliedCoupon?.code,
         deliveryCharge,
+        deliveryMethod: deliveryMethodLabel,
         total: grandTotal,
         paymentMethod: 'COD',
+        paymentStatus: 'Pending',
       });
 
       // ONLY after Firestore confirms order creation -> Pip celebrates with success!
@@ -935,9 +1140,37 @@ export const CartAndCheckoutPage: React.FC = () => {
                       </p>
                     )}
                   </div>
+                  {/* Optional Alternative Phone & Email */}
+                  <div className="space-y-1.5">
+                    <label htmlFor="chk-alt-phone" className="block text-xs font-semibold">
+                      {lang === 'bn' ? 'বিকল্প মোবাইল নম্বর (ঐচ্ছিক)' : 'Alternative Mobile (Optional)'}
+                    </label>
+                    <input
+                      id="chk-alt-phone"
+                      type="tel"
+                      value={altPhone}
+                      onChange={(e) => setAltPhone(e.target.value)}
+                      placeholder={lang === 'bn' ? '01XXXXXXXXX (ঐচ্ছিক)' : '01XXXXXXXXX (optional)'}
+                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm tabular-nums focus:outline-none focus:border-[var(--dhr-accent)]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="chk-email" className="block text-xs font-semibold">
+                      {lang === 'bn' ? 'ইমেইল (ঐচ্ছিক)' : 'Email Address (Optional)'}
+                    </label>
+                    <input
+                      id="chk-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={lang === 'bn' ? 'name@example.com' : 'name@example.com'}
+                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
+                    />
+                  </div>
                 </div>
 
-                {/* Cascading Bangladesh Location Selector */}
+                {/* Cascading Bangladesh Location Selector (Complete 8 Divisions / 64 Districts / 497 Upazilas + 18 Metro Thanas) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--dhr-border)]">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold">{t.checkout.country}</label>
@@ -951,81 +1184,143 @@ export const CartAndCheckoutPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold">{t.checkout.division} *</label>
-                    <select
+                    <label htmlFor="chk-division" className="block text-xs font-semibold">
+                      {t.checkout.division} *
+                    </label>
+                    <SearchableLocationSelect
+                      id="chk-division"
                       ref={divisionRef}
-                      value={divisionId}
+                      lang={lang}
+                      value={selectedDivision?.id || ''}
+                      options={divisionOptions}
                       onFocus={() =>
                         triggerPipMotion('looking', 'none', lang === 'bn' ? 'বিভাগ নির্বাচন করুন...' : 'Select Division...', 'neutral', 0.45)
                       }
-                      onChange={(e) => handleDivisionChange(e.target.value)}
-                      required
-                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm"
-                    >
-                      <option value="">{t.checkout.selectDivision}</option>
-                      {activeDivisions.map((div) => (
-                        <option key={div.id} value={div.id}>
-                          {lang === 'bn' ? `${div.nameBn} (${div.nameEn})` : div.nameEn}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={handleDivisionChange}
+                      placeholder={t.checkout.selectDivision}
+                      searchPlaceholder={lang === 'bn' ? 'বিভাগ খুঁজুন (যেমন: চট্টগ্রাম)...' : 'Search division (e.g. Chattogram)...'}
+                    />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold">{t.checkout.district} *</label>
-                    <select
+                    <label htmlFor="chk-district" className="block text-xs font-semibold">
+                      {t.checkout.district} *
+                    </label>
+                    <SearchableLocationSelect
+                      id="chk-district"
                       ref={districtRef}
+                      lang={lang}
                       value={districtId}
+                      options={districtOptions}
+                      disabled={!selectedDivision}
                       onFocus={() =>
                         triggerPipMotion('looking', 'none', lang === 'bn' ? 'জেলা নির্বাচন করুন...' : 'Select District...', 'neutral', 0.45)
                       }
-                      onChange={(e) => handleDistrictChange(e.target.value)}
-                      required
-                      disabled={!selectedDivision}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm disabled:opacity-50"
-                    >
-                      <option value="">{t.checkout.selectDistrict}</option>
-                      {activeDistricts.map((dist) => (
-                        <option key={dist.id} value={dist.id}>
-                          {lang === 'bn' ? `${dist.nameBn} (${dist.nameEn})` : dist.nameEn}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={handleDistrictChange}
+                      placeholder={t.checkout.selectDistrict}
+                      searchPlaceholder={lang === 'bn' ? 'জেলা খুঁজুন (যেমন: নোয়াখালী)...' : 'Search district (e.g. Noakhali)...'}
+                    />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold">{t.checkout.upazila} *</label>
-                    <select
+                    <label htmlFor="chk-upazila" className="block text-xs font-semibold">
+                      {t.checkout.upazila} *
+                    </label>
+                    <SearchableLocationSelect
+                      id="chk-upazila"
                       ref={upazilaRef}
+                      lang={lang}
                       value={upazilaId}
-                      onFocus={() =>
-                        triggerPipMotion('looking', 'none', lang === 'bn' ? 'উপজেলা / থানা নির্বাচন করুন...' : 'Select Upazila...', 'neutral', 0.45)
-                      }
-                      onChange={(e) => handleUpazilaChange(e.target.value)}
-                      required
+                      options={upazilaOptions}
                       disabled={!selectedDistrict}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm disabled:opacity-50"
-                    >
-                      <option value="">{t.checkout.selectUpazila}</option>
-                      {activeUpazilas.map((upz) => (
-                        <option key={upz.id} value={upz.id}>
-                          {lang === 'bn' ? `${upz.nameBn} (${upz.nameEn})` : upz.nameEn}
-                        </option>
-                      ))}
-                    </select>
+                      onFocus={() =>
+                        triggerPipMotion('looking', 'none', lang === 'bn' ? 'উপজেলা বা থানা নির্বাচন করুন...' : 'Select Upazila / Thana...', 'neutral', 0.45)
+                      }
+                      onChange={handleUpazilaChange}
+                      placeholder={t.checkout.selectUpazila}
+                      searchPlaceholder={lang === 'bn' ? 'উপজেলা বা থানা খুঁজুন...' : 'Search upazila or metro thana...'}
+                    />
                   </div>
 
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label className="block text-xs font-semibold">{t.checkout.area} *</label>
-                    <select
+                  {/* Level 5: Union / City Corporation / Municipality (Optional, verified unions lazy-loaded) */}
+                  <div className="space-y-1.5">
+                    <label htmlFor="chk-union" className="block text-xs font-semibold">
+                      {lang === 'bn'
+                        ? 'ইউনিয়ন / সিটি কর্পোরেশন / পৌরসভা (ঐচ্ছিক)'
+                        : 'Union / City Corp / Municipality (Optional)'}
+                    </label>
+                    <SearchableLocationSelect
+                      id="chk-union"
+                      lang={lang}
+                      value={unionSelection}
+                      options={unionOrCityOptions}
+                      disabled={!selectedUpazila}
+                      loading={unionsLoading}
+                      allowClear
+                      onChange={(val) => {
+                        setUnionSelection(val);
+                        if (val !== CUSTOM_UNION_VALUE) setCustomUnion('');
+                      }}
+                      placeholder={
+                        lang === 'bn' ? 'ইউনিয়ন বা সিটি কর্পোরেশন নির্বাচন করুন' : 'Select union or city corporation'
+                      }
+                      searchPlaceholder={lang === 'bn' ? 'ইউনিয়ন বা সিটি কর্পোরেশন খুঁজুন...' : 'Search union or city corp...'}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="chk-ward" className="block text-xs font-semibold">
+                      {lang === 'bn' ? 'ওয়ার্ড নং (ঐচ্ছিক)' : 'Ward No (Optional)'}
+                    </label>
+                    <input
+                      id="chk-ward"
+                      type="text"
+                      value={ward}
+                      onChange={(e) => setWard(e.target.value)}
+                      placeholder={lang === 'bn' ? 'যেমন: ওয়ার্ড ০৫' : 'e.g. Ward 05'}
+                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm focus:outline-none focus:border-[var(--dhr-accent)]"
+                    />
+                  </div>
+
+                  {unionSelection === CUSTOM_UNION_VALUE && (
+                    <div className="sm:col-span-2 space-y-1.5 animate-pop-in">
+                      <label htmlFor="chk-custom-union" className="block text-xs font-semibold text-[var(--dhr-accent)]">
+                        {lang === 'bn' ? 'পৌরসভা / ইউনিয়নের নাম লিখুন' : 'Enter Municipality / Union Name'}
+                      </label>
+                      <input
+                        id="chk-custom-union"
+                        type="text"
+                        value={customUnion}
+                        onChange={(e) => setCustomUnion(e.target.value)}
+                        placeholder={lang === 'bn' ? 'যেমন: চৌমুহনী পৌরসভা' : 'e.g. Chowmuhani Municipality'}
+                        className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-accent)] text-sm focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Level 6: Village / Area / Mohalla (Searchable + Manual Fallback) & Postal Code */}
+                  <div className="space-y-1.5">
+                    <label htmlFor="chk-area" className="block text-xs font-semibold">
+                      {t.checkout.area} *
+                    </label>
+                    <SearchableLocationSelect
+                      id="chk-area"
                       ref={areaRef}
+                      lang={lang}
                       value={areaId}
+                      options={areaOptions}
+                      disabled={!selectedUpazila}
                       onFocus={() =>
                         triggerPipMotion('looking', 'none', lang === 'bn' ? 'আপনার এলাকা বেছে নিন...' : 'Select Area...', 'neutral', 0.45)
                       }
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onChange={(val) => {
                         setAreaId(val);
+                        // Auto-fill postal code when user selects a post-office area like "Name (1344)"
+                        const matched = activeAreas.find((a) => a.id === val);
+                        const pcMatch = matched?.nameEn.match(/\((\d{4})\)$/);
+                        if (pcMatch && pcMatch[1]) {
+                          setPostalCode(pcMatch[1]);
+                        }
                         if (!val) {
                           triggerPipMotion('confused', 'none', lang === 'bn' ? 'এলাকা নির্বাচন বাকি!' : 'Area selection required!', 'neutral');
                         } else if (val === CUSTOM_AREA_VALUE) {
@@ -1039,20 +1334,51 @@ export const CartAndCheckoutPage: React.FC = () => {
                           }
                         }
                       }}
-                      required
-                      disabled={!selectedUpazila}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm disabled:opacity-50"
-                    >
-                      <option value="">{t.checkout.selectArea}</option>
-                      {activeAreas.map((ar) => (
-                        <option key={ar.id} value={ar.id}>
-                          {lang === 'bn' ? `${ar.nameBn} (${ar.nameEn})` : ar.nameEn}
-                        </option>
-                      ))}
-                      <option value={CUSTOM_AREA_VALUE}>
-                        আপনার এলাকা খুঁজে পাননি? / Can&apos;t find your area?
-                      </option>
-                    </select>
+                      placeholder={t.checkout.selectArea}
+                      searchPlaceholder={lang === 'bn' ? 'গ্রাম / এলাকা / পোস্ট অফিস খুঁজুন...' : 'Search village, area, or post office...'}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="chk-postcode" className="block text-xs font-semibold">
+                      {lang === 'bn' ? 'পোস্টাল কোড (ঐচ্ছিক)' : 'Postal Code (Optional)'}
+                    </label>
+                    <input
+                      id="chk-postcode"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      placeholder={
+                        upazilaPostcodes[0]?.postcode
+                          ? lang === 'bn'
+                            ? `যেমন: ${upazilaPostcodes[0].postcode}`
+                            : `e.g. ${upazilaPostcodes[0].postcode}`
+                          : lang === 'bn'
+                          ? '৪ সংখ্যার পোস্ট কোড'
+                          : '4-digit postal code'
+                      }
+                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--dhr-canvas)] border border-[var(--dhr-border)] text-sm tabular-nums focus:outline-none focus:border-[var(--dhr-accent)]"
+                    />
+                    {upazilaPostcodes.length > 0 && upazilaPostcodes.length <= 6 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {Array.from(new Set(upazilaPostcodes.map((p) => p.postcode))).slice(0, 4).map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => setPostalCode(code)}
+                            className={`text-[10px] px-1.5 py-0.5 rounded border tabular-nums cursor-pointer ${
+                              postalCode === code
+                                ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] border-[var(--dhr-accent)]'
+                                : 'bg-[var(--dhr-surface)] border-[var(--dhr-border)] text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)]'
+                            }`}
+                          >
+                            {code}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {areaId === CUSTOM_AREA_VALUE && (
@@ -1289,10 +1615,30 @@ export const CartAndCheckoutPage: React.FC = () => {
                 <div className="font-semibold">
                   {nameValidation.normalized || customerName} ·{' '}
                   <span className="tabular-nums">{phoneValidation.normalized || phone}</span>
+                  {altPhone.trim() ? (
+                    <span className="text-xs font-normal text-[var(--dhr-muted)] tabular-nums">
+                      {' '}
+                      / {altPhone.trim()}
+                    </span>
+                  ) : null}
                 </div>
+                {email.trim() && (
+                  <div className="text-xs text-[var(--dhr-muted)]">{email.trim()}</div>
+                )}
                 <div className="text-xs text-[var(--dhr-muted)]">
-                  {detailedAddress}, {resolvedAreaLabel}, {selectedUpazila?.nameEn},{' '}
-                  {selectedDistrict?.nameEn}, {selectedDivision?.nameEn}, {country}
+                  {[
+                    detailedAddress,
+                    resolvedAreaLabel,
+                    ward.trim() ? `Ward ${ward.trim()}` : '',
+                    resolvedUnionOrMunicipality,
+                    selectedUpazila?.nameEn,
+                    selectedDistrict?.nameEn,
+                    selectedDivision?.nameEn,
+                    postalCode.trim() ? `PC ${postalCode.trim()}` : '',
+                    country,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
                 </div>
                 {instructions && (
                   <div className="text-xs text-[var(--dhr-muted)] pt-1">Note: {instructions}</div>

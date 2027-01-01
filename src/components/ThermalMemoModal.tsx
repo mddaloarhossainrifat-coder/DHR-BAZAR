@@ -44,8 +44,20 @@ export const ThermalMemoModal: React.FC<{
   <div><strong>Date:</strong> ${dateText}</div>
   <div class="line"></div>
   <div><strong>Customer:</strong> ${order.customerName}</div>
-  <div><strong>Mobile:</strong> ${order.phone}</div>
-  <div><strong>Address:</strong> ${order.detailedAddress}, ${order.area}, ${order.upazila}, ${order.district}, ${order.division}</div>
+  <div><strong>Mobile:</strong> ${order.phone}${order.altPhone ? ` / ${order.altPhone}` : ''}</div>
+  <div><strong>Address:</strong> ${[
+    order.detailedAddress,
+    order.area,
+    order.ward ? `Ward ${order.ward}` : '',
+    order.unionOrMunicipality,
+    order.upazila,
+    order.district,
+    order.division,
+    order.postalCode ? `PC ${order.postalCode}` : '',
+    order.country || 'Bangladesh',
+  ]
+    .filter(Boolean)
+    .join(', ')}</div>
   <div class="line"></div>
   ${order.items
     .map(
@@ -58,7 +70,7 @@ export const ThermalMemoModal: React.FC<{
   <div class="row"><span>Discount</span><span>-৳${order.discount}</span></div>
   <div class="row"><span>Delivery</span><span>৳${order.deliveryCharge}</span></div>
   <div class="row bold" style="font-size:13px;"><span>GRAND TOTAL</span><span>৳${order.total}</span></div>
-  <div class="row"><span>Payment</span><span>${order.paymentMethod}</span></div>
+  <div class="row"><span>Payment</span><span>${order.paymentMethod}${order.paymentStatus ? ` (${order.paymentStatus})` : ''}</span></div>
   <div class="line"></div>
   <div class="center">Scan QR or visit /track?id=${order.trackingId}</div>
   <div class="center">Thank you · Powered by dhrifat</div>
@@ -118,10 +130,24 @@ export const ThermalMemoModal: React.FC<{
 
             <div className="py-2 border-b border-dashed border-black space-y-0.5">
               <div className="font-bold">{order.customerName}</div>
-              <div>Tel: {order.phone}</div>
+              <div>
+                Tel: {order.phone}
+                {order.altPhone ? ` / ${order.altPhone}` : ''}
+              </div>
               <div className="text-[10px] break-words">
-                {order.detailedAddress}, {order.area}, {order.upazila}, {order.district},{' '}
-                {order.division}
+                {[
+                  order.detailedAddress,
+                  order.area,
+                  order.ward ? `Ward ${order.ward}` : '',
+                  order.unionOrMunicipality,
+                  order.upazila,
+                  order.district,
+                  order.division,
+                  order.postalCode ? `PC ${order.postalCode}` : '',
+                  order.country || 'Bangladesh',
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
               </div>
             </div>
 
