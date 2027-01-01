@@ -11,6 +11,8 @@ import { SeoManager } from './components/SeoManager';
 import { LayoutSizeStyleInjector } from './components/LayoutSizeStyleInjector';
 import { VisualCustomizerBridge } from './components/VisualCustomizerBridge';
 import { BrandedSplashScreen, RouteTransitionBar } from './components/BrandedLoader';
+import { FloatingRobotOverlay } from './components/FloatingRobotOverlay';
+import { RobotCompanionProvider } from './context/RobotCompanionContext';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -50,6 +52,10 @@ const AppRouter: React.FC = () => {
     }
     if (currentPath === '/order-confirmation') return <OrderConfirmationPage />;
     if (currentPath === '/track') return <OrderTrackingPage />;
+    if (currentPath.startsWith('/track/')) {
+      const tokenParam = decodeURIComponent(currentPath.replace('/track/', '').split('/')[0]);
+      return <OrderTrackingPage tokenParam={tokenParam} />;
+    }
     if (currentPath === '/account') return <CustomerAccountPage />;
     if (currentPath === '/about') return <StaticPages page="about" />;
     if (currentPath === '/contact') return <StaticPages page="contact" />;
@@ -77,6 +83,7 @@ const AppRouter: React.FC = () => {
       </div>
       {!isAdminDashboard && !isAdminLogin && <Footer />}
       {!isAdminDashboard && !isAdminLogin && <WhatsAppButton />}
+      <FloatingRobotOverlay />
       {!isAdminDashboard && <CartDrawer />}
       {!isAdminDashboard && <SearchOverlayModal />}
       {!isAdminDashboard && !isAdminLogin && <PromoPopupModal />}
@@ -103,7 +110,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <StoreProvider>
-        <AppRouter />
+        <RobotCompanionProvider>
+          <AppRouter />
+        </RobotCompanionProvider>
       </StoreProvider>
     </ErrorBoundary>
   );

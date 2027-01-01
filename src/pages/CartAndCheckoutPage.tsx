@@ -17,7 +17,7 @@ import { useT } from '../i18n/translations';
 import { placeOrderAtomic } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CartLottieAnim, CheckboxAnim } from '../components/Animations';
-import { PipRobotCompanion } from '../components/PipRobotCompanion';
+import { useRobotCompanion } from '../context/RobotCompanionContext';
 import { ActionButtonLoader, CartPageSkeleton } from '../components/BrandedLoader';
 import { Order, PipExpression } from '../types';
 import {
@@ -149,7 +149,7 @@ export const CartAndCheckoutPage: React.FC = () => {
   const [pipExpression, setPipExpression] = useState<PipExpression>('idle');
   const [pipGazeX, setPipGazeX] = useState(0);
   const [pipGazeY, setPipGazeY] = useState(0);
-  const [pipMotion, setPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
+  const [pipMotion, setPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise' | 'jump' | 'wave'>('none');
   const [pipMotionNonce, setPipMotionNonce] = useState(0);
   const [pipMessage, setPipMessage] = useState<string>('');
   const [pipTone, setPipTone] = useState<'neutral' | 'error' | 'success'>('neutral');
@@ -161,7 +161,7 @@ export const CartAndCheckoutPage: React.FC = () => {
   const triggerPipMotion = useCallback(
     (
       expr: PipExpression,
-      motion: 'none' | 'nod' | 'shake' | 'rise',
+      motion: 'none' | 'nod' | 'shake' | 'rise' | 'jump' | 'wave',
       msg?: string,
       tone: 'neutral' | 'error' | 'success' = 'neutral',
       gazeY = 0
@@ -182,13 +182,55 @@ export const CartAndCheckoutPage: React.FC = () => {
     []
   );
 
+  const { updateRobotState, resetRobotState } = useRobotCompanion();
+
+  useEffect(() => {
+    const antenna: 'neutral' | 'error' | 'success' | 'active' =
+      pipExpression === 'cross' ||
+      pipExpression === 'cross-eyed' ||
+      pipExpression === 'error' ||
+      pipExpression === 'worried'
+        ? 'error'
+        : pipExpression === 'happy' ||
+          pipExpression === 'success' ||
+          pipExpression === 'heart' ||
+          pipExpression === 'love'
+        ? 'success'
+        : pipExpression === 'looking' || pipExpression === 'read' || pipExpression === 'loading'
+        ? 'active'
+        : 'neutral';
+
+    updateRobotState({
+      active: true,
+      source: 'checkout',
+      expression: pipExpression,
+      gazeX: pipGazeX,
+      gazeY: pipGazeY,
+      headMotion: pipMotion,
+      motionNonce: pipMotionNonce,
+      message: pipMessage,
+      tone: pipTone,
+      antennaState: antenna,
+    });
+  }, [
+    pipExpression,
+    pipGazeX,
+    pipGazeY,
+    pipMotion,
+    pipMotionNonce,
+    pipMessage,
+    pipTone,
+    updateRobotState,
+  ]);
+
   useEffect(() => {
     return () => {
+      resetRobotState('checkout');
       if (navTimerRef.current !== null) {
         window.clearTimeout(navTimerRef.current);
       }
     };
-  }, []);
+  }, [resetRobotState]);
 
   // Persist checkout form draft across reloads/network errors
   useEffect(() => {
@@ -850,11 +892,11 @@ export const CartAndCheckoutPage: React.FC = () => {
       setLastConfirmedOrder(savedOrder);
       setConfirmedBeatOrder(savedOrder);
       triggerPipMotion(
-        'success',
-        'rise',
+        'excited',
+        'jump',
         lang === 'bn'
-          ? `অর্ডার নিশ্চিত! (${savedOrder.id})`
-          : `Order confirmed! (${savedOrder.id})`,
+          ? `আপনার অর্ডার সফল হয়েছে! (${savedOrder.id})`
+          : `Your order was successful! (${savedOrder.id})`,
         'success'
       );
 
@@ -908,23 +950,8 @@ export const CartAndCheckoutPage: React.FC = () => {
     );
   }
 
-  const resolvedPipAntenna: 'neutral' | 'error' | 'success' | 'active' =
-    pipExpression === 'cross' ||
-    pipExpression === 'cross-eyed' ||
-    pipExpression === 'error' ||
-    pipExpression === 'worried'
-      ? 'error'
-      : pipExpression === 'happy' ||
-        pipExpression === 'success' ||
-        pipExpression === 'heart' ||
-        pipExpression === 'love'
-      ? 'success'
-      : pipExpression === 'looking' || pipExpression === 'read' || pipExpression === 'loading'
-      ? 'active'
-      : 'neutral';
-
   return (
-    <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-6">
+    <main className="dhr-container px-4 md:px-6 py-6 md:py-10 space-y-6">
       <Breadcrumbs items={[{ label: t.nav.shop, path: '/shop' }, { label: t.checkout.title }]} />
 
       {/* Header & Step Indicator */}
@@ -999,38 +1026,22 @@ export const CartAndCheckoutPage: React.FC = () => {
               </div>
 
               <div className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-5 space-y-4">
-                {/* Pip Inside Customer Information Section: Sticky on mobile so it stays continuously visible while filling inputs */}
-                {showPipCheckout && (
-                  <div className="lg:hidden sticky top-[62px] z-20 -mx-1 px-3.5 py-2.5 rounded-xl bg-[#F0F7FF]/95 backdrop-blur-md border border-[#CFE0F5] flex items-center gap-3 shadow-xs">
-                    <PipRobotCompanion
-                      expression={pipExpression}
-                      gazeX={pipGazeX}
-                      gazeY={pipGazeY}
-                      antennaState={resolvedPipAntenna}
-                      headMotion={pipMotion}
-                      motionNonce={pipMotionNonce}
-                      size="xs"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
-                        <Sparkles className="w-3 h-3" />
-                        <span>Pip · {lang === 'bn' ? 'গ্রাহক তথ্য যাচাই' : 'Order Info Guide'}</span>
-                      </div>
-                      <p
-                        className={`text-xs font-medium mt-0.5 leading-snug line-clamp-2 ${
-                          pipTone === 'error'
-                            ? 'text-red-700'
-                            : pipTone === 'success'
-                            ? 'text-emerald-800'
-                            : 'text-[#334155]'
-                        }`}
-                      >
-                        {pipMessage ||
-                          (lang === 'bn'
-                            ? 'নাম, মোবাইল নম্বর ও ডেলিভারি ঠিকানা দিন।'
-                            : 'Fill in your name, BD mobile & delivery address.')}
-                      </p>
+                {showPipCheckout && pipMessage && (
+                  <div className="lg:hidden rounded-xl bg-[#F0F7FF]/95 border border-[#CFE0F5] px-3.5 py-2.5">
+                    <div className="text-[11px] font-semibold text-[#1677FF]">
+                      DHR Bot · {lang === 'bn' ? 'গ্রাহক তথ্য যাচাই' : 'Order Info Guide'}
                     </div>
+                    <p
+                      className={`text-xs font-medium mt-0.5 leading-snug ${
+                        pipTone === 'error'
+                          ? 'text-red-700'
+                          : pipTone === 'success'
+                          ? 'text-emerald-800'
+                          : 'text-[#334155]'
+                      }`}
+                    >
+                      {pipMessage}
+                    </p>
                   </div>
                 )}
 
@@ -1579,35 +1590,24 @@ export const CartAndCheckoutPage: React.FC = () => {
               </div>
 
               {showPipCheckout && (
-                <div className="lg:hidden rounded-xl bg-[#F0F7FF] border border-[#CFE0F5] px-3.5 py-2.5 flex items-center gap-3">
-                  <PipRobotCompanion
-                    expression={pipExpression}
-                    gazeX={pipGazeX}
-                    gazeY={pipGazeY}
-                    antennaState={resolvedPipAntenna}
-                    headMotion={pipMotion}
-                    motionNonce={pipMotionNonce}
-                    size="xs"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
-                      Pip · {lang === 'bn' ? 'অর্ডার কনফার্মেশন' : 'Order Confirmation'}
-                    </div>
-                    <p
-                      className={`text-xs font-medium mt-0.5 leading-snug ${
-                        pipTone === 'error'
-                          ? 'text-red-700'
-                          : pipTone === 'success'
-                          ? 'text-emerald-800'
-                          : 'text-[#334155]'
-                      }`}
-                    >
-                      {pipMessage ||
-                        (lang === 'bn'
-                          ? 'তথ্য যাচাই শেষ — এখন অর্ডার কনফার্ম করুন।'
-                          : 'All details verified — ready to place order.')}
-                    </p>
+                <div className="lg:hidden rounded-xl bg-[#F0F7FF] border border-[#CFE0F5] px-3.5 py-2.5">
+                  <div className="text-[11px] font-semibold text-[#1677FF]">
+                    DHR Bot · {lang === 'bn' ? 'অর্ডার কনফার্মেশন' : 'Order Confirmation'}
                   </div>
+                  <p
+                    className={`text-xs font-medium mt-0.5 leading-snug ${
+                      pipTone === 'error'
+                        ? 'text-red-700'
+                        : pipTone === 'success'
+                        ? 'text-emerald-800'
+                        : 'text-[#334155]'
+                    }`}
+                  >
+                    {pipMessage ||
+                      (lang === 'bn'
+                        ? 'তথ্য যাচাই শেষ — এখন অর্ডার কনফার্ম করুন।'
+                        : 'All details verified — ready to place order.')}
+                  </p>
                 </div>
               )}
 
@@ -1762,36 +1762,25 @@ export const CartAndCheckoutPage: React.FC = () => {
         {/* Right Column: Sticky Pip Companion Card (Desktop) + Live Order Summary */}
         <aside className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
           {showPipCheckout && (
-            <div className="hidden lg:flex rounded-2xl bg-gradient-to-br from-[#F0F7FF] via-white to-[#EEF5FC] border border-[#D4E4F7] p-4 items-center gap-4 shadow-xs">
-              <PipRobotCompanion
-                expression={pipExpression}
-                gazeX={pipGazeX}
-                gazeY={pipGazeY}
-                antennaState={resolvedPipAntenna}
-                headMotion={pipMotion}
-                motionNonce={pipMotionNonce}
-                size="sm"
-              />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1677FF]">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Pip · {lang === 'bn' ? 'স্মার্ট চেকআউট' : 'Smart Validation'}</span>
-                </div>
-                <p
-                  className={`text-xs font-medium leading-relaxed ${
-                    pipTone === 'error'
-                      ? 'text-red-700'
-                      : pipTone === 'success'
-                      ? 'text-emerald-800'
-                      : 'text-[#334155]'
-                  }`}
-                >
-                  {pipMessage ||
-                    (lang === 'bn'
-                      ? 'সঠিক নাম, বাংলাদেশী মোবাইল নম্বর ও ডেলিভারি ঠিকানা দিলে আমি যাচাই করে দিচ্ছি।'
-                      : 'Pip verifies your name, BD mobile number, and delivery address in real time.')}
-                </p>
+            <div className="hidden lg:block rounded-2xl bg-gradient-to-br from-[#F0F7FF] via-white to-[#EEF5FC] border border-[#D4E4F7] p-4 space-y-1 shadow-xs">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#1677FF]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>DHR Bot · {lang === 'bn' ? 'স্মার্ট চেকআউট' : 'Smart Validation'}</span>
               </div>
+              <p
+                className={`text-xs font-medium leading-relaxed ${
+                  pipTone === 'error'
+                    ? 'text-red-700'
+                    : pipTone === 'success'
+                    ? 'text-emerald-800'
+                    : 'text-[#334155]'
+                }`}
+              >
+                {pipMessage ||
+                  (lang === 'bn'
+                    ? 'সঠিক নাম, বাংলাদেশী মোবাইল নম্বর ও ডেলিভারি ঠিকানা দিলে আমি যাচাই করে দিচ্ছি।'
+                    : 'DHR Bot verifies your name, BD mobile number, and delivery address in real time.')}
+              </p>
             </div>
           )}
 

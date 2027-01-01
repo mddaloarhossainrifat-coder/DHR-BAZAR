@@ -16,6 +16,11 @@ import { createRequestId, logApiFailure } from './server/apiRuntime.js';
 import { handleCustomerLogin, handleCustomerRegister } from './server/customerAuth.js';
 import { buildServerHealthPayload } from './server/envConfig.js';
 import { ApiHttpError } from './server/firebaseAuthVerify.js';
+import {
+  getPushAndEmailConfigStatus,
+  handleNewOrderEmailNotify,
+  handleSendOrderPush,
+} from './server/orderNotifications.js';
 import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed.js';
 
 // Load local .env.local / .env when running locally without overriding platform-injected secrets
@@ -196,6 +201,43 @@ async function startServer() {
       'AIRA proactive check-in failed.',
       'AI_PROACTIVE_FAILED',
       () => handleAiProactiveCheckIn(req.headers.authorization, req.body || {})
+    )
+  );
+
+  app.get('/api/push/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getPushAndEmailConfigStatus());
+  });
+
+  app.post('/api/orders/notify-new', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/orders/notify-new',
+      'Failed to send new order email notification.',
+      'ORDER_EMAIL_NOTIFY_FAILED',
+      () => {
+        const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
+        const host = req.get('host');
+        const origin = host ? `${proto}://${host}` : undefined;
+        return handleNewOrderEmailNotify(req.body || {}, origin);
+      }
+    )
+  );
+
+  app.post('/api/orders/send-push', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/orders/send-push',
+      'Failed to send order push notification.',
+      'ORDER_PUSH_SEND_FAILED',
+      () => {
+        const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
+        const host = req.get('host');
+        const origin = host ? `${proto}://${host}` : undefined;
+        return handleSendOrderPush(req.headers.authorization, req.body || {}, origin);
+      }
     )
   );
 

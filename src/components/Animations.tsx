@@ -510,8 +510,16 @@ export const DeliveryTruckAnim: React.FC<{ className?: string }> = ({ className 
         <rect x="34" y="14" width="66" height="32" rx="4" fill="var(--dhr-surface)" stroke="currentColor" strokeWidth="2" />
         <path d="M100 22H122L134 34V46H100V22Z" fill="var(--dhr-card)" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
         <path d="M106 26H119L127 34H106V26Z" fill="currentColor" fillOpacity="0.16" />
-        <circle cx="52" cy="48" r="6" fill="var(--dhr-canvas)" stroke="currentColor" strokeWidth="2.5" />
-        <circle cx="118" cy="48" r="6" fill="var(--dhr-canvas)" stroke="currentColor" strokeWidth="2.5" />
+        <g className="dhr-anim-truck-wheel">
+          <circle cx="52" cy="48" r="6" fill="var(--dhr-canvas)" stroke="currentColor" strokeWidth="2.5" />
+          <line x1="52" y1="43" x2="52" y2="53" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          <line x1="47" y1="48" x2="57" y2="48" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+        </g>
+        <g className="dhr-anim-truck-wheel">
+          <circle cx="118" cy="48" r="6" fill="var(--dhr-canvas)" stroke="currentColor" strokeWidth="2.5" />
+          <line x1="118" y1="43" x2="118" y2="53" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          <line x1="113" y1="48" x2="123" y2="48" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+        </g>
         <text x="48" y="34" fill="currentColor" fontSize="9" fontWeight="700" fontFamily="Plus Jakarta Sans, sans-serif">
           DHR BAZAR
         </text>
@@ -618,7 +626,7 @@ export const OrderProgressTrack: React.FC<{
           }}
           aria-hidden="true"
         >
-          <Truck className="w-4 h-4 animate-pulse" />
+          <Truck className="w-4 h-4 dhr-icon dhr-icon-truck" />
         </div>
         <div className="relative h-2.5 rounded-full bg-[var(--dhr-surface)] overflow-hidden border border-[var(--dhr-border)]">
           <div

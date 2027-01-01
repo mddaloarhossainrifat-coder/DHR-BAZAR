@@ -19,7 +19,82 @@ export type TrackingIconKey =
   | 'check_circle'
   | 'clock'
   | 'rotate_ccw'
-  | 'sparkles';
+  | 'sparkles'
+  | 'box'
+  | 'send'
+  | 'warehouse'
+  | 'building'
+  | 'navigation'
+  | 'alert_triangle'
+  | 'cloud_rain'
+  | 'traffic'
+  | 'wrench'
+  | 'pause'
+  | 'user_x'
+  | 'map_pin_alert'
+  | 'calendar'
+  | 'rotate_cw'
+  | 'x_circle'
+  | 'shield_check'
+  | 'layers'
+  | 'flag';
+
+export interface CustomOrderStatus {
+  id: string;
+  key: string;
+  nameEn: string;
+  nameBn: string;
+  descriptionEn?: string;
+  descriptionBn?: string;
+  color: string;
+  iconKey: TrackingIconKey;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RiderInfo {
+  name?: string;
+  phone?: string;
+  note?: string;
+  updatedAtIso?: string;
+}
+
+export interface OrderCustomMessage {
+  id: string;
+  message: string;
+  createdAtIso: string;
+  updatedBy?: string;
+}
+
+export interface OrderTrackingItemSummary {
+  productId: string;
+  nameEn: string;
+  nameBn: string;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+  image?: string;
+}
+
+export interface OrderPushLog {
+  id: string;
+  orderId: string;
+  trackingId: string;
+  eventId: string;
+  title: string;
+  message: string;
+  sentCount: number;
+  failedCount: number;
+  expiredRemoved: number;
+  totalSubscribers: number;
+  provider: string;
+  sentByUid: string;
+  sentByName?: string;
+  createdAt?: unknown;
+  createdAtIso: string;
+}
 
 export interface TrackingStatusTemplate {
   id: string;
@@ -157,6 +232,13 @@ export interface OrderItem {
 export interface OrderStatusStep {
   status: OrderStatus;
   timestamp: string;
+  labelEn?: string;
+  labelBn?: string;
+  descriptionEn?: string;
+  descriptionBn?: string;
+  color?: string;
+  customMessage?: string;
+  updatedBy?: string;
   noteEn?: string;
   noteBn?: string;
   destinationEn?: string;
@@ -167,6 +249,8 @@ export interface OrderStatusStep {
 export interface Order {
   id: string;
   trackingId: string;
+  trackingToken?: string;
+  trackingUrl?: string;
   userId?: string;
   isGuest: boolean;
   customerName: string;
@@ -201,8 +285,14 @@ export interface Order {
   paymentMethod: 'COD';
   paymentStatus?: 'Pending' | 'Paid' | 'Unpaid' | 'Refunded';
   status: OrderStatus;
+  statusColor?: string;
+  statusDescriptionEn?: string;
+  statusDescriptionBn?: string;
   customStatusLabelEn?: string;
   customStatusLabelBn?: string;
+  customMessage?: string;
+  customMessages?: OrderCustomMessage[];
+  riderInfo?: RiderInfo;
   destinationEn?: string;
   destinationBn?: string;
   iconKey?: TrackingIconKey;
@@ -216,15 +306,26 @@ export interface Order {
 export interface TrackingLookup {
   lookupKey: string;
   trackingId: string;
+  trackingToken?: string;
   orderId: string;
   division: string;
+  deliveryAreaSummary?: string;
   destinationEn?: string;
   destinationBn?: string;
   itemCount: number;
   total: number;
+  orderDateIso?: string;
+  itemsSummary?: OrderTrackingItemSummary[];
   status: OrderStatus;
+  statusColor?: string;
+  statusDescriptionEn?: string;
+  statusDescriptionBn?: string;
   customStatusLabelEn?: string;
   customStatusLabelBn?: string;
+  customMessage?: string;
+  riderName?: string;
+  riderPhone?: string;
+  riderNote?: string;
   iconKey?: TrackingIconKey;
   carrierName?: string;
   estimatedDelivery?: string;
@@ -792,9 +893,16 @@ export interface MenuDesignSettings {
 export type PipExpression =
   | 'idle'
   | 'blink'
+  | 'greeting'
+  | 'wink'
+  | 'curious'
   | 'looking'
   | 'read'
   | 'happy'
+  | 'sad'
+  | 'angry'
+  | 'excited'
+  | 'waving'
   | 'success'
   | 'love'
   | 'heart'

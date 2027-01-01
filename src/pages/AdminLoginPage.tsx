@@ -10,9 +10,11 @@ import {
   signInWithGooglePopup,
 } from '../firebase';
 import { ActionButtonLoader } from '../components/BrandedLoader';
+import { useRobotCompanion } from '../context/RobotCompanionContext';
 
 export const AdminLoginPage: React.FC = () => {
   const { lang, navigate, user, authReady, adminAccount, refreshAdminSession } = useStore();
+  const { updateRobotState, resetRobotState } = useRobotCompanion();
   const t = useT(lang);
 
   const [tab, setTab] = useState<'google' | 'mobile'>('google');
@@ -20,6 +22,21 @@ export const AdminLoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    updateRobotState({
+      active: true,
+      source: 'login',
+      expression: loading ? 'loading' : errorMsg ? 'confused' : 'idle',
+      message: errorMsg || '',
+      tone: errorMsg ? 'error' : 'neutral',
+      antennaState: loading ? 'active' : errorMsg ? 'error' : 'neutral',
+    });
+  }, [loading, errorMsg, updateRobotState]);
+
+  useEffect(() => {
+    return () => resetRobotState('login');
+  }, [resetRobotState]);
 
   useEffect(() => {
     if (adminAccount) {

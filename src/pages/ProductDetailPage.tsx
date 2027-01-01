@@ -215,7 +215,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-5 md:py-10 space-y-8 min-w-0 overflow-x-clip">
+    <main className="dhr-container px-3 sm:px-4 md:px-6 py-5 md:py-10 space-y-8 min-w-0 overflow-x-clip">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Breadcrumbs
           items={[
@@ -476,7 +476,9 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               className="h-12 px-4 rounded-xl border border-[var(--dhr-border)] flex items-center gap-1.5 text-xs font-semibold hover:bg-[var(--dhr-surface)] cursor-pointer"
             >
               <Heart
-                className={`w-4 h-4 ${isWishlisted ? 'fill-red-600 text-red-600' : ''}`}
+                className={`w-4 h-4 dhr-icon dhr-icon-heart ${
+                  isWishlisted ? 'fill-red-600 text-red-600 dhr-anim-heart-pop' : ''
+                }`}
               />
               <span>{isWishlisted ? t.product.saved : t.product.save}</span>
             </button>

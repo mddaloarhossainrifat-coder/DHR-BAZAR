@@ -51,7 +51,7 @@ export const Footer: React.FC = () => {
           : ''
       }`}
     >
-      <div className="relative z-10 max-w-7xl mx-auto px-4 md:px-6 py-10 md:py-12">
+      <div className="relative z-10 dhr-container px-4 md:px-6 py-10 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[var(--dhr-border)]">
           {/* Brand & Bio + Social Channels */}
           <div className="md:col-span-4 space-y-3 min-w-0">
@@ -281,7 +281,7 @@ export const Footer: React.FC = () => {
                 )}
                 {(contact.addressBn || contact.addressEn) && (
                   <li className="flex items-start gap-2.5">
-                    <MapPin className="w-4 h-4 text-[var(--dhr-accent)] shrink-0 mt-0.5" />
+                    <MapPin className="w-4 h-4 text-[var(--dhr-accent)] shrink-0 mt-0.5 dhr-icon dhr-icon-pin" />
                     <span className="text-[var(--dhr-muted)]">
                       {lang === 'bn' ? contact.addressBn : contact.addressEn}
                     </span>

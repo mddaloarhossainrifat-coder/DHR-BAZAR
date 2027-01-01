@@ -1105,7 +1105,7 @@ export const HomePage: React.FC = () => {
               <div className="bg-[var(--dhr-canvas)] p-3 sm:p-5 border-t border-black/5">
                 <div
                   data-dhr-size-grid="quickDeal"
-                  className="flex md:grid md:grid-cols-3 lg:grid-cols-4 gap-3.5 md:gap-4 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 snap-x snap-mandatory"
+                  className="flex md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 md:gap-4 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 snap-x snap-mandatory"
                 >
                   {items.map((product) => (
                     <div
@@ -1196,7 +1196,7 @@ export const HomePage: React.FC = () => {
                   className={
                     isCarousel
                       ? 'flex gap-3 sm:gap-3.5 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory'
-                      : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-4'
+                      : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5 md:gap-4'
                   }
                 >
                   {displayItems.map((product) => (
@@ -1516,7 +1516,7 @@ export const HomePage: React.FC = () => {
   };
 
   return (
-    <main className={`min-w-0 w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 md:pt-6 pb-8 overflow-x-clip ${spacingClass}`}>
+    <main className={`min-w-0 dhr-container px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 md:pt-6 pb-8 overflow-x-clip ${spacingClass}`}>
       {orderedBuilderSections.map((sec) => wrapPreviewSelectable(sec, renderBuilderSection(sec)))}
     </main>
   );

@@ -1188,7 +1188,7 @@ export const CategoryGridSkeleton: React.FC = () => (
 );
 
 export const ProductDetailSkeleton: React.FC = () => (
-  <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 space-y-6" aria-hidden="true">
+  <main className="dhr-container px-3 sm:px-4 py-6 sm:py-8 space-y-6" aria-hidden="true">
     <div className="h-4 w-48 rounded skeleton-shimmer" />
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
       <div className="lg:col-span-6 space-y-3">
@@ -1218,7 +1218,7 @@ export const ProductDetailSkeleton: React.FC = () => (
 );
 
 export const CartPageSkeleton: React.FC = () => (
-  <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 space-y-6" aria-hidden="true">
+  <main className="dhr-container px-3 sm:px-4 py-6 sm:py-8 space-y-6" aria-hidden="true">
     <div className="h-7 w-52 rounded skeleton-shimmer" />
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <div className="lg:col-span-7 space-y-4">

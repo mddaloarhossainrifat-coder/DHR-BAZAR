@@ -1,32 +1,65 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
+  Bike,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Edit3,
+  ExternalLink,
+  Link2,
   Mail,
   MapPin,
   MessageCircle,
+  MessageSquarePlus,
   Package,
   Phone,
+  Plus,
   Printer,
+  Send,
+  Share2,
   Truck,
   User,
   X,
   XCircle,
 } from 'lucide-react';
-import { Language, Order, OrderStatus } from '../../types';
-import { toEpochMs } from '../../services/firestoreService';
+import { CustomOrderStatus, Language, Order, OrderStatus } from '../../types';
+import {
+  buildTrackingShareTemplates,
+  buildTrackingUrl,
+  ORDER_STATUS_CATALOG,
+  ORDER_STATUS_CATEGORY_LABELS,
+  OrderStatusCategory,
+  OrderStatusDefinition,
+  resolveHistoryStepMeta,
+  resolveOrderStatusMeta,
+} from '../../data/orderStatuses';
+import {
+  ensureOrderTrackingLinkAdmin,
+  sendOrderCustomMessageAdmin,
+  sendOrderPushNotificationAdmin,
+  subscribeCustomOrderStatuses,
+  toEpochMs,
+  updateOrderRiderAdmin,
+  updateOrderStatusAdmin,
+} from '../../services/firestoreService';
+import { TrackingStepIcon } from '../../components/TrackingIcon';
+import { CustomStatusModal } from './CustomStatusModal';
+import { OrderNotificationPanel } from './OrderNotificationPanel';
 
 interface AdminOrderDetailsDrawerProps {
   order: Order;
   lang: Language;
+  adminName?: string;
   onClose: () => void;
   onChangeStatus: (order: Order, nextStatus: OrderStatus) => Promise<void> | void;
   onPrintInvoice: (order: Order) => void;
   onEditOrder: (order: Order) => void;
   onOpenTrackingModal: (order: Order) => void;
   onCopyText: (value: string, label: string) => void;
+  onToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 function formatFullDateTime(val: unknown, lang: Language): string {
@@ -38,35 +71,75 @@ function formatFullDateTime(val: unknown, lang: Language): string {
   });
 }
 
-function getStatusBadgeClass(status: OrderStatus): string {
-  switch (status) {
-    case 'Delivered':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    case 'Cancelled':
-    case 'Returned':
-      return 'bg-red-50 text-red-700 border-red-200';
-    case 'Shipped to Courier':
-      return 'bg-sky-50 text-sky-700 border-sky-200';
-    case 'Packaging in Progress':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
-    case 'Confirmed':
-      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-    default:
-      return 'bg-[var(--dhr-surface)] text-[var(--dhr-ink)] border-[var(--dhr-border)]';
-  }
-}
-
 export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = ({
   order,
   lang,
+  adminName = 'Store Admin',
   onClose,
-  onChangeStatus,
   onPrintInvoice,
   onEditOrder,
   onOpenTrackingModal,
   onCopyText,
+  onToast,
 }) => {
+  const notify = (msg: string, type: 'success' | 'error' | 'info' = 'info') => {
+    if (onToast) onToast(msg, type);
+    else onCopyText(msg, type);
+  };
+
+  const [customStatuses, setCustomStatuses] = useState<CustomOrderStatus[]>([]);
+  const [showAllStatuses, setShowAllStatuses] = useState(false);
+  const [showCustomStatusModal, setShowCustomStatusModal] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [sendPushOnUpdate, setSendPushOnUpdate] = useState(false);
+
+  // Custom Order Update Message
+  const [customMessageInput, setCustomMessageInput] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
+
+  // Rider Info
+  const [riderName, setRiderName] = useState(order.riderInfo?.name || '');
+  const [riderPhone, setRiderPhone] = useState(order.riderInfo?.phone || '');
+  const [riderNote, setRiderNote] = useState(order.riderInfo?.note || '');
+  const [savingRider, setSavingRider] = useState(false);
+
+  // Tracking Token (live state so legacy backfill updates immediately)
+  const [liveToken, setLiveToken] = useState(order.trackingToken || '');
+  const [generatingLink, setGeneratingLink] = useState(false);
+
+  useEffect(() => {
+    setRiderName(order.riderInfo?.name || '');
+    setRiderPhone(order.riderInfo?.phone || '');
+    setRiderNote(order.riderInfo?.note || '');
+    setLiveToken(order.trackingToken || '');
+  }, [order.id, order.trackingToken, order.riderInfo?.name, order.riderInfo?.phone, order.riderInfo?.note]);
+
+  useEffect(() => {
+    const unsub = subscribeCustomOrderStatuses(setCustomStatuses);
+    return () => unsub();
+  }, []);
+
+  const currentMeta = useMemo(
+    () =>
+      resolveOrderStatusMeta(order.status, customStatuses, {
+        labelEn: order.customStatusLabelEn,
+        labelBn: order.customStatusLabelBn,
+        descriptionEn: order.statusDescriptionEn,
+        descriptionBn: order.statusDescriptionBn,
+        color: order.statusColor,
+        iconKey: order.iconKey,
+      }),
+    [
+      order.status,
+      order.customStatusLabelEn,
+      order.customStatusLabelBn,
+      order.statusDescriptionEn,
+      order.statusDescriptionBn,
+      order.statusColor,
+      order.iconKey,
+      customStatuses,
+    ]
+  );
 
   const digitsPhone = (order.phone || '').replace(/\D/g, '');
   const waNumber = digitsPhone.startsWith('880')
@@ -74,6 +147,15 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
     : digitsPhone.startsWith('0')
     ? `88${digitsPhone}`
     : digitsPhone;
+
+  const activeTrackingUrl = liveToken
+    ? buildTrackingUrl(liveToken)
+    : `${typeof window !== 'undefined' ? window.location.origin : 'https://dhr-bazar.vercel.app'}/track?id=${encodeURIComponent(order.trackingId)}`;
+
+  const shareTemplates = useMemo(
+    () => buildTrackingShareTemplates(order, activeTrackingUrl),
+    [order, activeTrackingUrl]
+  );
 
   const fullAddressParts = [
     order.detailedAddress,
@@ -91,59 +173,184 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
     order.country || 'Bangladesh',
   ].filter(Boolean);
 
-  const handleActionStatus = async (status: OrderStatus) => {
+  const handleApplyStatus = async (params: {
+    key: OrderStatus;
+    labelEn: string;
+    labelBn: string;
+    descriptionEn?: string;
+    descriptionBn?: string;
+    color: string;
+    iconKey: Order['iconKey'];
+    defaultHubEn?: string;
+    defaultHubBn?: string;
+  }) => {
     if (updatingStatus) return;
-    setUpdatingStatus(status);
+    setUpdatingStatus(params.key);
     try {
-      await onChangeStatus(order, status);
+      const attachedMsg = customMessageInput.trim();
+      await updateOrderStatusAdmin(order, params.key, {
+        customStatusLabelEn: params.labelEn,
+        customStatusLabelBn: params.labelBn,
+        statusColor: params.color,
+        statusDescriptionEn: params.descriptionEn || '',
+        statusDescriptionBn: params.descriptionBn || params.descriptionEn || '',
+        iconKey: params.iconKey,
+        destinationEn: params.defaultHubEn || order.destinationEn,
+        destinationBn: params.defaultHubBn || order.destinationBn,
+        customMessage: attachedMsg || undefined,
+        updatedBy: adminName,
+      });
+
+      if (attachedMsg) setCustomMessageInput('');
+      notify(
+        lang === 'bn'
+          ? `অর্ডার #${order.id} আপডেট হয়েছে: ${params.labelBn || params.labelEn}`
+          : `Order #${order.id} updated to ${params.labelEn}`,
+        'success'
+      );
+
+      if (sendPushOnUpdate) {
+        try {
+          const pushRes = await sendOrderPushNotificationAdmin({
+            orderId: order.id,
+            trackingId: order.trackingId,
+            trackingToken: liveToken || order.trackingToken,
+            title: `Order #${order.id} — ${params.labelBn || params.labelEn}`,
+            message:
+              attachedMsg ||
+              params.descriptionBn ||
+              params.descriptionEn ||
+              `Your order status is now ${params.labelEn}.`,
+            eventId: `status_${params.key}_${Date.now()}`,
+          });
+          if (!pushRes.configured) {
+            notify(
+              lang === 'bn'
+                ? 'স্ট্যাটাস সেভ হয়েছে, তবে Push কনফিগার করা হয়নি (VAPID key নেই)।'
+                : 'Status saved, but Push is not configured yet (VAPID keys missing).',
+              'info'
+            );
+          } else if (pushRes.sentCount > 0) {
+            notify(
+              lang === 'bn'
+                ? `${pushRes.sentCount}টি ডিভাইসে Push পাঠানো হয়েছে।`
+                : `Push sent to ${pushRes.sentCount} device(s).`,
+              'success'
+            );
+          }
+        } catch {
+          notify(
+            lang === 'bn'
+              ? 'স্ট্যাটাস সেভ হয়েছে, তবে Push পাঠানো যায়নি।'
+              : 'Status saved, but Push notification failed.',
+            'info'
+          );
+        }
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update status.', 'error');
     } finally {
       setUpdatingStatus(null);
     }
   };
 
-  const quickActions: {
-    status: OrderStatus;
-    labelEn: string;
-    labelBn: string;
-    icon: React.ReactNode;
-    className: string;
-  }[] = [
-    {
-      status: 'Confirmed',
-      labelEn: 'Confirm Order',
-      labelBn: 'কনফার্ম করুন',
-      icon: <CheckCircle2 className="w-3.5 h-3.5" />,
-      className: 'bg-indigo-600 text-white hover:bg-indigo-700',
-    },
-    {
-      status: 'Packaging in Progress',
-      labelEn: 'Processing',
-      labelBn: 'প্রসেসিং',
-      icon: <Package className="w-3.5 h-3.5" />,
-      className: 'bg-amber-600 text-white hover:bg-amber-700',
-    },
-    {
-      status: 'Shipped to Courier',
-      labelEn: 'Mark as Shipped',
-      labelBn: 'শিপড করুন',
-      icon: <Truck className="w-3.5 h-3.5" />,
-      className: 'bg-sky-600 text-white hover:bg-sky-700',
-    },
-    {
-      status: 'Delivered',
-      labelEn: 'Mark as Delivered',
-      labelBn: 'ডেলিভার্ড',
-      icon: <CheckCircle2 className="w-3.5 h-3.5" />,
-      className: 'bg-emerald-600 text-white hover:bg-emerald-700',
-    },
-    {
-      status: 'Cancelled',
-      labelEn: 'Cancel Order',
-      labelBn: 'বাতিল করুন',
-      icon: <XCircle className="w-3.5 h-3.5" />,
-      className: 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100',
-    },
-  ];
+  const handleSendCustomMessage = async () => {
+    const clean = customMessageInput.trim();
+    if (!clean || sendingMessage) return;
+    setSendingMessage(true);
+    try {
+      await sendOrderCustomMessageAdmin(order, clean, {
+        attachToTimeline: true,
+        updatedBy: adminName,
+      });
+      setCustomMessageInput('');
+      notify(
+        lang === 'bn'
+          ? 'কাস্টম মেসেজ ট্র্যাকিং পেজে যুক্ত হয়েছে।'
+          : 'Custom update message published to Tracking Page.',
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to send message.', 'error');
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
+  const handleSaveRider = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingRider) return;
+    setSavingRider(true);
+    try {
+      await updateOrderRiderAdmin(order, {
+        name: riderName,
+        phone: riderPhone,
+        note: riderNote,
+      });
+      notify(
+        lang === 'bn'
+          ? 'রাইডারের তথ্য সংরক্ষিত হয়েছে এবং ট্র্যাকিং পেজে দেখানো হবে।'
+          : 'Rider information saved and synced to Tracking Page.',
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to save rider info.', 'error');
+    } finally {
+      setSavingRider(false);
+    }
+  };
+
+  const handleGenerateTrackingLink = async () => {
+    if (generatingLink) return;
+    setGeneratingLink(true);
+    try {
+      const res = await ensureOrderTrackingLinkAdmin(order);
+      setLiveToken(res.trackingToken);
+      onCopyText(res.trackingUrl, lang === 'bn' ? 'ইউনিক ট্র্যাকিং লিংক' : 'Unique tracking link');
+      notify(
+        lang === 'bn'
+          ? 'ইউনিক সিকিউর ট্র্যাকিং লিংক তৈরি ও কপি হয়েছে!'
+          : 'Unique secure tracking link generated and copied!',
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to generate tracking link.', 'error');
+    } finally {
+      setGeneratingLink(false);
+    }
+  };
+
+  const handleShareNative = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `DHR Bazar Order #${order.id}`,
+          text: shareTemplates.smsBn,
+          url: activeTrackingUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share unsupported; fall back to copy
+      }
+    }
+    onCopyText(activeTrackingUrl, lang === 'bn' ? 'ট্র্যাকিং লিংক' : 'Tracking link');
+  };
+
+  // Core 5 quick actions preserving EXACT screenshot colors:
+  // Confirm: Purple, Processing: Orange, Shipped: Sky Blue, Delivered: Green, Cancelled: Light Red
+  const quickActionDefs: OrderStatusDefinition[] = ORDER_STATUS_CATALOG.filter(
+    (s) => s.isQuickAction
+  );
+
+  const groupedStatuses = useMemo(() => {
+    const orderCats: OrderStatusCategory[] = ['fulfillment', 'transit', 'delay', 'exception'];
+    return orderCats.map((cat) => ({
+      cat,
+      items: ORDER_STATUS_CATALOG.filter((s) => s.category === cat),
+    }));
+  }, []);
+
+  const activeCustomStatuses = customStatuses.filter((c) => c.isActive);
 
   return (
     <div
@@ -155,7 +362,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
         aria-modal="true"
         aria-label={`Order ${order.id} Details`}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl h-full bg-[var(--dhr-canvas)] border-l border-[var(--dhr-border)] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-3xl h-full bg-[var(--dhr-canvas)] border-l border-[var(--dhr-border)] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Sticky Header */}
         <div className="px-5 py-4 border-b border-[var(--dhr-border)] bg-[var(--dhr-card)] flex items-start justify-between gap-3 shrink-0">
@@ -163,20 +370,56 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display text-lg font-bold font-mono-tabular">#{order.id}</h2>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getStatusBadgeClass(
-                  order.status
-                )}`}
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1"
+                style={{
+                  backgroundColor: currentMeta.bgColor,
+                  borderColor: currentMeta.borderColor,
+                  color: currentMeta.textColor,
+                }}
               >
-                {lang === 'bn' && order.customStatusLabelBn
-                  ? order.customStatusLabelBn
-                  : order.customStatusLabelEn || order.status}
+                <TrackingStepIcon iconKey={currentMeta.iconKey} className="w-3 h-3" />
+                <span>{lang === 'bn' ? currentMeta.labelBn : currentMeta.labelEn}</span>
               </span>
             </div>
+
             <div className="text-xs text-[var(--dhr-muted)] flex flex-wrap items-center gap-x-3 gap-y-0.5">
               <span className="font-mono-tabular">Tracking: {order.trackingId}</span>
               <span>{formatFullDateTime(order.createdAt, lang)}</span>
             </div>
+
+            {/* Compact "অর্ডার ট্র্যাক করুন" link directly under Tracking ID */}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <a
+                href={activeTrackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-semibold text-violet-700 hover:text-violet-900 hover:underline inline-flex items-center gap-1"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>{lang === 'bn' ? 'অর্ডার ট্র্যাক করুন' : 'Track Order Live'}</span>
+              </a>
+              {!liveToken && (
+                <button
+                  type="button"
+                  disabled={generatingLink}
+                  onClick={() => void handleGenerateTrackingLink()}
+                  className="text-[11px] font-semibold text-sky-700 hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Link2 className="w-3 h-3" />
+                  <span>
+                    {generatingLink
+                      ? lang === 'bn'
+                        ? 'তৈরি হচ্ছে...'
+                        : 'Generating...'
+                      : lang === 'bn'
+                      ? 'ইউনিক সিকিউর লিংক তৈরি করুন'
+                      : 'Generate Unique Link'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
+
           <button
             type="button"
             onClick={onClose}
@@ -189,37 +432,297 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* D. ORDER ACTIONS */}
-          <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
-              {lang === 'bn' ? 'অর্ডার অ্যাকশনসমূহ' : 'Order Actions'}
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {quickActions.map((act) => {
-                const isCurrent = order.status === act.status;
+          {/* 1. ORDER ACTIONS (Core 5 + All 26 Statuses + Custom Creator + Custom Message) */}
+          <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
+                {lang === 'bn' ? 'অর্ডার অ্যাকশনসমূহ' : 'Order Actions'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCustomStatusModal(true)}
+                className="h-8 px-2.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-800 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-violet-100 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Create Custom Status</span>
+              </button>
+            </div>
+
+            {/* Preserved Core 5 Quick Buttons */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+              {quickActionDefs.map((act) => {
+                const isCancelled = act.key === 'Cancelled';
+                const isCurrent =
+                  order.status === act.key ||
+                  (act.aliases && act.aliases.includes(order.status));
+                const shortBn =
+                  act.key === 'Order Confirmed'
+                    ? 'কনফার্ম করুন'
+                    : act.key === 'Processing'
+                    ? 'প্রসেসিং'
+                    : act.key === 'Shipped'
+                    ? 'শিপড করুন'
+                    : act.key === 'Successfully Delivered'
+                    ? 'ডেলিভার্ড'
+                    : 'বাতিল করুন';
+                const shortEn =
+                  act.key === 'Order Confirmed'
+                    ? 'Confirm'
+                    : act.key === 'Processing'
+                    ? 'Processing'
+                    : act.key === 'Shipped'
+                    ? 'Shipped'
+                    : act.key === 'Successfully Delivered'
+                    ? 'Delivered'
+                    : 'Cancelled';
+
                 return (
                   <button
-                    key={act.status}
+                    key={act.key}
                     type="button"
-                    disabled={isCurrent || Boolean(updatingStatus)}
-                    onClick={() => handleActionStatus(act.status)}
-                    className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity disabled:opacity-45 cursor-pointer ${act.className}`}
+                    disabled={Boolean(updatingStatus)}
+                    onClick={() =>
+                      void handleApplyStatus({
+                        key: act.key,
+                        labelEn: act.labelEn,
+                        labelBn: act.labelBn,
+                        descriptionEn: act.descriptionEn,
+                        descriptionBn: act.descriptionBn,
+                        color: act.color,
+                        iconKey: act.iconKey,
+                        defaultHubEn: act.defaultHubEn,
+                        defaultHubBn: act.defaultHubBn,
+                      })
+                    }
+                    style={
+                      isCancelled
+                        ? {
+                            backgroundColor: '#FEF2F2',
+                            borderColor: '#FECACA',
+                            color: '#DC2626',
+                          }
+                        : {
+                            backgroundColor: act.color,
+                            borderColor: act.color,
+                            color: '#FFFFFF',
+                          }
+                    }
+                    className={`h-9 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer ${
+                      isCurrent ? 'ring-2 ring-offset-1 ring-black/25' : ''
+                    }`}
                   >
-                    {act.icon}
+                    {act.key === 'Cancelled' ? (
+                      <XCircle className="w-3.5 h-3.5" />
+                    ) : act.key === 'Order Confirmed' || act.key === 'Successfully Delivered' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : act.key === 'Processing' ? (
+                      <Package className="w-3.5 h-3.5" />
+                    ) : (
+                      <Truck className="w-3.5 h-3.5" />
+                    )}
                     <span>
-                      {updatingStatus === act.status
+                      {updatingStatus === act.key
                         ? lang === 'bn'
-                          ? 'আপডেট হচ্ছে...'
+                          ? 'আপডেট...'
                           : 'Updating...'
                         : lang === 'bn'
-                        ? act.labelBn
-                        : act.labelEn}
+                        ? shortBn
+                        : shortEn}
                     </span>
                   </button>
                 );
               })}
             </div>
 
+            {/* Optional Auto Push Toggle + Expand All 26 Statuses */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAllStatuses((v) => !v)}
+                className="h-8 px-3 rounded-lg border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer"
+              >
+                {showAllStatuses ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {lang === 'bn'
+                    ? `সব অর্ডার স্ট্যাটাস দেখুন (২৬টি${activeCustomStatuses.length > 0 ? ` + ${activeCustomStatuses.length} কাস্টম` : ''})`
+                    : `All Order Statuses (26${activeCustomStatuses.length > 0 ? ` + ${activeCustomStatuses.length} Custom` : ''})`}
+                </span>
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--dhr-muted)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendPushOnUpdate}
+                  onChange={(e) => setSendPushOnUpdate(e.target.checked)}
+                  className="rounded"
+                />
+                <Bell className="w-3 h-3" />
+                <span>
+                  {lang === 'bn'
+                    ? 'আপডেটের সাথে Push পাঠান'
+                    : 'Auto-send Push on update'}
+                </span>
+              </label>
+            </div>
+
+            {/* Expanded Full 26 Status Grid + Custom Statuses */}
+            {showAllStatuses && (
+              <div className="space-y-3 pt-2 border-t border-[var(--dhr-border)]">
+                {groupedStatuses.map(({ cat, items }) => (
+                  <div key={cat} className="space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
+                      {lang === 'bn'
+                        ? ORDER_STATUS_CATEGORY_LABELS[cat].bn
+                        : ORDER_STATUS_CATEGORY_LABELS[cat].en}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                      {items.map((st) => {
+                        const isActive =
+                          order.status === st.key ||
+                          (st.aliases && st.aliases.includes(order.status));
+                        return (
+                          <button
+                            key={st.key}
+                            type="button"
+                            disabled={Boolean(updatingStatus)}
+                            onClick={() =>
+                              void handleApplyStatus({
+                                key: st.key,
+                                labelEn: st.labelEn,
+                                labelBn: st.labelBn,
+                                descriptionEn: st.descriptionEn,
+                                descriptionBn: st.descriptionBn,
+                                color: st.color,
+                                iconKey: st.iconKey,
+                                defaultHubEn: st.defaultHubEn,
+                                defaultHubBn: st.defaultHubBn,
+                              })
+                            }
+                            style={{
+                              backgroundColor: st.bgColor,
+                              borderColor: isActive ? st.color : st.borderColor,
+                              color: st.textColor,
+                            }}
+                            className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center gap-2 transition-all hover:brightness-95 disabled:opacity-50 cursor-pointer ${
+                              isActive ? 'ring-2 ring-offset-1 ring-black/15' : ''
+                            }`}
+                          >
+                            <TrackingStepIcon
+                              iconKey={st.iconKey}
+                              className="w-3.5 h-3.5 shrink-0"
+                            />
+                            <span className="truncate">
+                              {updatingStatus === st.key
+                                ? '...'
+                                : lang === 'bn'
+                                ? st.labelBn
+                                : st.labelEn}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
+                {activeCustomStatuses.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-dashed border-[var(--dhr-border)]">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-violet-700">
+                      {lang === 'bn' ? 'আপনার কাস্টম স্ট্যাটাসসমূহ' : 'Custom Statuses'}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                      {activeCustomStatuses.map((cst) => (
+                        <button
+                          key={cst.id}
+                          type="button"
+                          disabled={Boolean(updatingStatus)}
+                          onClick={() =>
+                            void handleApplyStatus({
+                              key: cst.key,
+                              labelEn: cst.nameEn,
+                              labelBn: cst.nameBn || cst.nameEn,
+                              descriptionEn: cst.descriptionEn,
+                              descriptionBn: cst.descriptionBn || cst.descriptionEn,
+                              color: cst.color,
+                              iconKey: cst.iconKey,
+                            })
+                          }
+                          style={{
+                            backgroundColor: `${cst.color}14`,
+                            borderColor: `${cst.color}55`,
+                            color: cst.color,
+                          }}
+                          className="px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center gap-2 hover:brightness-95 disabled:opacity-50 cursor-pointer"
+                        >
+                          <TrackingStepIcon
+                            iconKey={cst.iconKey}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
+                          <span className="truncate">
+                            {lang === 'bn' ? cst.nameBn || cst.nameEn : cst.nameEn}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Custom Order Update Message Composer */}
+            <div className="pt-3 border-t border-[var(--dhr-border)] space-y-2">
+              <label className="text-[11px] font-bold text-[var(--dhr-muted)] flex items-center gap-1.5">
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'bn'
+                    ? 'কাস্টমারের জন্য কাস্টম আপডেট মেসেজ (ঐচ্ছিক)'
+                    : 'Custom Order Update Message (Optional)'}
+                </span>
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={customMessageInput}
+                  onChange={(e) => setCustomMessageInput(e.target.value)}
+                  maxLength={600}
+                  placeholder={
+                    lang === 'bn'
+                      ? 'যেমন: বৃষ্টির কারণে ডেলিভারি আগামীকাল সকালে হবে...'
+                      : 'e.g. Delayed briefly due to rain, arriving tomorrow morning...'
+                  }
+                  className="flex-1 h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs focus:outline-none focus:border-[var(--dhr-accent)]"
+                />
+                <button
+                  type="button"
+                  disabled={!customMessageInput.trim() || sendingMessage}
+                  onClick={() => void handleSendCustomMessage()}
+                  className="h-9 px-3.5 rounded-xl bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {sendingMessage
+                      ? lang === 'bn'
+                        ? 'পাঠানো হচ্ছে...'
+                        : 'Saving...'
+                      : lang === 'bn'
+                      ? 'মেসেজ পাঠান'
+                      : 'Post Message'}
+                  </span>
+                </button>
+              </div>
+              {order.customMessage && (
+                <div className="text-[11px] p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                  <strong>{lang === 'bn' ? 'সর্বশেষ মেসেজ:' : 'Latest shown to customer:'}</strong>{' '}
+                  {order.customMessage}
+                </div>
+              )}
+            </div>
+
+            {/* Utility Action Row */}
             <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--dhr-border)]">
               <button
                 type="button"
@@ -235,7 +738,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                 className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>{lang === 'bn' ? 'নম্বর কপি' : 'Copy Customer Number'}</span>
+                <span>{lang === 'bn' ? 'নম্বর কপি' : 'Copy Number'}</span>
               </button>
               <a
                 href={`tel:${order.phone}`}
@@ -245,9 +748,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                 <span>{lang === 'bn' ? 'কল করুন' : 'Call Customer'}</span>
               </a>
               <a
-                href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-                  `Hello ${order.customerName}, regarding your DHR Bazar order #${order.id} (Tracking: ${order.trackingId}).`
-                )}`}
+                href={`https://wa.me/${waNumber}?text=${encodeURIComponent(shareTemplates.whatsappText)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="h-9 px-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-100"
@@ -261,7 +762,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                 className="h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--dhr-surface)] cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5" />
-                <span>{lang === 'bn' ? 'ট্র্যাকিং আপডেট' : 'Tracking Studio'}</span>
+                <span>{lang === 'bn' ? 'ট্র্যাকিং স্টুডিও' : 'Tracking Studio'}</span>
               </button>
               <button
                 type="button"
@@ -274,7 +775,178 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             </div>
           </section>
 
-          {/* A. CUSTOMER INFORMATION */}
+          {/* 2. TRACKING LINK SHARE SYSTEM */}
+          <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)] flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'bn' ? 'ইউনিক ট্র্যাকিং লিংক ও শেয়ার' : 'Unique Tracking Link & Share'}
+                </span>
+              </h3>
+              {liveToken ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {lang === 'bn' ? 'সিকিউর টোকেন সক্রিয়' : 'Secure Token Active'}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={generatingLink}
+                  onClick={() => void handleGenerateTrackingLink()}
+                  className="text-[11px] font-bold text-sky-700 hover:underline cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সিকিউর লিংক তৈরি করুন' : 'Generate Secure Token'}
+                </button>
+              )}
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[var(--dhr-surface)]/75 border border-[var(--dhr-border)] text-[11px] font-mono-tabular break-all text-[var(--dhr-ink)]">
+              {activeTrackingUrl}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onCopyText(activeTrackingUrl, lang === 'bn' ? 'ট্র্যাকিং লিংক' : 'Tracking link')
+                }
+                className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-[11px] font-semibold inline-flex items-center justify-center gap-1 hover:bg-[var(--dhr-surface)] cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{lang === 'bn' ? 'লিংক কপি' : 'Copy Link'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareNative()}
+                className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-[11px] font-semibold inline-flex items-center justify-center gap-1 hover:bg-[var(--dhr-surface)] cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{lang === 'bn' ? 'শেয়ার করুন' : 'Share Link'}</span>
+              </button>
+              <a
+                href={`https://wa.me/${waNumber}?text=${encodeURIComponent(shareTemplates.whatsappText)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-9 px-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold inline-flex items-center justify-center gap-1 hover:bg-emerald-100"
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">WhatsApp</span>
+              </a>
+              <button
+                type="button"
+                onClick={() =>
+                  onCopyText(
+                    shareTemplates.smsBn,
+                    lang === 'bn' ? 'বাংলা SMS মেসেজ' : 'Bangla SMS template'
+                  )
+                }
+                className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-[11px] font-semibold inline-flex items-center justify-center gap-1 hover:bg-[var(--dhr-surface)] cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">SMS (বাংলা)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onCopyText(
+                    shareTemplates.smsEn,
+                    lang === 'bn' ? 'ইংরেজি SMS মেসেজ' : 'English SMS template'
+                  )
+                }
+                className="h-9 px-2.5 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] text-[11px] font-semibold inline-flex items-center justify-center gap-1 hover:bg-[var(--dhr-surface)] cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">SMS (EN)</span>
+              </button>
+            </div>
+          </section>
+
+          {/* 3. RIDER INFORMATION SYSTEM */}
+          <form
+            onSubmit={(e) => void handleSaveRider(e)}
+            className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3"
+          >
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)] flex items-center gap-1.5">
+              <Bike className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'রাইডারের তথ্য (ট্র্যাকিং পেজে দেখাবে)' : 'Delivery Rider Information'}</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold block">
+                  {lang === 'bn' ? 'রাইডারের নাম' : 'Rider Name'}
+                </label>
+                <input
+                  type="text"
+                  value={riderName}
+                  onChange={(e) => setRiderName(e.target.value)}
+                  maxLength={120}
+                  placeholder={lang === 'bn' ? 'যেমন: করিম হোসেন' : 'e.g. Karim Hossain'}
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] focus:outline-none focus:border-[var(--dhr-accent)]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold block">
+                  {lang === 'bn' ? 'রাইডারের ফোন নম্বর' : 'Rider Phone Number'}
+                </label>
+                <input
+                  type="tel"
+                  value={riderPhone}
+                  onChange={(e) => setRiderPhone(e.target.value)}
+                  maxLength={32}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] font-mono-tabular focus:outline-none focus:border-[var(--dhr-accent)]"
+                />
+              </div>
+              <div className="sm:col-span-2 space-y-1">
+                <label className="font-semibold block">
+                  {lang === 'bn' ? 'রাইডার নোট (ঐচ্ছিক)' : 'Rider Note (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={riderNote}
+                  onChange={(e) => setRiderNote(e.target.value)}
+                  maxLength={300}
+                  placeholder={
+                    lang === 'bn'
+                      ? 'যেমন: দুপুর ৩টার মধ্যে ফোন দিয়ে ডেলিভারি করবেন'
+                      : 'e.g. Will call 15 min before arrival'
+                  }
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--dhr-border)] bg-[var(--dhr-canvas)] focus:outline-none focus:border-[var(--dhr-accent)]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingRider}
+                className="h-9 px-4 rounded-xl bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)] text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {savingRider
+                  ? lang === 'bn'
+                    ? 'সংরক্ষণ হচ্ছে...'
+                    : 'Saving...'
+                  : lang === 'bn'
+                  ? 'রাইডার তথ্য সেভ করুন'
+                  : 'Save Rider Info'}
+              </button>
+            </div>
+          </form>
+
+          {/* 4. PUSH NOTIFICATION CONTROL PANEL */}
+          <OrderNotificationPanel
+            order={{ ...order, trackingToken: liveToken || order.trackingToken }}
+            lang={lang}
+            defaultTitle={`Order #${order.id} — ${currentMeta.labelBn || currentMeta.labelEn}`}
+            defaultMessage={
+              order.customMessage ||
+              currentMeta.descriptionBn ||
+              currentMeta.descriptionEn ||
+              `Your order status is now ${currentMeta.labelEn}.`
+            }
+            onToast={notify}
+          />
+
+          {/* 5. CUSTOMER INFORMATION */}
           <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)] flex items-center gap-1.5">
               <User className="w-3.5 h-3.5" />
@@ -326,60 +998,8 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'দেশ' : 'Country'}</span>
-                  <span className="font-medium">{order.country || 'Bangladesh'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'বিভাগ' : 'Division'}</span>
-                  <span className="font-medium">{order.division || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'জেলা' : 'District'}</span>
-                  <span className="font-medium">{order.district || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">
-                    {lang === 'bn' ? 'উপজেলা / থানা' : 'Upazila / Thana'}
-                  </span>
-                  <span className="font-medium">
-                    {order.upazila || '—'}
-                    {order.upazilaType ? ` (${order.upazilaType === 'thana' ? 'Thana' : 'Upazila'})` : ''}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">
-                    {lang === 'bn' ? 'ইউনিয়ন / সিটি কর্পো. / পৌরসভা' : 'Union / City Corp / Municipality'}
-                  </span>
-                  <span className="font-medium">{order.unionOrMunicipality || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'ওয়ার্ড' : 'Ward'}</span>
-                  <span className="font-medium">{order.ward || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">
-                    {lang === 'bn' ? 'গ্রাম / এলাকা / মহল্লা' : 'Village / Area / Mohalla'}
-                  </span>
-                  <span className="font-medium">{order.area || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">
-                    {lang === 'bn' ? 'পোস্টাল কোড' : 'Postal Code'}
-                  </span>
-                  <span className="font-medium font-mono-tabular">{order.postalCode || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-[var(--dhr-muted)] block">
-                    {lang === 'bn' ? 'অ্যাকাউন্ট ধরন' : 'Customer Type'}
-                  </span>
-                  <span className="font-medium">{order.isGuest ? 'Guest Checkout' : 'Registered Account'}</span>
-                </div>
-              </div>
-
               {(order.instructions || order.adminNotes) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--dhr-border)] text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   {order.instructions && (
                     <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200">
                       <span className="font-semibold text-amber-900 block">
@@ -401,7 +1021,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             </div>
           </section>
 
-          {/* B. ORDER INFORMATION */}
+          {/* 6. ORDER INFORMATION */}
           <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)]">
               {lang === 'bn' ? 'অর্ডারের তথ্য' : 'Order Information'}
@@ -416,24 +1036,9 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
                 <span className="font-mono-tabular font-bold">{order.trackingId}</span>
               </div>
               <div>
-                <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'তারিখ ও সময়' : 'Order Date & Time'}</span>
-                <span className="font-medium">{formatFullDateTime(order.createdAt, lang)}</span>
-              </div>
-              <div>
-                <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'পেমেন্ট পদ্ধতি' : 'Payment Method'}</span>
-                <span className="font-semibold">{order.paymentMethod}</span>
-              </div>
-              <div>
-                <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'পেমেন্ট স্ট্যাটাস' : 'Payment Status'}</span>
-                <span className="font-semibold">{order.paymentStatus || 'Pending'}</span>
-              </div>
-              <div>
-                <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'ডেলিভারি পদ্ধতি' : 'Delivery Method'}</span>
-                <span className="font-medium">
-                  {order.deliveryMethod ||
-                    (order.division?.toLowerCase() === 'dhaka' && order.district?.toLowerCase() === 'dhaka'
-                      ? 'Inside Dhaka Standard'
-                      : 'Outside Dhaka Courier')}
+                <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'পেমেন্ট' : 'Payment'}</span>
+                <span className="font-semibold">
+                  {order.paymentMethod} ({order.paymentStatus || 'Pending'})
                 </span>
               </div>
               {order.carrierName && (
@@ -450,7 +1055,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
               )}
               {order.couponCode && (
                 <div>
-                  <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'কুপন কোড' : 'Coupon'}</span>
+                  <span className="text-[var(--dhr-muted)] block">{lang === 'bn' ? 'কুপন' : 'Coupon'}</span>
                   <span className="font-mono-tabular font-semibold text-emerald-700">
                     {order.couponCode}
                   </span>
@@ -484,7 +1089,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             </div>
           </section>
 
-          {/* C. ORDERED PRODUCTS */}
+          {/* 7. ORDERED PRODUCTS */}
           <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)] flex items-center gap-1.5">
               <Package className="w-3.5 h-3.5" />
@@ -539,7 +1144,7 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             </div>
           </section>
 
-          {/* E. ORDER STATUS HISTORY TIMELINE */}
+          {/* 8. ORDER STATUS HISTORY TIMELINE */}
           <section className="bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--dhr-muted)] flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
@@ -547,39 +1152,65 @@ export const AdminOrderDetailsDrawer: React.FC<AdminOrderDetailsDrawerProps> = (
             </h3>
 
             <div className="space-y-3 pl-2">
-              {[...(order.statusHistory || [])].reverse().map((step, idx) => (
-                <div key={idx} className="relative pl-5 pb-3 border-l-2 border-[var(--dhr-border)] last:border-l-transparent last:pb-0">
-                  <span
-                    className={`w-3 h-3 rounded-full absolute -left-[7px] top-0.5 ${
-                      idx === 0 ? 'bg-[var(--dhr-accent)] ring-4 ring-[var(--dhr-accent)]/15' : 'bg-[var(--dhr-muted)]/50'
-                    }`}
-                  />
-                  <div className="text-xs space-y-0.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold">{step.status}</span>
-                      <span className="text-[11px] text-[var(--dhr-muted)] tabular-nums">
-                        {formatFullDateTime(step.timestamp, lang)}
-                      </span>
+              {[...(order.statusHistory || [])].reverse().map((step, idx) => {
+                const meta = resolveHistoryStepMeta(step, customStatuses);
+                return (
+                  <div
+                    key={idx}
+                    className="relative pl-6 pb-3 border-l-2 border-[var(--dhr-border)] last:border-l-transparent last:pb-0"
+                  >
+                    <span
+                      className="w-5 h-5 rounded-full absolute -left-[11px] top-0.5 flex items-center justify-center border-2 border-white shadow-xs"
+                      style={{ backgroundColor: meta.color, color: '#FFFFFF' }}
+                    >
+                      <TrackingStepIcon iconKey={meta.iconKey} className="w-2.5 h-2.5" />
+                    </span>
+                    <div className="text-xs space-y-0.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold" style={{ color: meta.textColor }}>
+                          {lang === 'bn' ? meta.labelBn : meta.labelEn}
+                        </span>
+                        <span className="text-[11px] text-[var(--dhr-muted)] tabular-nums">
+                          {formatFullDateTime(step.timestamp, lang)}
+                        </span>
+                      </div>
+                      {(step.descriptionBn || step.descriptionEn || step.noteBn || step.noteEn) && (
+                        <p className="text-[var(--dhr-muted)]">
+                          {lang === 'bn'
+                            ? step.descriptionBn || step.noteBn || step.descriptionEn || step.noteEn
+                            : step.descriptionEn || step.noteEn || step.descriptionBn || step.noteBn}
+                        </p>
+                      )}
+                      {step.customMessage && (
+                        <p className="text-[11px] p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                          {step.customMessage}
+                        </p>
+                      )}
+                      {(step.destinationEn || step.destinationBn) && (
+                        <p className="text-[11px] text-[var(--dhr-muted)]">
+                          📍{' '}
+                          {lang === 'bn'
+                            ? step.destinationBn || step.destinationEn
+                            : step.destinationEn || step.destinationBn}
+                        </p>
+                      )}
                     </div>
-                    {(step.noteEn || step.noteBn) && (
-                      <p className="text-[var(--dhr-muted)]">
-                        {lang === 'bn' ? step.noteBn || step.noteEn : step.noteEn || step.noteBn}
-                      </p>
-                    )}
-                    {(step.destinationEn || step.destinationBn) && (
-                      <p className="text-[11px] text-[var(--dhr-accent)]">
-                        {lang === 'bn'
-                          ? step.destinationBn || step.destinationEn
-                          : step.destinationEn || step.destinationBn}
-                      </p>
-                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>
       </div>
+
+      {showCustomStatusModal && (
+        <CustomStatusModal
+          lang={lang}
+          customStatuses={customStatuses}
+          onClose={() => setShowCustomStatusModal(false)}
+          onToast={notify}
+        />
+      )}
     </div>
   );
 };

@@ -20,6 +20,13 @@
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]
+    },
+    {
+      "source": "/sw-push.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
+      ]
     }
   ],
   "rewrites": [
@@ -32,7 +39,7 @@
       "destination": "/api/robots"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|sw-push\\.js|site\\.webmanifest|favicon|apple-touch-icon|android-chrome|data/|assets/|brand/).*)",
       "destination": "/index.html"
     }
   ]

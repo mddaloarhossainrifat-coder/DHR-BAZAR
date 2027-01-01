@@ -189,19 +189,23 @@ service cloud.firestore {
           'paymentMethod', 'status', 'statusHistory', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'trackingId', 'userId', 'isGuest', 'customerName', 'phone', 'altPhone', 'email', 'phoneLast4',
+          'id', 'trackingId', 'trackingToken', 'trackingUrl', 'userId', 'isGuest', 'customerName', 'phone', 'altPhone', 'email', 'phoneLast4',
           'country', 'division', 'divisionId', 'district', 'districtId',
           'upazila', 'upazilaId', 'upazilaType',
           'unionOrMunicipality', 'unionId', 'cityCorporationId', 'ward',
           'area', 'postalCode', 'detailedAddress',
           'instructions', 'adminNotes', 'items', 'subtotal', 'discount', 'couponCode',
           'deliveryCharge', 'deliveryMethod', 'total', 'paymentMethod', 'paymentStatus', 'status',
-          'customStatusLabelEn', 'customStatusLabelBn', 'destinationEn', 'destinationBn',
+          'statusColor', 'statusDescriptionEn', 'statusDescriptionBn',
+          'customStatusLabelEn', 'customStatusLabelBn', 'customMessage', 'customMessages', 'riderInfo',
+          'destinationEn', 'destinationBn',
           'iconKey', 'carrierName', 'estimatedDelivery', 'statusHistory',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         isValidId(data.trackingId) &&
+        (!('trackingToken' in data) || isValidId(data.trackingToken)) &&
+        (!('trackingUrl' in data) || (data.trackingUrl is string && data.trackingUrl.size() <= 500)) &&
         data.isGuest is bool &&
         (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
         data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
@@ -236,14 +240,20 @@ service cloud.firestore {
         data.paymentMethod == 'COD' &&
         (!('paymentStatus' in data) || data.paymentStatus in ['Pending', 'Paid', 'Unpaid', 'Refunded']) &&
         isValidOrderStatus(data.status) &&
+        (!('statusColor' in data) || (data.statusColor is string && data.statusColor.size() <= 16)) &&
+        (!('statusDescriptionEn' in data) || (data.statusDescriptionEn is string && data.statusDescriptionEn.size() <= 400)) &&
+        (!('statusDescriptionBn' in data) || (data.statusDescriptionBn is string && data.statusDescriptionBn.size() <= 400)) &&
         (!('customStatusLabelEn' in data) || (data.customStatusLabelEn is string && data.customStatusLabelEn.size() <= 120)) &&
         (!('customStatusLabelBn' in data) || (data.customStatusLabelBn is string && data.customStatusLabelBn.size() <= 120)) &&
+        (!('customMessage' in data) || (data.customMessage is string && data.customMessage.size() <= 600)) &&
+        (!('customMessages' in data) || (data.customMessages is list && data.customMessages.size() <= 50)) &&
+        (!('riderInfo' in data) || data.riderInfo is map) &&
         (!('destinationEn' in data) || (data.destinationEn is string && data.destinationEn.size() <= 160)) &&
         (!('destinationBn' in data) || (data.destinationBn is string && data.destinationBn.size() <= 160)) &&
         (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40)) &&
         (!('carrierName' in data) || (data.carrierName is string && data.carrierName.size() <= 100)) &&
         (!('estimatedDelivery' in data) || (data.estimatedDelivery is string && data.estimatedDelivery.size() <= 100)) &&
-        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 40 &&
+        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 100 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -251,29 +261,113 @@ service cloud.firestore {
     function isValidTrackingLookup(data) {
       return data.keys().hasAll(['lookupKey', 'trackingId', 'orderId', 'division', 'itemCount', 'total', 'status', 'statusHistory', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
-          'lookupKey', 'trackingId', 'orderId', 'division',
-          'destinationEn', 'destinationBn', 'itemCount', 'total',
-          'status', 'customStatusLabelEn', 'customStatusLabelBn',
+          'lookupKey', 'trackingId', 'trackingToken', 'orderId', 'division', 'deliveryAreaSummary',
+          'destinationEn', 'destinationBn', 'itemCount', 'total', 'orderDateIso', 'itemsSummary',
+          'status', 'statusColor', 'statusDescriptionEn', 'statusDescriptionBn',
+          'customStatusLabelEn', 'customStatusLabelBn', 'customMessage',
+          'riderName', 'riderPhone', 'riderNote',
           'iconKey', 'carrierName', 'estimatedDelivery', 'statusHistory',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.lookupKey) &&
         isValidId(data.trackingId) &&
+        (!('trackingToken' in data) || isValidId(data.trackingToken)) &&
         isValidId(data.orderId) &&
         data.division is string && data.division.size() >= 2 && data.division.size() <= 80 &&
+        (!('deliveryAreaSummary' in data) || (data.deliveryAreaSummary is string && data.deliveryAreaSummary.size() <= 200)) &&
         (!('destinationEn' in data) || (data.destinationEn is string && data.destinationEn.size() <= 160)) &&
         (!('destinationBn' in data) || (data.destinationBn is string && data.destinationBn.size() <= 160)) &&
         data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 200 &&
         data.total is number && data.total >= 0 &&
+        (!('orderDateIso' in data) || (data.orderDateIso is string && data.orderDateIso.size() <= 64)) &&
+        (!('itemsSummary' in data) || (data.itemsSummary is list && data.itemsSummary.size() <= 50 && (data.itemsSummary.size() == 0 || data.itemsSummary[0] is map))) &&
         isValidOrderStatus(data.status) &&
+        (!('statusColor' in data) || (data.statusColor is string && data.statusColor.size() <= 16)) &&
+        (!('statusDescriptionEn' in data) || (data.statusDescriptionEn is string && data.statusDescriptionEn.size() <= 400)) &&
+        (!('statusDescriptionBn' in data) || (data.statusDescriptionBn is string && data.statusDescriptionBn.size() <= 400)) &&
         (!('customStatusLabelEn' in data) || (data.customStatusLabelEn is string && data.customStatusLabelEn.size() <= 120)) &&
         (!('customStatusLabelBn' in data) || (data.customStatusLabelBn is string && data.customStatusLabelBn.size() <= 120)) &&
+        (!('customMessage' in data) || (data.customMessage is string && data.customMessage.size() <= 600)) &&
+        (!('riderName' in data) || (data.riderName is string && data.riderName.size() <= 120)) &&
+        (!('riderPhone' in data) || (data.riderPhone is string && data.riderPhone.size() <= 32)) &&
+        (!('riderNote' in data) || (data.riderNote is string && data.riderNote.size() <= 300)) &&
         (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40)) &&
         (!('carrierName' in data) || (data.carrierName is string && data.carrierName.size() <= 100)) &&
         (!('estimatedDelivery' in data) || (data.estimatedDelivery is string && data.estimatedDelivery.size() <= 100)) &&
-        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 40 &&
+        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 100 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidCustomOrderStatus(data) {
+      return data.keys().hasAll(['id', 'key', 'nameEn', 'nameBn', 'color', 'iconKey', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'key', 'nameEn', 'nameBn', 'descriptionEn', 'descriptionBn',
+          'color', 'iconKey', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 80 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.nameBn is string && data.nameBn.size() >= 1 && data.nameBn.size() <= 120 &&
+        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 400)) &&
+        (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 400)) &&
+        data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$') &&
+        data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderPushSubscription(data) {
+      return data.keys().hasAll(['id', 'orderId', 'trackingId', 'trackingToken', 'deviceId', 'endpoint', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'orderId', 'trackingId', 'trackingToken', 'deviceId',
+          'endpoint', 'p256dh', 'auth', 'fcmToken', 'platform', 'userAgent',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.orderId) &&
+        isValidId(data.trackingId) &&
+        isValidId(data.trackingToken) && data.trackingToken.size() >= 16 &&
+        isValidId(data.deviceId) &&
+        data.endpoint is string && data.endpoint.size() >= 12 && data.endpoint.size() <= 1000 &&
+        data.endpoint.matches('^https://.+') &&
+        (!('p256dh' in data) || (data.p256dh is string && data.p256dh.size() <= 256)) &&
+        (!('auth' in data) || (data.auth is string && data.auth.size() <= 128)) &&
+        (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+        (!('platform' in data) || (data.platform is string && data.platform.size() <= 80)) &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300)) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderPushLog(data) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'trackingId', 'eventId', 'title', 'message',
+          'sentCount', 'failedCount', 'expiredRemoved', 'totalSubscribers',
+          'provider', 'sentByUid', 'createdAtIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderId', 'trackingId', 'eventId', 'title', 'message',
+          'sentCount', 'failedCount', 'expiredRemoved', 'totalSubscribers',
+          'provider', 'sentByUid', 'sentByName', 'createdAtIso', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.orderId) &&
+        isValidId(data.trackingId) &&
+        data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.sentCount is number && data.sentCount >= 0 &&
+        data.failedCount is number && data.failedCount >= 0 &&
+        data.expiredRemoved is number && data.expiredRemoved >= 0 &&
+        data.totalSubscribers is number && data.totalSubscribers >= 0 &&
+        data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 60 &&
+        data.sentByUid is string && data.sentByUid.size() >= 1 && data.sentByUid.size() <= 128 &&
+        (!('sentByName' in data) || (data.sentByName is string && data.sentByName.size() <= 120)) &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 64 &&
+        data.createdAt is timestamp;
     }
 
     function isValidCustomerProfile(data, uid) {
@@ -999,6 +1093,62 @@ service cloud.firestore {
         incoming().uid == uid &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(uid) && isAdmin() && (isOwner(uid) || isSuperAdmin());
+    }
+
+    match /customOrderStatuses/{statusId} {
+      allow get: if isValidId(statusId);
+      allow list: if true;
+      allow create: if isValidId(statusId) &&
+        (hasPermission('orders') || hasPermission('tracking')) &&
+        isValidCustomOrderStatus(incoming()) &&
+        incoming().id == statusId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(statusId) &&
+        (hasPermission('orders') || hasPermission('tracking')) &&
+        isValidCustomOrderStatus(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(statusId) && (hasPermission('orders') || hasPermission('tracking'));
+    }
+
+    match /orderPushSubscriptions/{subId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(subId) &&
+        isValidOrderPushSubscription(incoming()) &&
+        incoming().id == subId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/trackingLookups/$(incoming().trackingToken)) &&
+        get(/databases/$(database)/documents/trackingLookups/$(incoming().trackingToken)).data.orderId == incoming().orderId;
+      allow update: if isValidId(subId) &&
+        isValidOrderPushSubscription(incoming()) &&
+        (
+          isAdmin() || (
+            incoming().id == existing().id &&
+            incoming().orderId == existing().orderId &&
+            incoming().trackingId == existing().trackingId &&
+            incoming().trackingToken == existing().trackingToken &&
+            incoming().deviceId == existing().deviceId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['endpoint', 'p256dh', 'auth', 'fcmToken', 'platform', 'userAgent', 'active', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(subId) && isAdmin();
+    }
+
+    match /orderPushLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isAdmin() &&
+        isValidOrderPushLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().sentByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isSuperAdmin();
     }
   }
 }

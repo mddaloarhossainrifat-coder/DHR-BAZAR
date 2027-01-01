@@ -160,9 +160,120 @@ svg {
   100% { transform: translateY(-3px) scale(1.01); }
 }
 
+@keyframes pip-jump {
+  0% { transform: translateY(0) scale(1, 1); }
+  14% { transform: translateY(3px) scale(1.07, 0.92); }
+  38% { transform: translateY(-16px) scale(0.95, 1.07); }
+  56% { transform: translateY(2px) scale(1.05, 0.95); }
+  74% { transform: translateY(-8px) scale(0.98, 1.03); }
+  90% { transform: translateY(1px) scale(1.02, 0.98); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes pip-wave-arm {
+  0%, 100% { transform: rotate(0deg); }
+  18% { transform: rotate(-28deg); }
+  36% { transform: rotate(-8deg); }
+  54% { transform: rotate(-26deg); }
+  72% { transform: rotate(-6deg); }
+  88% { transform: rotate(-18deg); }
+}
+
+@keyframes pip-cheer-arm-l {
+  0%, 100% { transform: rotate(0deg); }
+  30%, 70% { transform: rotate(36deg) translateY(-2px); }
+}
+
+@keyframes pip-cheer-arm-r {
+  0%, 100% { transform: rotate(0deg); }
+  30%, 70% { transform: rotate(-36deg) translateY(-2px); }
+}
+
+@keyframes pip-head-idle {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  33% { transform: translateY(-1.8px) rotate(-0.8deg); }
+  66% { transform: translateY(-1.2px) rotate(0.8deg); }
+}
+
 @keyframes pip-float {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-3px); }
+}
+
+@keyframes pip-float-bob {
+  0%, 100% { transform: translateY(0px) rotate(-0.6deg); }
+  50% { transform: translateY(-6.5px) rotate(0.6deg); }
+}
+
+@keyframes pip-shadow-breathe {
+  0%, 100% { transform: scaleX(1); opacity: 0.9; }
+  50% { transform: scaleX(0.84); opacity: 0.56; }
+}
+
+@keyframes pip-ear-pulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+@keyframes pip-zzz-float {
+  0% { transform: translate(0px, 4px) scale(0.82); opacity: 0; }
+  25% { opacity: 0.92; }
+  80% { opacity: 0.72; }
+  100% { transform: translate(6px, -14px) scale(1.08); opacity: 0; }
+}
+
+@keyframes pip-tear-drop {
+  0% { transform: translateY(-1px) scale(0.88); opacity: 0; }
+  20% { opacity: 0.95; }
+  75% { opacity: 0.85; }
+  100% { transform: translateY(10px) scale(0.95); opacity: 0; }
+}
+
+@keyframes pip-sparkle-twinkle {
+  0%, 100% { transform: scale(0.8) rotate(0deg); opacity: 0.55; }
+  50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+}
+
+@keyframes pip-question-bob {
+  0%, 100% { transform: translateY(0px) rotate(-6deg); }
+  50% { transform: translateY(-3.5px) rotate(5deg); }
+}
+
+@keyframes pip-think-dot {
+  0%, 80%, 100% { transform: translateY(0px); opacity: 0.35; }
+  40% { transform: translateY(-3px); opacity: 1; }
+}
+
+@keyframes pip-sleepy-droop {
+  0%, 100% { transform: scaleY(1) translateY(0px); }
+  50% { transform: scaleY(0.76) translateY(2px); }
+}
+
+@keyframes pip-curious-tilt {
+  0%, 100% { transform: rotate(8deg) translateY(0px); }
+  50% { transform: rotate(10.5deg) translateY(-2.5px); }
+}
+
+@keyframes pip-wink-tilt {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  50% { transform: rotate(-8deg) scale(1.025); }
+}
+
+@keyframes pip-greeting-bounce {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  28% { transform: translateY(-7px) rotate(-3deg); }
+  55% { transform: translateY(-1px) rotate(2.5deg); }
+  80% { transform: translateY(-4px) rotate(-1deg); }
+}
+
+@keyframes pip-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pip-bubble-in {
+  0% { transform: translateY(8px) scale(0.95); opacity: 0; }
+  100% { transform: translateY(0px) scale(1); opacity: 1; }
 }
 
 .animate-pip-nod {
@@ -177,8 +288,346 @@ svg {
   animation: pip-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.animate-pip-jump {
+  animation: pip-jump 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pip-wave-arm {
+  animation: pip-wave-arm 1.15s ease-in-out;
+}
+
+.animate-pip-cheer-l {
+  animation: pip-cheer-arm-l 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pip-cheer-r {
+  animation: pip-cheer-arm-r 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pip-head-idle {
+  animation: pip-head-idle 4.2s ease-in-out infinite;
+}
+
 .animate-pip-float {
   animation: pip-float 3.2s ease-in-out infinite;
+}
+
+.animate-pip-float-bob {
+  animation: pip-float-bob 3.6s ease-in-out infinite;
+}
+
+.animate-pip-shadow-breathe {
+  animation: pip-shadow-breathe 3.6s ease-in-out infinite;
+}
+
+.animate-pip-ear-pulse {
+  animation: pip-ear-pulse 2.2s ease-in-out infinite;
+}
+
+.animate-pip-zzz-float {
+  animation: pip-zzz-float 2.6s ease-in-out infinite;
+}
+
+.animate-pip-tear-drop {
+  animation: pip-tear-drop 2.1s ease-in infinite;
+}
+
+.animate-pip-sparkle {
+  animation: pip-sparkle-twinkle 1.6s ease-in-out infinite;
+}
+
+.animate-pip-question {
+  animation: pip-question-bob 2.2s ease-in-out infinite;
+}
+
+.animate-pip-think-dot-1 {
+  animation: pip-think-dot 1.3s ease-in-out infinite;
+}
+
+.animate-pip-think-dot-2 {
+  animation: pip-think-dot 1.3s ease-in-out 0.18s infinite;
+}
+
+.animate-pip-think-dot-3 {
+  animation: pip-think-dot 1.3s ease-in-out 0.36s infinite;
+}
+
+.animate-pip-sleepy-droop {
+  animation: pip-sleepy-droop 2.8s ease-in-out infinite;
+}
+
+.animate-pip-curious-tilt {
+  animation: pip-curious-tilt 2.6s ease-in-out infinite;
+}
+
+.animate-pip-wink-tilt {
+  animation: pip-wink-tilt 1.8s ease-in-out infinite;
+}
+
+.animate-pip-greeting-bounce {
+  animation: pip-greeting-bounce 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pip-spin {
+  animation: pip-spin-slow 0.85s linear infinite;
+}
+
+.animate-pip-bubble-in {
+  animation: pip-bubble-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* =====================================================================
+   Responsive Desktop Monitor Container
+   Preserves exact mobile/tablet/1280px framing while intelligently
+   utilizing 1440px, 1920px Full HD, and 2560px+ QHD/ultrawide displays.
+   ===================================================================== */
+.dhr-container {
+  width: 100%;
+  max-width: 80rem; /* 1280px default (matches existing max-w-7xl) */
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (min-width: 1440px) {
+  .dhr-container {
+    max-width: 1400px;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+@media (min-width: 1680px) {
+  .dhr-container {
+    max-width: 1580px;
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+  }
+}
+
+@media (min-width: 1920px) {
+  .dhr-container {
+    max-width: 1760px;
+    padding-left: 3rem;
+    padding-right: 3rem;
+  }
+}
+
+@media (min-width: 2240px) {
+  .dhr-container {
+    max-width: 1980px;
+    padding-left: 3.5rem;
+    padding-right: 3.5rem;
+  }
+}
+
+/* =====================================================================
+   Complete Monochrome Animated Icon System
+   Uses strictly transform/opacity + currentColor. Zero color changes,
+   zero glows, zero neon, zero continuous idle spam.
+   ===================================================================== */
+@keyframes dhr-ico-home-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-2.5px) scale(1.06); }
+}
+@keyframes dhr-ico-search-scan {
+  0%, 100% { transform: translate(0, 0) scale(1) rotate(0deg); }
+  30% { transform: translate(1.2px, -1px) scale(1.08) rotate(-8deg); }
+  70% { transform: translate(-1px, 0.5px) scale(1.04) rotate(6deg); }
+}
+@keyframes dhr-ico-heart-beat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.22); }
+  45% { transform: scale(0.94); }
+  70% { transform: scale(1.14); }
+}
+@keyframes dhr-ico-cart-bump {
+  0%, 100% { transform: translateX(0) rotate(0deg) scale(1); }
+  25% { transform: translateX(2.5px) rotate(-6deg) scale(1.1); }
+  55% { transform: translateX(-1.5px) rotate(4deg) scale(1.04); }
+  80% { transform: translateX(0.8px) rotate(-2deg) scale(1); }
+}
+@keyframes dhr-ico-bag-pop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-2.5px) scale(1.08, 0.94); }
+  60% { transform: translateY(1px) scale(0.96, 1.06); }
+}
+@keyframes dhr-ico-bell-ring {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(18deg); }
+  30% { transform: rotate(-16deg); }
+  45% { transform: rotate(12deg); }
+  60% { transform: rotate(-8deg); }
+  75% { transform: rotate(4deg); }
+}
+@keyframes dhr-ico-pin-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-3px); }
+  70% { transform: translateY(0.8px); }
+}
+@keyframes dhr-ico-truck-nudge {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(3px); }
+  75% { transform: translateX(-0.5px); }
+}
+@keyframes dhr-ico-wheel-turn {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes dhr-ico-chat-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(-9deg) scale(1.08); }
+  70% { transform: rotate(7deg) scale(1.03); }
+}
+@keyframes dhr-ico-card-slide {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(2.5px); }
+}
+
+.dhr-icon {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+  will-change: auto;
+}
+
+/* Hover & Active Micro-interactions (scoped to interactive parents via :hover/:active) */
+.dhr-icon-home:hover,
+button:hover > .dhr-icon-home,
+button:hover .dhr-icon-home,
+a:hover .dhr-icon-home {
+  animation: dhr-ico-home-hop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-bag:hover,
+button:hover .dhr-icon-bag {
+  animation: dhr-ico-bag-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-search:hover,
+button:hover .dhr-icon-search,
+form:focus-within .dhr-icon-search {
+  animation: dhr-ico-search-scan 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-heart:hover,
+button:hover .dhr-icon-heart {
+  animation: dhr-ico-heart-beat 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-cart:hover,
+button:hover .dhr-icon-cart {
+  animation: dhr-ico-cart-bump 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-bell:hover,
+button:hover .dhr-icon-bell {
+  transform-origin: 50% 18%;
+  animation: dhr-ico-bell-ring 0.65s ease-in-out;
+}
+
+.dhr-icon-user:hover,
+button:hover .dhr-icon-user {
+  transform: translateY(-1px) scale(1.07);
+}
+
+.dhr-icon-truck:hover,
+button:hover .dhr-icon-truck,
+a:hover .dhr-icon-truck {
+  animation: dhr-ico-truck-nudge 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-menu:hover,
+button:hover .dhr-icon-menu {
+  transform: scale(1.08);
+}
+
+.dhr-icon-filter:hover,
+button:hover .dhr-icon-filter {
+  transform: translateX(1.5px);
+}
+
+.dhr-icon-sort:hover,
+button:hover .dhr-icon-sort {
+  transform: translateY(-1px);
+}
+
+.dhr-icon-plus:hover,
+button:hover .dhr-icon-plus {
+  transform: rotate(90deg) scale(1.08);
+}
+
+.dhr-icon-minus:hover,
+button:hover .dhr-icon-minus {
+  transform: scaleX(1.16);
+}
+
+.dhr-icon-pin:hover,
+button:hover .dhr-icon-pin,
+a:hover .dhr-icon-pin,
+li:hover > .dhr-icon-pin {
+  animation: dhr-ico-pin-bounce 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhr-icon-card:hover,
+button:hover .dhr-icon-card {
+  animation: dhr-ico-card-slide 0.38s ease-out;
+}
+
+.dhr-icon-chat:hover,
+button:hover .dhr-icon-chat,
+a:hover .dhr-icon-chat {
+  animation: dhr-ico-chat-wiggle 0.48s ease-in-out;
+}
+
+.dhr-icon-door:hover,
+button:hover .dhr-icon-door {
+  transform: translateX(2.5px);
+}
+
+.dhr-icon-arrow-l:hover,
+button:hover .dhr-icon-arrow-l,
+a:hover .dhr-icon-arrow-l {
+  transform: translateX(-3px);
+}
+
+.dhr-icon-arrow-r:hover,
+button:hover .dhr-icon-arrow-r,
+a:hover .dhr-icon-arrow-r {
+  transform: translateX(3px);
+}
+
+.dhr-icon-close:hover,
+button:hover .dhr-icon-close {
+  transform: rotate(90deg);
+}
+
+.dhr-icon-chevron:hover,
+button:hover .dhr-icon-chevron {
+  transform: translateY(1.5px);
+}
+
+.dhr-icon-globe:hover,
+button:hover .dhr-icon-globe {
+  transform: rotate(22deg);
+}
+
+/* Explicit Event-Triggered One-Shot Classes (never loop continuously) */
+.dhr-anim-bell-ring {
+  transform-origin: 50% 18%;
+  animation: dhr-ico-bell-ring 0.72s ease-in-out 2;
+}
+.dhr-anim-heart-pop {
+  animation: dhr-ico-heart-beat 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dhr-anim-cart-bump {
+  animation: dhr-ico-cart-bump 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dhr-anim-bag-pop {
+  animation: dhr-ico-bag-pop 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dhr-anim-truck-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dhr-ico-wheel-turn 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .glass-pill-dot-matrix {
@@ -200,7 +649,34 @@ svg {
   .animate-pip-nod,
   .animate-pip-shake,
   .animate-pip-rise,
+  .animate-pip-jump,
+  .animate-pip-wave-arm,
+  .animate-pip-cheer-l,
+  .animate-pip-cheer-r,
+  .animate-pip-head-idle,
   .animate-pip-float,
+  .animate-pip-float-bob,
+  .animate-pip-shadow-breathe,
+  .animate-pip-ear-pulse,
+  .animate-pip-zzz-float,
+  .animate-pip-tear-drop,
+  .animate-pip-sparkle,
+  .animate-pip-question,
+  .animate-pip-think-dot-1,
+  .animate-pip-think-dot-2,
+  .animate-pip-think-dot-3,
+  .animate-pip-sleepy-droop,
+  .animate-pip-curious-tilt,
+  .animate-pip-wink-tilt,
+  .animate-pip-greeting-bounce,
+  .animate-pip-spin,
+  .animate-pip-bubble-in,
+  .dhr-icon,
+  .dhr-anim-bell-ring,
+  .dhr-anim-heart-pop,
+  .dhr-anim-cart-bump,
+  .dhr-anim-bag-pop,
+  .dhr-anim-truck-wheel,
   .skeleton-shimmer,
   .animate-marquee,
   .dhr-pulse-ring,

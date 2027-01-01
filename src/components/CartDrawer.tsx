@@ -51,7 +51,7 @@ export const CartDrawer: React.FC = () => {
             onClick={() => setIsCartOpen(false)}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--dhr-surface)] cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5 dhr-icon dhr-icon-close" />
           </button>
         </div>
 
@@ -118,7 +118,7 @@ export const CartDrawer: React.FC = () => {
                         className="w-8 h-8 flex items-center justify-center hover:bg-[var(--dhr-surface)] cursor-pointer"
                         aria-label="Decrease quantity"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        <Minus className="w-3.5 h-3.5 dhr-icon dhr-icon-minus" />
                       </button>
                       <span className="w-8 text-center text-xs font-semibold tabular-nums">
                         {item.quantity}
@@ -129,7 +129,7 @@ export const CartDrawer: React.FC = () => {
                         className="w-8 h-8 flex items-center justify-center hover:bg-[var(--dhr-surface)] cursor-pointer"
                         aria-label="Increase quantity"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5 dhr-icon dhr-icon-plus" />
                       </button>
                     </div>
                     <span className="text-sm font-bold tabular-nums">

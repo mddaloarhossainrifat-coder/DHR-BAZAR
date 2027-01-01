@@ -103,6 +103,8 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "trackingId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingToken": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingUrl": { "type": "string", "maxLength": 500 },
         "userId": { "type": "string", "maxLength": 128 },
         "isGuest": { "type": "boolean" },
         "customerName": { "type": "string", "maxLength": 120 },
@@ -137,8 +139,14 @@
         "paymentMethod": { "type": "string", "enum": ["COD"] },
         "paymentStatus": { "type": "string", "enum": ["Pending", "Paid", "Unpaid", "Refunded"] },
         "status": { "type": "string", "maxLength": 80 },
+        "statusColor": { "type": "string", "maxLength": 16 },
+        "statusDescriptionEn": { "type": "string", "maxLength": 400 },
+        "statusDescriptionBn": { "type": "string", "maxLength": 400 },
         "customStatusLabelEn": { "type": "string", "maxLength": 120 },
         "customStatusLabelBn": { "type": "string", "maxLength": 120 },
+        "customMessage": { "type": "string", "maxLength": 600 },
+        "customMessages": { "type": "array" },
+        "riderInfo": { "type": "object" },
         "destinationEn": { "type": "string", "maxLength": 160 },
         "destinationBn": { "type": "string", "maxLength": 160 },
         "iconKey": { "type": "string", "maxLength": 40 },
@@ -152,20 +160,31 @@
     },
     "TrackingLookup": {
       "title": "TrackingLookup",
-      "description": "Zero-PII public order tracking projection keyed by trackingId",
+      "description": "Zero-customer-PII public order tracking projection keyed by trackingId or secure trackingToken",
       "type": "object",
       "properties": {
-        "lookupKey": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lookupKey": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "trackingId": { "type": "string", "maxLength": 64 },
+        "trackingToken": { "type": "string", "maxLength": 128 },
         "orderId": { "type": "string", "maxLength": 128 },
         "division": { "type": "string", "maxLength": 80 },
+        "deliveryAreaSummary": { "type": "string", "maxLength": 200 },
         "destinationEn": { "type": "string", "maxLength": 160 },
         "destinationBn": { "type": "string", "maxLength": 160 },
         "itemCount": { "type": "number" },
         "total": { "type": "number" },
+        "orderDateIso": { "type": "string", "maxLength": 64 },
+        "itemsSummary": { "type": "array" },
         "status": { "type": "string", "maxLength": 80 },
+        "statusColor": { "type": "string", "maxLength": 16 },
+        "statusDescriptionEn": { "type": "string", "maxLength": 400 },
+        "statusDescriptionBn": { "type": "string", "maxLength": 400 },
         "customStatusLabelEn": { "type": "string", "maxLength": 120 },
         "customStatusLabelBn": { "type": "string", "maxLength": 120 },
+        "customMessage": { "type": "string", "maxLength": 600 },
+        "riderName": { "type": "string", "maxLength": 120 },
+        "riderPhone": { "type": "string", "maxLength": 32 },
+        "riderNote": { "type": "string", "maxLength": 300 },
         "iconKey": { "type": "string", "maxLength": 40 },
         "carrierName": { "type": "string", "maxLength": 100 },
         "estimatedDelivery": { "type": "string", "maxLength": 100 },
@@ -174,6 +193,70 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["lookupKey", "trackingId", "orderId", "division", "itemCount", "total", "status", "createdAt", "updatedAt"]
+    },
+    "CustomOrderStatus": {
+      "title": "CustomOrderStatus",
+      "description": "Admin-defined custom order tracking status preset persisted independently so historical order snapshots remain intact on delete",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "key": { "type": "string", "maxLength": 80 },
+        "nameEn": { "type": "string", "maxLength": 120 },
+        "nameBn": { "type": "string", "maxLength": 120 },
+        "descriptionEn": { "type": "string", "maxLength": 400 },
+        "descriptionBn": { "type": "string", "maxLength": 400 },
+        "color": { "type": "string", "maxLength": 16, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "key", "nameEn", "nameBn", "color", "iconKey", "isActive", "createdAt", "updatedAt"]
+    },
+    "OrderPushSubscription": {
+      "title": "OrderPushSubscription",
+      "description": "Per-order browser Web Push subscription or FCM token; readable only by admins",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "trackingId": { "type": "string", "maxLength": 64 },
+        "trackingToken": { "type": "string", "maxLength": 128 },
+        "deviceId": { "type": "string", "maxLength": 80 },
+        "endpoint": { "type": "string", "maxLength": 1000 },
+        "p256dh": { "type": "string", "maxLength": 256 },
+        "auth": { "type": "string", "maxLength": 128 },
+        "fcmToken": { "type": "string", "maxLength": 512 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "trackingId", "trackingToken", "deviceId", "endpoint", "active", "createdAt", "updatedAt"]
+    },
+    "OrderPushLog": {
+      "title": "OrderPushLog",
+      "description": "Immutable admin-readable audit log of push notifications sent per order",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "trackingId": { "type": "string", "maxLength": 64 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "sentCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "expiredRemoved": { "type": "number" },
+        "totalSubscribers": { "type": "number" },
+        "provider": { "type": "string", "maxLength": 60 },
+        "sentByUid": { "type": "string", "maxLength": 128 },
+        "sentByName": { "type": "string", "maxLength": 120 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "trackingId", "eventId", "title", "message", "sentCount", "failedCount", "expiredRemoved", "totalSubscribers", "provider", "sentByUid", "createdAtIso", "createdAt"]
     },
     "CustomerProfile": {
       "title": "CustomerProfile",
@@ -579,6 +662,18 @@
     "/aiSettings/{uid}": {
       "schema": { "$ref": "#/entities/AiAssistantSettings" },
       "description": "Per-admin AIRA preferences, daily check-in schedule, and proactive communication state"
+    },
+    "/customOrderStatuses/{statusId}": {
+      "schema": { "$ref": "#/entities/CustomOrderStatus" },
+      "description": "Custom order status presets created by admins"
+    },
+    "/orderPushSubscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/OrderPushSubscription" },
+      "description": "Device Web Push / FCM subscriptions per order tracking token (admin-readable only)"
+    },
+    "/orderPushLogs/{logId}": {
+      "schema": { "$ref": "#/entities/OrderPushLog" },
+      "description": "Immutable log of order push notifications sent by admins"
     }
   }
 }

@@ -243,6 +243,7 @@ export const AdminDashboardPage: React.FC = () => {
     }
   });
   const [notifOpen, setNotifOpen] = useState(false);
+  const [bellRingKey, setBellRingKey] = useState(0);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -374,6 +375,7 @@ export const AdminDashboardPage: React.FC = () => {
         list.forEach((n) => seenNotifIdsRef.current!.add(n.id));
         const newestOrderAlert = brandNew.find((n) => n.type === 'new_order') || brandNew[0];
         if (newestOrderAlert) {
+          setBellRingKey((k) => k + 1);
           if (notifSoundRef.current) {
             playNewOrderChime();
           }
@@ -1649,7 +1651,14 @@ export const AdminDashboardPage: React.FC = () => {
                 className="relative w-9 h-9 rounded-lg border border-[var(--dhr-border)] flex items-center justify-center hover:bg-[var(--dhr-surface)] cursor-pointer"
                 aria-label="Admin notifications"
               >
-                <Bell className="w-4 h-4" />
+                <span
+                  key={`bell-${bellRingKey}`}
+                  className={`inline-flex items-center justify-center ${
+                    bellRingKey > 0 ? 'dhr-anim-bell-ring' : ''
+                  }`}
+                >
+                  <Bell className="w-4 h-4 dhr-icon dhr-icon-bell" />
+                </span>
                 {unreadCount + lowStockProducts.length > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {unreadCount + lowStockProducts.length}
@@ -3054,12 +3063,14 @@ export const AdminDashboardPage: React.FC = () => {
         <AdminOrderDetailsDrawer
           order={activeOrderDetail}
           lang={lang}
+          adminName={adminAccount?.name || 'Store Admin'}
           onClose={() => setSelectedOrderDetailId(null)}
           onChangeStatus={handleStatusChange}
           onPrintInvoice={(ord) => setMemoOrder(ord)}
           onEditOrder={(ord) => setEditOrder({ ...ord })}
           onOpenTrackingModal={(ord) => openTrackingModal(ord)}
           onCopyText={handleCopyText}
+          onToast={showToast}
         />
       )}
 

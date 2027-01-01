@@ -71,7 +71,10 @@ export const OrderConfirmationPage: React.FC = () => {
   }
 
   const order = lastConfirmedOrder;
-  const trackingUrl = `${window.location.origin}/track?id=${encodeURIComponent(order.trackingId)}`;
+  const trackingPath = order.trackingToken
+    ? `/track/${encodeURIComponent(order.trackingToken)}`
+    : `/track?id=${encodeURIComponent(order.trackingId)}`;
+  const trackingUrl = `${window.location.origin}${trackingPath}`;
 
   const handleCopy = async () => {
     try {
@@ -84,7 +87,7 @@ export const OrderConfirmationPage: React.FC = () => {
   };
 
   return (
-    <main className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-12 space-y-4">
+    <main className="max-w-3xl xl:max-w-4xl mx-auto px-4 md:px-6 py-8 md:py-12 space-y-4">
       {showSuccessOverlay && (
         <OrderSuccessOverlay
           order={order}
@@ -92,7 +95,7 @@ export const OrderConfirmationPage: React.FC = () => {
           onClose={() => setShowSuccessOverlay(false)}
           onTrack={() => {
             setShowSuccessOverlay(false);
-            navigate(`/track?id=${encodeURIComponent(order.trackingId)}`);
+            navigate(trackingPath);
           }}
         />
       )}

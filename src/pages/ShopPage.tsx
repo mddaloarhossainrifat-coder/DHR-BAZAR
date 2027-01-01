@@ -190,7 +190,7 @@ export const ShopPage: React.FC<{
   }, [mode, activeCategoryObj, lang, t.nav.categories, t.nav.shop, t.nav.wishlist]);
 
   return (
-    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-6 md:py-10 space-y-6 min-w-0">
+    <main className="dhr-container px-3 sm:px-4 md:px-6 py-6 md:py-10 space-y-6 min-w-0">
       <Breadcrumbs items={breadcrumbItems} />
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--dhr-border)] pb-4">
@@ -203,7 +203,7 @@ export const ShopPage: React.FC<{
 
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="flex items-center gap-1.5 text-xs text-[var(--dhr-muted)] shrink-0">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-3.5 h-3.5 dhr-icon dhr-icon-filter" />
           </div>
           {availableSizes.length > 0 && (
             <select
@@ -350,7 +350,7 @@ export const ShopPage: React.FC<{
         </div>
       ) : (
         <RevealSection>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5 md:gap-5">
             {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

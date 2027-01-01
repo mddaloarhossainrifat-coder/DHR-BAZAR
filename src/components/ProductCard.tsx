@@ -95,7 +95,9 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
           }`}
         >
           <Heart
-            className={`w-4 h-4 ${
+            className={`w-4 h-4 dhr-icon dhr-icon-heart ${
+              heartAnim ? 'dhr-anim-heart-pop' : ''
+            } ${
               isWishlisted ? 'fill-red-600 text-red-600' : 'text-[var(--dhr-ink)]'
             }`}
           />
@@ -149,12 +151,19 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             className="group/add min-h-[34px] sm:min-h-[38px] px-2 sm:px-3 max-w-full rounded-lg bg-[var(--dhr-surface)] text-[var(--dhr-ink)] hover:bg-[var(--dhr-accent)] hover:text-[var(--dhr-accent-fg)] disabled:opacity-40 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors shrink-0 cursor-pointer"
           >
             {product.totalStock > 0 && (
-              <BagArrowAnim
-                className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 group-hover/add:brightness-0 group-hover/add:invert"
-                triggerKey={quickAddKey}
-                playOnClick={false}
-                label={t.product.addToCart}
-              />
+              <span
+                key={`add-bag-${quickAddKey}`}
+                className={`inline-flex items-center justify-center shrink-0 ${
+                  quickAddKey > 0 ? 'dhr-anim-bag-pop' : ''
+                }`}
+              >
+                <BagArrowAnim
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 dhr-icon dhr-icon-bag group-hover/add:brightness-0 group-hover/add:invert"
+                  triggerKey={quickAddKey}
+                  playOnClick={false}
+                  label={t.product.addToCart}
+                />
+              </span>
             )}
             <span className="truncate">{product.totalStock <= 0 ? t.product.outOfStock : t.product.addToCart}</span>
           </button>

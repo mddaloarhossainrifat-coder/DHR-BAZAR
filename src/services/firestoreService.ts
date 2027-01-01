@@ -31,19 +31,29 @@ import {
   BuilderHistorySettings,
   Category,
   Coupon,
+  CustomOrderStatus,
   CustomerProfile,
   Language,
   LocationDivision,
   NewsletterSubscriber,
   Order,
+  OrderCustomMessage,
+  OrderPushLog,
   OrderStatus,
+  OrderTrackingItemSummary,
   Product,
   PublishMetaSettings,
   Review,
+  RiderInfo,
   TrackingIconKey,
   TrackingLookup,
   VisualDraftOverrides,
 } from '../types';
+import {
+  buildTrackingUrl,
+  generateSecureTrackingToken,
+  resolveOrderStatusMeta,
+} from '../data/orderStatuses';
 import {
   broadcastCustomizationPublished,
   syncBuilderConfigToSections,
@@ -379,17 +389,55 @@ export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
 // ---------------------------------------------------------------------------
 // Order Placement (Atomic Batch) & Zero-PII Tracking
 // ---------------------------------------------------------------------------
+function buildItemsSummary(order: Pick<Order, 'items'>): OrderTrackingItemSummary[] {
+  return (order.items || []).slice(0, 50).map((item) => {
+    const entry: OrderTrackingItemSummary = {
+      productId: String(item.productId || '').slice(0, 128),
+      nameEn: String(item.nameEn || item.nameBn || 'Product').slice(0, 160),
+      nameBn: String(item.nameBn || item.nameEn || 'পণ্য').slice(0, 160),
+      size: String(item.size || 'Standard').slice(0, 40),
+      color: String(item.color || '—').slice(0, 40),
+      quantity: Number(item.quantity || 1),
+      unitPrice: Number(item.unitPrice || 0),
+    };
+    if (item.image) {
+      entry.image = String(item.image).slice(0, 600);
+    }
+    return entry;
+  });
+}
+
+function buildDeliveryAreaSummary(
+  order: Pick<Order, 'division' | 'district' | 'upazila'>
+): string {
+  return [order.upazila, order.district, order.division]
+    .filter((p) => typeof p === 'string' && p.trim().length > 0)
+    .join(', ')
+    .slice(0, 200);
+}
+
 export async function placeOrderAtomic(
   orderInput: Omit<Order, 'createdAt' | 'updatedAt' | 'status' | 'statusHistory'>
 ): Promise<Order> {
   const orderPath = `orders/${orderInput.id}`;
   const cleanTrack = orderInput.trackingId.trim().toUpperCase();
+  const trackingToken =
+    orderInput.trackingToken && /^[a-zA-Z0-9_-]{16,128}$/.test(orderInput.trackingToken)
+      ? orderInput.trackingToken
+      : generateSecureTrackingToken();
+  const trackingUrl = orderInput.trackingUrl || buildTrackingUrl(trackingToken);
   const notifId = `notif-${orderInput.id}`;
 
   const nowIso = new Date().toISOString();
+  const receivedMeta = resolveOrderStatusMeta('Order Received');
   const initialStep = {
     status: 'Order Received' as OrderStatus,
     timestamp: nowIso,
+    labelEn: receivedMeta.labelEn,
+    labelBn: receivedMeta.labelBn,
+    descriptionEn: receivedMeta.descriptionEn,
+    descriptionBn: receivedMeta.descriptionBn,
+    color: receivedMeta.color,
     noteEn: 'Order placed via Cash on Delivery.',
     noteBn: 'ক্যাশ অন ডেলিভারির মাধ্যমে অর্ডার সম্পন্ন হয়েছে।',
     destinationEn: 'DHR Bazar Central Hub',
@@ -401,8 +449,13 @@ export async function placeOrderAtomic(
   const orderDoc: Record<string, unknown> = {
     ...orderInput,
     trackingId: cleanTrack,
+    trackingToken,
+    trackingUrl,
     paymentStatus: orderInput.paymentStatus || 'Pending',
     status: 'Order Received',
+    statusColor: receivedMeta.color,
+    statusDescriptionEn: receivedMeta.descriptionEn,
+    statusDescriptionBn: receivedMeta.descriptionBn,
     destinationEn: orderInput.division,
     destinationBn: orderInput.division,
     iconKey: 'package_check',
@@ -431,20 +484,35 @@ export async function placeOrderAtomic(
   if (!orderInput.postalCode) delete orderDoc.postalCode;
   if (!orderInput.deliveryMethod) delete orderDoc.deliveryMethod;
 
-  const trackingDoc: TrackingLookup = {
-    lookupKey: cleanTrack,
+  const baseTrackingFields = {
     trackingId: cleanTrack,
+    trackingToken,
     orderId: orderInput.id,
     division: orderInput.division,
+    deliveryAreaSummary: buildDeliveryAreaSummary(orderInput),
     destinationEn: 'DHR Bazar Central Hub',
     destinationBn: 'ডিএইচআর বাজার সেন্ট্রাল হাব',
-    iconKey: 'package_check',
+    iconKey: 'package_check' as TrackingIconKey,
     itemCount,
     total: orderInput.total,
-    status: 'Order Received',
+    orderDateIso: nowIso,
+    itemsSummary: buildItemsSummary(orderInput),
+    status: 'Order Received' as OrderStatus,
+    statusColor: receivedMeta.color,
+    statusDescriptionEn: receivedMeta.descriptionEn,
+    statusDescriptionBn: receivedMeta.descriptionBn,
     statusHistory: [initialStep],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+  };
+
+  const trackingDocById: TrackingLookup = {
+    lookupKey: cleanTrack,
+    ...baseTrackingFields,
+  };
+  const trackingDocByToken: TrackingLookup = {
+    lookupKey: trackingToken,
+    ...baseTrackingFields,
   };
 
   const notifDoc: AdminNotification = {
@@ -468,11 +536,35 @@ export async function placeOrderAtomic(
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'orders', orderInput.id), orderDoc);
-    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingDoc);
+    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingDocById);
+    batch.set(doc(db, 'trackingLookups', trackingToken), trackingDocByToken);
     batch.set(doc(db, 'adminNotifications', notifId), notifDoc);
     await batch.commit();
+
+    // Non-blocking server-side email notification to Admin Email (idempotent per orderId)
+    if (typeof window !== 'undefined') {
+      fetch('/api/orders/notify-new', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: orderInput.id,
+          trackingId: cleanTrack,
+          trackingToken,
+          customerName: orderInput.customerName,
+          phone: orderInput.phone,
+          itemsSummaryText: orderInput.items
+            .slice(0, 5)
+            .map((i) => `${i.nameEn} x${i.quantity}`)
+            .join(', '),
+          origin: window.location.origin,
+        }),
+      }).catch(() => {});
+    }
+
     return {
       ...(orderDoc as unknown as Order),
+      trackingToken,
+      trackingUrl,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -482,20 +574,24 @@ export async function placeOrderAtomic(
 }
 
 export async function lookupOrderTracking(
-  trackingId: string,
+  tokenOrId: string,
   phoneLast4?: string
 ): Promise<TrackingLookup | null> {
-  const cleanTrack = trackingId.trim().toUpperCase();
-  if (!cleanTrack) return null;
+  const raw = tokenOrId.trim();
+  if (!raw) return null;
 
+  const tryKeys = Array.from(new Set([raw, raw.toUpperCase(), raw.toLowerCase()]));
   try {
-    const primarySnap = await getDocResilient(doc(db, 'trackingLookups', cleanTrack));
-    if (primarySnap.exists()) {
-      return primarySnap.data() as TrackingLookup;
+    for (const candidate of tryKeys) {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(candidate)) continue;
+      const snap = await getDocResilient(doc(db, 'trackingLookups', candidate));
+      if (snap.exists()) {
+        return snap.data() as TrackingLookup;
+      }
     }
 
     if (phoneLast4 && phoneLast4.trim().length === 4) {
-      const legacyKey = `${cleanTrack}_${phoneLast4.trim()}`;
+      const legacyKey = `${raw.toUpperCase()}_${phoneLast4.trim()}`;
       const legacySnap = await getDocResilient(doc(db, 'trackingLookups', legacyKey));
       if (legacySnap.exists()) {
         return legacySnap.data() as TrackingLookup;
@@ -503,8 +599,33 @@ export async function lookupOrderTracking(
     }
     return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `trackingLookups/${cleanTrack}`);
+    handleFirestoreError(error, OperationType.GET, `trackingLookups/${raw}`);
   }
+}
+
+/**
+ * Single-document real-time listener for Customer Tracking Page.
+ * Minimal Firestore quota usage: exactly 1 doc listened to, zero polling.
+ */
+export function subscribeTrackingLookup(
+  lookupKey: string,
+  onData: (data: TrackingLookup | null) => void,
+  onError?: (err: Error) => void
+) {
+  const cleanKey = lookupKey.trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanKey)) {
+    onData(null);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'trackingLookups', cleanKey),
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as TrackingLookup) : null);
+    },
+    (error) => {
+      if (onError) onError(error);
+    }
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -846,6 +967,10 @@ export function subscribeAdminInvites(onData: (invites: AdminInvite[]) => void) 
 export interface UpdateOrderTrackingOptions {
   customStatusLabelEn?: string;
   customStatusLabelBn?: string;
+  statusColor?: string;
+  statusDescriptionEn?: string;
+  statusDescriptionBn?: string;
+  customMessage?: string;
   destinationEn?: string;
   destinationBn?: string;
   iconKey?: TrackingIconKey;
@@ -853,43 +978,90 @@ export interface UpdateOrderTrackingOptions {
   noteBn?: string;
   carrierName?: string;
   estimatedDelivery?: string;
+  updatedBy?: string;
+  riderInfo?: RiderInfo;
+}
+
+function resolveOrderCreatedIso(order: Order): string | undefined {
+  const ms = toEpochMs(order.createdAt);
+  return ms ? new Date(ms).toISOString() : undefined;
 }
 
 function buildTrackingLookupPayload(
   order: Order,
-  overrides: Partial<TrackingLookup> = {}
+  overrides: Partial<TrackingLookup> = {},
+  lookupKeyOverride?: string
 ): Record<string, unknown> {
   const cleanTrack = order.trackingId.trim().toUpperCase();
+  const lookupKey = lookupKeyOverride || cleanTrack;
+  const status = overrides.status || order.status;
+  const createdIso = overrides.orderDateIso || resolveOrderCreatedIso(order);
+
   const payload: Record<string, unknown> = {
-    lookupKey: cleanTrack,
+    lookupKey,
     trackingId: cleanTrack,
     orderId: order.id,
     division: order.division,
+    deliveryAreaSummary: buildDeliveryAreaSummary(order),
     itemCount: (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0) || 1,
     total: order.total,
-    status: overrides.status || order.status,
-    statusHistory: overrides.statusHistory || order.statusHistory || [],
+    itemsSummary: buildItemsSummary(order),
+    status,
+    statusHistory: (overrides.statusHistory || order.statusHistory || []).slice(-100),
     createdAt: order.createdAt || serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+
+  if (createdIso) payload.orderDateIso = createdIso;
+  const token = overrides.trackingToken ?? order.trackingToken;
+  if (token) payload.trackingToken = token;
 
   const destEn = overrides.destinationEn ?? order.destinationEn;
   const destBn = overrides.destinationBn ?? order.destinationBn;
   const labelEn = overrides.customStatusLabelEn ?? order.customStatusLabelEn;
   const labelBn = overrides.customStatusLabelBn ?? order.customStatusLabelBn;
+  const statusColor = overrides.statusColor ?? order.statusColor;
+  const descEn = overrides.statusDescriptionEn ?? order.statusDescriptionEn;
+  const descBn = overrides.statusDescriptionBn ?? order.statusDescriptionBn;
+  const customMessage = overrides.customMessage ?? order.customMessage;
   const iconKey = overrides.iconKey ?? order.iconKey;
   const carrierName = overrides.carrierName ?? order.carrierName;
   const est = overrides.estimatedDelivery ?? order.estimatedDelivery;
+  const riderName = overrides.riderName ?? order.riderInfo?.name;
+  const riderPhone = overrides.riderPhone ?? order.riderInfo?.phone;
+  const riderNote = overrides.riderNote ?? order.riderInfo?.note;
 
   if (destEn) payload.destinationEn = destEn;
   if (destBn) payload.destinationBn = destBn;
   if (labelEn) payload.customStatusLabelEn = labelEn;
   if (labelBn) payload.customStatusLabelBn = labelBn;
+  if (statusColor) payload.statusColor = statusColor;
+  if (descEn) payload.statusDescriptionEn = descEn;
+  if (descBn) payload.statusDescriptionBn = descBn;
+  if (customMessage) payload.customMessage = customMessage.slice(0, 600);
   if (iconKey) payload.iconKey = iconKey;
   if (carrierName) payload.carrierName = carrierName;
   if (est) payload.estimatedDelivery = est;
+  if (riderName) payload.riderName = riderName.slice(0, 120);
+  if (riderPhone) payload.riderPhone = riderPhone.slice(0, 32);
+  if (riderNote) payload.riderNote = riderNote.slice(0, 300);
 
   return payload;
+}
+
+function writeBothTrackingDocs(
+  batch: ReturnType<typeof writeBatch>,
+  order: Order,
+  overrides: Partial<TrackingLookup> = {}
+) {
+  const cleanTrack = order.trackingId.trim().toUpperCase();
+  const byTrack = buildTrackingLookupPayload(order, overrides, cleanTrack);
+  batch.set(doc(db, 'trackingLookups', cleanTrack), byTrack);
+  const token = overrides.trackingToken ?? order.trackingToken;
+  if (token && /^[a-zA-Z0-9_-]{16,128}$/.test(token)) {
+    const byToken = buildTrackingLookupPayload(order, overrides, token);
+    batch.set(doc(db, 'trackingLookups', token), byToken);
+  }
 }
 
 export async function updateOrderStatusAdmin(
@@ -898,50 +1070,102 @@ export async function updateOrderStatusAdmin(
   options: UpdateOrderTrackingOptions = {}
 ) {
   const orderPath = `orders/${order.id}`;
-  const cleanTrack = order.trackingId.trim().toUpperCase();
   const nowIso = new Date().toISOString();
 
+  const meta = resolveOrderStatusMeta(nextStatus, [], {
+    labelEn: options.customStatusLabelEn,
+    labelBn: options.customStatusLabelBn,
+    descriptionEn: options.statusDescriptionEn,
+    descriptionBn: options.statusDescriptionBn,
+    color: options.statusColor,
+    iconKey: options.iconKey,
+  });
+
+  const cleanMsg = options.customMessage?.trim() || '';
   const nextStep: Record<string, unknown> = {
     status: nextStatus,
     timestamp: nowIso,
-    noteEn: (options.noteEn || `Updated to ${options.customStatusLabelEn || nextStatus} by store admin.`).trim(),
-    noteBn: (options.noteBn || `স্টোর অ্যাডমিন দ্বারা ${options.customStatusLabelBn || nextStatus} অবস্থায় আপডেট হয়েছে।`).trim(),
+    labelEn: (options.customStatusLabelEn || meta.labelEn).trim(),
+    labelBn: (options.customStatusLabelBn || meta.labelBn).trim(),
+    descriptionEn: (options.statusDescriptionEn || meta.descriptionEn).trim().slice(0, 400),
+    descriptionBn: (options.statusDescriptionBn || meta.descriptionBn).trim().slice(0, 400),
+    color: options.statusColor || meta.color,
+    noteEn: (options.noteEn || options.statusDescriptionEn || meta.descriptionEn || `Updated to ${nextStatus}.`).trim().slice(0, 400),
+    noteBn: (options.noteBn || options.statusDescriptionBn || meta.descriptionBn || `${nextStatus} অবস্থায় আপডেট হয়েছে।`).trim().slice(0, 400),
   };
+  if (cleanMsg) nextStep.customMessage = cleanMsg.slice(0, 600);
+  if (options.updatedBy) nextStep.updatedBy = options.updatedBy.slice(0, 120);
   if (options.destinationEn) nextStep.destinationEn = options.destinationEn.trim();
   if (options.destinationBn) nextStep.destinationBn = options.destinationBn.trim();
-  if (options.iconKey) nextStep.iconKey = options.iconKey;
+  if (options.iconKey || meta.iconKey) nextStep.iconKey = options.iconKey || meta.iconKey;
 
-  const updatedHistory = ([...(order.statusHistory || []), nextStep].slice(-40)) as Order['statusHistory'];
+  const updatedHistory = ([...(order.statusHistory || []), nextStep].slice(-100)) as Order['statusHistory'];
 
   const orderUpdate: Record<string, unknown> = {
     status: nextStatus,
+    statusColor: options.statusColor || meta.color,
+    statusDescriptionEn: (options.statusDescriptionEn ?? meta.descriptionEn).trim().slice(0, 400),
+    statusDescriptionBn: (options.statusDescriptionBn ?? meta.descriptionBn).trim().slice(0, 400),
+    customStatusLabelEn: (options.customStatusLabelEn ?? meta.labelEn).trim().slice(0, 120),
+    customStatusLabelBn: (options.customStatusLabelBn ?? meta.labelBn).trim().slice(0, 120),
+    iconKey: options.iconKey || meta.iconKey,
     statusHistory: updatedHistory,
     updatedAt: serverTimestamp(),
   };
-  if (options.customStatusLabelEn !== undefined) orderUpdate.customStatusLabelEn = options.customStatusLabelEn.trim();
-  if (options.customStatusLabelBn !== undefined) orderUpdate.customStatusLabelBn = options.customStatusLabelBn.trim();
+
   if (options.destinationEn !== undefined) orderUpdate.destinationEn = options.destinationEn.trim();
   if (options.destinationBn !== undefined) orderUpdate.destinationBn = options.destinationBn.trim();
-  if (options.iconKey !== undefined) orderUpdate.iconKey = options.iconKey;
   if (options.carrierName !== undefined) orderUpdate.carrierName = options.carrierName.trim();
   if (options.estimatedDelivery !== undefined) orderUpdate.estimatedDelivery = options.estimatedDelivery.trim();
+  if (cleanMsg) {
+    orderUpdate.customMessage = cleanMsg.slice(0, 600);
+    const nextMessages: OrderCustomMessage[] = [
+      ...(order.customMessages || []),
+      {
+        id: `msg_${Date.now()}`,
+        message: cleanMsg.slice(0, 600),
+        createdAtIso: nowIso,
+        ...(options.updatedBy ? { updatedBy: options.updatedBy.slice(0, 120) } : {}),
+      },
+    ].slice(-50);
+    orderUpdate.customMessages = nextMessages;
+  }
+  if (options.riderInfo) {
+    orderUpdate.riderInfo = {
+      name: (options.riderInfo.name || '').trim().slice(0, 120),
+      phone: (options.riderInfo.phone || '').trim().slice(0, 32),
+      note: (options.riderInfo.note || '').trim().slice(0, 300),
+      updatedAtIso: nowIso,
+    };
+  }
 
-  const trackingPayload = buildTrackingLookupPayload(order, {
+  const trackingOverrides: Partial<TrackingLookup> = {
     status: nextStatus,
+    statusColor: options.statusColor || meta.color,
+    statusDescriptionEn: (options.statusDescriptionEn ?? meta.descriptionEn).trim().slice(0, 400),
+    statusDescriptionBn: (options.statusDescriptionBn ?? meta.descriptionBn).trim().slice(0, 400),
     statusHistory: updatedHistory,
-    customStatusLabelEn: options.customStatusLabelEn?.trim(),
-    customStatusLabelBn: options.customStatusLabelBn?.trim(),
+    customStatusLabelEn: (options.customStatusLabelEn ?? meta.labelEn).trim().slice(0, 120),
+    customStatusLabelBn: (options.customStatusLabelBn ?? meta.labelBn).trim().slice(0, 120),
     destinationEn: options.destinationEn?.trim(),
     destinationBn: options.destinationBn?.trim(),
-    iconKey: options.iconKey,
+    iconKey: options.iconKey || meta.iconKey,
     carrierName: options.carrierName?.trim(),
     estimatedDelivery: options.estimatedDelivery?.trim(),
-  });
+    ...(cleanMsg ? { customMessage: cleanMsg.slice(0, 600) } : {}),
+    ...(options.riderInfo
+      ? {
+          riderName: (options.riderInfo.name || '').trim().slice(0, 120),
+          riderPhone: (options.riderInfo.phone || '').trim().slice(0, 32),
+          riderNote: (options.riderInfo.note || '').trim().slice(0, 300),
+        }
+      : {}),
+  };
 
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'orders', order.id), orderUpdate);
-    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingPayload);
+    writeBothTrackingDocs(batch, order, trackingOverrides);
     await batch.commit();
     // Best-effort sync of linked notification status without risking order update rollback
     updateDoc(doc(db, 'adminNotifications', `notif-${order.id}`), {
@@ -949,6 +1173,130 @@ export async function updateOrderStatusAdmin(
     }).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, orderPath);
+  }
+}
+
+export async function updateOrderRiderAdmin(order: Order, rider: RiderInfo) {
+  const orderPath = `orders/${order.id}`;
+  const nowIso = new Date().toISOString();
+  const cleanRider: RiderInfo = {
+    name: (rider.name || '').trim().slice(0, 120),
+    phone: (rider.phone || '').trim().slice(0, 32),
+    note: (rider.note || '').trim().slice(0, 300),
+    updatedAtIso: nowIso,
+  };
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', order.id), {
+      riderInfo: cleanRider,
+      updatedAt: serverTimestamp(),
+    });
+    writeBothTrackingDocs(batch, order, {
+      riderName: cleanRider.name,
+      riderPhone: cleanRider.phone,
+      riderNote: cleanRider.note,
+    });
+    await batch.commit();
+    return cleanRider;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, orderPath);
+  }
+}
+
+export async function sendOrderCustomMessageAdmin(
+  order: Order,
+  message: string,
+  options: { attachToTimeline?: boolean; updatedBy?: string } = {}
+) {
+  const cleanMsg = message.trim().slice(0, 600);
+  if (!cleanMsg) return;
+  const nowIso = new Date().toISOString();
+  const nextMessages: OrderCustomMessage[] = [
+    ...(order.customMessages || []),
+    {
+      id: `msg_${Date.now()}`,
+      message: cleanMsg,
+      createdAtIso: nowIso,
+      ...(options.updatedBy ? { updatedBy: options.updatedBy.slice(0, 120) } : {}),
+    },
+  ].slice(-50);
+
+  const orderUpdate: Record<string, unknown> = {
+    customMessage: cleanMsg,
+    customMessages: nextMessages,
+    updatedAt: serverTimestamp(),
+  };
+
+  let updatedHistory = order.statusHistory || [];
+  if (options.attachToTimeline) {
+    const meta = resolveOrderStatusMeta(order.status, [], {
+      labelEn: order.customStatusLabelEn,
+      labelBn: order.customStatusLabelBn,
+      color: order.statusColor,
+      iconKey: order.iconKey,
+    });
+    updatedHistory = [
+      ...updatedHistory,
+      {
+        status: order.status,
+        timestamp: nowIso,
+        labelEn: meta.labelEn,
+        labelBn: meta.labelBn,
+        descriptionEn: cleanMsg.slice(0, 400),
+        descriptionBn: cleanMsg.slice(0, 400),
+        color: meta.color,
+        iconKey: meta.iconKey,
+        customMessage: cleanMsg,
+        ...(options.updatedBy ? { updatedBy: options.updatedBy.slice(0, 120) } : {}),
+        noteEn: cleanMsg.slice(0, 400),
+        noteBn: cleanMsg.slice(0, 400),
+      },
+    ].slice(-100);
+    orderUpdate.statusHistory = updatedHistory;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', order.id), orderUpdate);
+    writeBothTrackingDocs(batch, order, {
+      customMessage: cleanMsg,
+      statusHistory: updatedHistory,
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+  }
+}
+
+/**
+ * Safely generates and persists a unique trackingToken for legacy orders
+ * without changing order.id, order.trackingId, or any existing data.
+ */
+export async function ensureOrderTrackingLinkAdmin(order: Order): Promise<{
+  trackingToken: string;
+  trackingUrl: string;
+}> {
+  if (order.trackingToken && /^[a-zA-Z0-9_-]{16,128}$/.test(order.trackingToken)) {
+    return {
+      trackingToken: order.trackingToken,
+      trackingUrl: order.trackingUrl || buildTrackingUrl(order.trackingToken),
+    };
+  }
+  const trackingToken = generateSecureTrackingToken();
+  const trackingUrl = buildTrackingUrl(trackingToken);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', order.id), {
+      trackingToken,
+      trackingUrl,
+      updatedAt: serverTimestamp(),
+    });
+    writeBothTrackingDocs(batch, order, { trackingToken });
+    await batch.commit();
+    return { trackingToken, trackingUrl };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
   }
 }
 
@@ -984,7 +1332,6 @@ export async function updateOrderDetailsAdmin(
   >
 ) {
   const orderPath = `orders/${order.id}`;
-  const cleanTrack = order.trackingId.trim().toUpperCase();
   const cleanPhone = (updates.phone ?? order.phone).trim();
   const phoneLast4 = cleanPhone.replace(/\D/g, '').slice(-4) || order.phoneLast4;
 
@@ -999,12 +1346,11 @@ export async function updateOrderDetailsAdmin(
   });
 
   const mergedOrder: Order = { ...order, ...updates, phoneLast4 };
-  const trackingPayload = buildTrackingLookupPayload(mergedOrder);
 
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'orders', order.id), orderUpdate);
-    batch.set(doc(db, 'trackingLookups', cleanTrack), trackingPayload);
+    writeBothTrackingDocs(batch, mergedOrder);
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, orderPath);
@@ -1017,14 +1363,17 @@ export async function syncTrackingLookupsForOrders(ordersList: Order[]): Promise
   try {
     const existingSnap = await getDocs(collection(db, 'trackingLookups'));
     const existingIds = new Set(existingSnap.docs.map((d) => d.id));
-    const missing = ordersList.filter((o) => o.trackingId && !existingIds.has(o.trackingId.trim().toUpperCase()));
+    const missing = ordersList.filter((o) => {
+      const trackMissing = o.trackingId && !existingIds.has(o.trackingId.trim().toUpperCase());
+      const tokenMissing = o.trackingToken && !existingIds.has(o.trackingToken);
+      return trackMissing || tokenMissing;
+    });
     if (missing.length === 0) return 0;
 
-    for (let i = 0; i < missing.length; i += 400) {
+    for (let i = 0; i < missing.length; i += 200) {
       const batch = writeBatch(db);
-      missing.slice(i, i + 400).forEach((ord) => {
-        const cleanTrack = ord.trackingId.trim().toUpperCase();
-        batch.set(doc(db, 'trackingLookups', cleanTrack), buildTrackingLookupPayload(ord));
+      missing.slice(i, i + 200).forEach((ord) => {
+        writeBothTrackingDocs(batch, ord);
         synced++;
       });
       await batch.commit();
@@ -1033,6 +1382,196 @@ export async function syncTrackingLookupsForOrders(ordersList: Order[]): Promise
   } catch {
     return 0;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Custom Order Statuses (Admin CRUD + Public Live Subscription)
+// Deleting a custom status NEVER removes historical snapshots on past orders!
+// ---------------------------------------------------------------------------
+export function subscribeCustomOrderStatuses(
+  onData: (statuses: CustomOrderStatus[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'customOrderStatuses'),
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as CustomOrderStatus);
+      list.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
+      onData(list);
+    },
+    () => {
+      onData([]);
+    }
+  );
+}
+
+export async function saveCustomOrderStatusAdmin(
+  status: Omit<CustomOrderStatus, 'createdAt' | 'updatedAt'>,
+  isNew: boolean
+) {
+  const cleanId = status.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const path = `customOrderStatuses/${cleanId}`;
+  const payload: Record<string, unknown> = {
+    id: cleanId,
+    key: status.key.trim().slice(0, 80),
+    nameEn: status.nameEn.trim().slice(0, 120),
+    nameBn: (status.nameBn || status.nameEn).trim().slice(0, 120),
+    color: /^#[0-9a-fA-F]{6}$/.test(status.color) ? status.color : '#6366F1',
+    iconKey: status.iconKey || 'sparkles',
+    isActive: Boolean(status.isActive),
+    updatedAt: serverTimestamp(),
+  };
+  if (status.descriptionEn?.trim()) payload.descriptionEn = status.descriptionEn.trim().slice(0, 400);
+  if (status.descriptionBn?.trim()) payload.descriptionBn = status.descriptionBn.trim().slice(0, 400);
+  if (isNew) {
+    payload.createdAt = serverTimestamp();
+    await setDoc(doc(db, 'customOrderStatuses', cleanId), payload);
+  } else {
+    const snap = await getDoc(doc(db, 'customOrderStatuses', cleanId));
+    payload.createdAt = snap.exists() ? snap.data().createdAt || serverTimestamp() : serverTimestamp();
+    await setDoc(doc(db, 'customOrderStatuses', cleanId), payload);
+  }
+  return path;
+}
+
+export async function deleteCustomOrderStatusAdmin(statusId: string) {
+  await deleteDoc(doc(db, 'customOrderStatuses', statusId));
+}
+
+// ---------------------------------------------------------------------------
+// Order Push Subscriptions & Logs
+// ---------------------------------------------------------------------------
+export async function saveOrderPushSubscriptionClient(params: {
+  orderId: string;
+  trackingId: string;
+  trackingToken: string;
+  deviceId: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  platform: string;
+  userAgent: string;
+}) {
+  const subId = `${params.trackingToken}_${params.deviceId}`.slice(0, 128);
+  const ref = doc(db, 'orderPushSubscriptions', subId);
+  try {
+    await setDoc(ref, {
+      id: subId,
+      orderId: params.orderId,
+      trackingId: params.trackingId,
+      trackingToken: params.trackingToken,
+      deviceId: params.deviceId,
+      endpoint: params.endpoint.slice(0, 1000),
+      p256dh: params.p256dh.slice(0, 256),
+      auth: params.auth.slice(0, 128),
+      platform: params.platform.slice(0, 80),
+      userAgent: params.userAgent.slice(0, 300),
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // If doc already exists (cannot read publicly), update mutable fields only
+    await updateDoc(ref, {
+      endpoint: params.endpoint.slice(0, 1000),
+      p256dh: params.p256dh.slice(0, 256),
+      auth: params.auth.slice(0, 128),
+      platform: params.platform.slice(0, 80),
+      userAgent: params.userAgent.slice(0, 300),
+      active: true,
+      updatedAt: serverTimestamp(),
+    });
+  }
+}
+
+export async function disableOrderPushSubscriptionClient(
+  trackingToken: string,
+  deviceId: string
+) {
+  const subId = `${trackingToken}_${deviceId}`.slice(0, 128);
+  await updateDoc(doc(db, 'orderPushSubscriptions', subId), {
+    active: false,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function fetchOrderPushSubscriberStatsAdmin(orderId: string): Promise<{
+  activeCount: number;
+  totalCount: number;
+}> {
+  try {
+    const q = query(
+      collection(db, 'orderPushSubscriptions'),
+      where('orderId', '==', orderId)
+    );
+    const snap = await getDocs(q);
+    let activeCount = 0;
+    snap.docs.forEach((d) => {
+      if (d.data()?.active === true) activeCount++;
+    });
+    return { activeCount, totalCount: snap.size };
+  } catch {
+    return { activeCount: 0, totalCount: 0 };
+  }
+}
+
+export async function fetchOrderPushLogsAdmin(orderId: string): Promise<OrderPushLog[]> {
+  try {
+    const q = query(
+      collection(db, 'orderPushLogs'),
+      where('orderId', '==', orderId)
+    );
+    const snap = await getDocs(q);
+    const rows = snap.docs.map((d) => d.data() as OrderPushLog);
+    rows.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+    return rows.slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
+export interface SendPushApiResult {
+  ok: boolean;
+  configured: boolean;
+  duplicate?: boolean;
+  sentCount: number;
+  failedCount: number;
+  expiredRemoved: number;
+  totalSubscribers: number;
+  provider?: string;
+  missingEnvVars?: string[];
+  reason?: string;
+  error?: string;
+}
+
+export async function sendOrderPushNotificationAdmin(params: {
+  orderId: string;
+  trackingId: string;
+  trackingToken?: string;
+  title: string;
+  message: string;
+  eventId?: string;
+}): Promise<SendPushApiResult> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Admin session required to send push notifications.');
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch('/api/orders/send-push', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      ...params,
+      origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json?.error || `Push notification failed (${res.status})`);
+  }
+  return json as SendPushApiResult;
 }
 
 export function slugifyText(input: string): string {
@@ -1101,6 +1640,9 @@ export async function deleteOrderAdmin(order: Order) {
     batch.delete(doc(db, 'orders', order.id));
     batch.delete(doc(db, 'trackingLookups', cleanTrack));
     batch.delete(doc(db, 'trackingLookups', lookupKey));
+    if (order.trackingToken && /^[a-zA-Z0-9_-]{16,128}$/.test(order.trackingToken)) {
+      batch.delete(doc(db, 'trackingLookups', order.trackingToken));
+    }
     batch.delete(doc(db, 'adminNotifications', `notif-${order.id}`));
     await batch.commit();
   } catch (error) {
@@ -1111,15 +1653,18 @@ export async function deleteOrderAdmin(order: Order) {
 export async function deleteOrdersBulkAdmin(ordersList: Order[]) {
   if (ordersList.length === 0) return;
   try {
-    // 4 deletes per order -> chunk by 110 orders (440 ops < 500 batch limit)
-    for (let i = 0; i < ordersList.length; i += 110) {
+    // Up to 5 deletes per order -> chunk by 90 orders (450 ops < 500 batch limit)
+    for (let i = 0; i < ordersList.length; i += 90) {
       const batch = writeBatch(db);
-      ordersList.slice(i, i + 110).forEach((ord) => {
+      ordersList.slice(i, i + 90).forEach((ord) => {
         const cleanTrack = ord.trackingId.trim().toUpperCase();
         const lookupKey = `${cleanTrack}_${ord.phoneLast4}`;
         batch.delete(doc(db, 'orders', ord.id));
         batch.delete(doc(db, 'trackingLookups', cleanTrack));
         batch.delete(doc(db, 'trackingLookups', lookupKey));
+        if (ord.trackingToken && /^[a-zA-Z0-9_-]{16,128}$/.test(ord.trackingToken)) {
+          batch.delete(doc(db, 'trackingLookups', ord.trackingToken));
+        }
         batch.delete(doc(db, 'adminNotifications', `notif-${ord.id}`));
       });
       await batch.commit();

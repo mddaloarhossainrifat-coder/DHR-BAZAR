@@ -26,20 +26,20 @@ import { isExternalHref, sanitizeHref } from '../utils/urlSafety';
 function getNavIcon(path: string, label: string) {
   const p = path.toLowerCase();
   const l = label.toLowerCase();
-  if (p === '/') return <Home className="w-3.5 h-3.5 shrink-0" />;
+  if (p === '/') return <Home className="w-3.5 h-3.5 shrink-0 dhr-icon dhr-icon-home" />;
   if (p.includes('offers') || l.includes('offer') || l.includes('অফার')) {
-    return <Tag className="w-3.5 h-3.5 shrink-0" />;
+    return <Tag className="w-3.5 h-3.5 shrink-0 dhr-icon" />;
   }
   if (p.includes('review') || l.includes('review') || l.includes('রিভিউ')) {
-    return <Star className="w-3.5 h-3.5 shrink-0" />;
+    return <Star className="w-3.5 h-3.5 shrink-0 dhr-icon" />;
   }
   if (p.includes('about') || l.includes('about') || l.includes('সম্পর্কে')) {
-    return <Info className="w-3.5 h-3.5 shrink-0" />;
+    return <Info className="w-3.5 h-3.5 shrink-0 dhr-icon" />;
   }
   if (p.includes('contact') || l.includes('contact') || l.includes('যোগাযোগ')) {
-    return <Mail className="w-3.5 h-3.5 shrink-0" />;
+    return <Mail className="w-3.5 h-3.5 shrink-0 dhr-icon dhr-icon-chat" />;
   }
-  return <Package className="w-3.5 h-3.5 shrink-0" />;
+  return <Package className="w-3.5 h-3.5 shrink-0 dhr-icon dhr-icon-bag" />;
 }
 
 export const Header: React.FC = () => {
@@ -205,7 +205,7 @@ export const Header: React.FC = () => {
       >
         <div
           data-dhr-size-target="header-inner"
-          className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-1 sm:gap-2 md:gap-4 relative"
+          className="dhr-container px-2.5 sm:px-4 md:px-6 h-14 md:h-[68px] flex items-center justify-between gap-1 sm:gap-2 md:gap-4 relative"
         >
           {/* Zone 1: Mobile Hamburger + Preserved DHR Bazar BrandLogo */}
           <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
@@ -215,7 +215,7 @@ export const Header: React.FC = () => {
               aria-label={t.nav.menu}
               className="lg:hidden min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 active:scale-95 transition-all shrink-0 cursor-pointer"
             >
-              <Menu className="w-5 h-5 text-[#0F1E33]" />
+              <Menu className="w-5 h-5 text-[#0F1E33] dhr-icon dhr-icon-menu" />
             </button>
 
             <button
@@ -309,7 +309,7 @@ export const Header: React.FC = () => {
                     >
                       {getNavIcon(safePath, item.label)}
                       <span>{item.label}</span>
-                      <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                      <ChevronDown className="w-3.5 h-3.5 opacity-75 dhr-icon dhr-icon-chevron" />
                     </button>
 
                     {categoriesOpen && (
@@ -378,7 +378,7 @@ export const Header: React.FC = () => {
                   onSubmit={handleSearchSubmit}
                   className="h-9 flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F4F8FC] px-3 focus-within:bg-white focus-within:border-[#1677FF] focus-within:ring-2 focus-within:ring-[#1677FF]/15 transition-all"
                 >
-                  <SearchIcon className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                  <SearchIcon className="w-3.5 h-3.5 text-[#64748B] shrink-0 dhr-icon dhr-icon-search" />
                   <input
                     ref={searchInputRef}
                     type="text"
@@ -401,7 +401,7 @@ export const Header: React.FC = () => {
                       className="p-0.5 text-[#64748B] hover:text-[#0F1E33] shrink-0 cursor-pointer"
                       aria-label="Clear search"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5 dhr-icon dhr-icon-close" />
                     </button>
                   )}
                 </form>
@@ -482,7 +482,7 @@ export const Header: React.FC = () => {
                 aria-label={t.searchModal.title}
                 className="md:hidden h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-full border border-slate-200 bg-[#F4F8FC] text-[#0F1E33] hover:bg-[#EFF6FF] active:scale-95 transition-all shrink-0 cursor-pointer"
               >
-                <SearchIcon className="w-4 h-4" />
+                <SearchIcon className="w-4 h-4 dhr-icon dhr-icon-search" />
               </button>
             )}
 
@@ -493,7 +493,7 @@ export const Header: React.FC = () => {
                 aria-label="Switch language"
                 className="h-8 sm:h-9 px-2 sm:px-2.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white text-[10px] sm:text-[11px] font-semibold text-[#0F1E33] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Globe className="w-3.5 h-3.5 text-[#1677FF] shrink-0" />
+                <Globe className="w-3.5 h-3.5 text-[#1677FF] shrink-0 dhr-icon dhr-icon-globe" />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
               </button>
             )}
@@ -509,7 +509,7 @@ export const Header: React.FC = () => {
               }
               className="relative h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <UserIcon className="w-4 h-4 text-[#0F1E33]" />
+              <UserIcon className="w-4 h-4 text-[#0F1E33] dhr-icon dhr-icon-user" />
               {!isCustomerPreview && user ? (
                 <span className="hidden xl:inline text-xs font-semibold max-w-[76px] truncate">
                   {(customerProfile?.name || user.displayName || t.nav.account).split(' ')[0]}
@@ -535,7 +535,14 @@ export const Header: React.FC = () => {
               <span className="sr-only">
                 <ShoppingBagAnim bounceKey={bagBounceKey} count={cartCount} />
               </span>
-              <ShoppingCart className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
+              <span
+                key={`cart-bump-${bagBounceKey}`}
+                className={`inline-flex items-center justify-center ${
+                  bagBounceKey > 0 ? 'dhr-anim-cart-bump' : ''
+                }`}
+              >
+                <ShoppingCart className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] dhr-icon dhr-icon-cart" />
+              </span>
               <span className="absolute -top-1 -right-1 min-w-[16px] sm:min-w-[17px] h-[16px] sm:h-[17px] px-1 rounded-full bg-[#EF4444] text-white text-[9px] sm:text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
                 {cartCount}
               </span>
@@ -658,9 +665,17 @@ export const Header: React.FC = () => {
                   />
                 ) : (
                   <Icon
-                    className={`w-[19px] h-[19px] transition-transform duration-200 ${
-                      active ? 'scale-105' : ''
-                    }`}
+                    className={`w-[19px] h-[19px] dhr-icon ${
+                      tab.path === '/'
+                        ? 'dhr-icon-home'
+                        : tab.path === '__search__'
+                        ? 'dhr-icon-search'
+                        : tab.path === '/wishlist'
+                        ? 'dhr-icon-heart'
+                        : tab.path === '/account'
+                        ? 'dhr-icon-user'
+                        : ''
+                    } ${active ? 'scale-105' : ''}`}
                     strokeWidth={active ? 2.3 : 1.8}
                   />
                 )}

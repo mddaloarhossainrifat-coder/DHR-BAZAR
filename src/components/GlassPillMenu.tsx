@@ -274,7 +274,7 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
       >
         <div
           data-dhr-size-target="header-inner"
-          className="max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 h-14 md:h-[70px] flex items-center justify-between gap-1 sm:gap-2 md:gap-3 relative"
+          className="dhr-container px-2.5 sm:px-4 md:px-6 h-14 md:h-[70px] flex items-center justify-between gap-1 sm:gap-2 md:gap-3 relative"
         >
           {/* Zone 1: Mobile Hamburger + DHR Bazar BrandLogo */}
           <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
@@ -289,7 +289,7 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
                     : 'border-slate-200/80 bg-white/80 text-[#0F1E33] hover:bg-[#EFF6FF]'
                 }`}
               >
-                <Menu className="w-5 h-5" />
+                <Menu className="w-5 h-5 dhr-icon dhr-icon-menu" />
               </button>
             )}
 
@@ -638,7 +638,7 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
                     : 'border-slate-200/85 bg-white/85 text-[#0F1E33] hover:bg-[#F4F8FC]'
                 }`}
               >
-                <Globe className={`w-3.5 h-3.5 shrink-0 ${isDarkDock ? 'text-sky-300' : 'text-[#1677FF]'}`} />
+                <Globe className={`w-3.5 h-3.5 shrink-0 dhr-icon dhr-icon-globe ${isDarkDock ? 'text-sky-300' : 'text-[#1677FF]'}`} />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
               </button>
             )}
@@ -658,7 +658,7 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
                   : 'border-slate-200/85 bg-white/85 text-[#0F1E33] hover:border-[#1677FF] hover:bg-[#F4F8FC]'
               }`}
             >
-              <UserIcon className="w-4 h-4" />
+              <UserIcon className="w-4 h-4 dhr-icon dhr-icon-user" />
               {!previewOnly && !isCustomerPreview && user ? (
                 <span className="hidden xl:inline text-xs font-semibold max-w-[76px] truncate">
                   {(customerProfile?.name || user.displayName || t.nav.account).split(' ')[0]}
@@ -689,7 +689,14 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
               <span className="sr-only">
                 <ShoppingBagAnim bounceKey={bagBounceKey} count={cartCount} />
               </span>
-              <ShoppingCart className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
+              <span
+                key={`glass-cart-bump-${bagBounceKey}`}
+                className={`inline-flex items-center justify-center ${
+                  bagBounceKey > 0 ? 'dhr-anim-cart-bump' : ''
+                }`}
+              >
+                <ShoppingCart className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] dhr-icon dhr-icon-cart" />
+              </span>
               <span className="absolute -top-1 -right-1 min-w-[16px] sm:min-w-[17px] h-[16px] sm:h-[17px] px-1 rounded-full bg-[#EF4444] text-white text-[9px] sm:text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
                 {cartCount}
               </span>
@@ -820,7 +827,17 @@ export const GlassPillMenu: React.FC<GlassPillMenuProps> = ({
                     />
                   ) : (
                     <Icon
-                      className="w-[18px] h-[18px]"
+                      className={`w-[18px] h-[18px] dhr-icon ${
+                        tab.path === '/'
+                          ? 'dhr-icon-home'
+                          : tab.path === '__search__'
+                          ? 'dhr-icon-search'
+                          : tab.path === '/wishlist'
+                          ? 'dhr-icon-heart'
+                          : tab.path === '/account'
+                          ? 'dhr-icon-user'
+                          : ''
+                      }`}
                       strokeWidth={active ? 2.3 : 1.8}
                     />
                   )}

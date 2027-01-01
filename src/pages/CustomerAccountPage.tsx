@@ -34,7 +34,7 @@ import { Order, PipExpression } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
-import { PipRobotCompanion } from '../components/PipRobotCompanion';
+import { useRobotCompanion } from '../context/RobotCompanionContext';
 import { ActionButtonLoader, InlineLoader, OrderListSkeleton } from '../components/BrandedLoader';
 
 type AuthViewMode = 'login' | 'signup' | 'forgot';
@@ -96,6 +96,7 @@ export const CustomerAccountPage: React.FC = () => {
     interactiveExperience,
   } = useStore();
   const t = useT(lang);
+  const { updateRobotState, resetRobotState } = useRobotCompanion();
   const authCfg = settings.customerAuth || DEFAULT_CUSTOMER_AUTH;
 
   const rawRedirect = queryParams.get('redirect') || '';
@@ -128,7 +129,7 @@ export const CustomerAccountPage: React.FC = () => {
   const [loginPipExpr, setLoginPipExpr] = useState<PipExpression>('idle');
   const [loginPipGazeX, setLoginPipGazeX] = useState(0);
   const [loginPipGazeY, setLoginPipGazeY] = useState(0);
-  const [loginPipMotion, setLoginPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
+  const [loginPipMotion, setLoginPipMotion] = useState<'none' | 'nod' | 'shake' | 'rise' | 'jump' | 'wave'>('none');
   const [loginPipNonce, setLoginPipNonce] = useState(0);
   const [loginPipMsgEn, setLoginPipMsgEn] = useState('');
   const [loginPipMsgBn, setLoginPipMsgBn] = useState('');
@@ -146,7 +147,7 @@ export const CustomerAccountPage: React.FC = () => {
 
   const triggerAuthPip = (
     expr: PipExpression,
-    motion: 'none' | 'nod' | 'shake' | 'rise' = 'none',
+    motion: 'none' | 'nod' | 'shake' | 'rise' | 'jump' | 'wave' = 'none',
     msgBn = '',
     msgEn = '',
     tone: 'neutral' | 'error' | 'success' = 'neutral',
@@ -563,6 +564,52 @@ export const CustomerAccountPage: React.FC = () => {
       ? 'Enter your username or mobile number.'
       : 'Sign in securely with mobile and password.');
 
+  const isAuthViewActive = isCustomerPreview || !user;
+  useEffect(() => {
+    if (!isAuthViewActive) {
+      resetRobotState('login');
+      return;
+    }
+    const rawMsg = authError || (lang === 'bn' ? loginPipMsgBn : loginPipMsgEn);
+    updateRobotState({
+      active: true,
+      source: 'login',
+      expression: resolvedLoginPipExpr,
+      gazeX: loginPipGazeX,
+      gazeY: loginPipGazeY,
+      headMotion: loginPipMotion,
+      motionNonce: loginPipNonce,
+      message: rawMsg,
+      tone: authError ? 'error' : loginPipTone,
+      antennaState:
+        resolvedLoginPipExpr === 'cross-eyed' || resolvedLoginPipExpr === 'error'
+          ? 'error'
+          : resolvedLoginPipExpr === 'happy' || resolvedLoginPipExpr === 'success'
+          ? 'success'
+          : resolvedLoginPipExpr === 'looking' || resolvedLoginPipExpr === 'loading'
+          ? 'active'
+          : 'neutral',
+    });
+  }, [
+    isAuthViewActive,
+    resolvedLoginPipExpr,
+    loginPipGazeX,
+    loginPipGazeY,
+    loginPipMotion,
+    loginPipNonce,
+    loginPipMsgBn,
+    loginPipMsgEn,
+    loginPipTone,
+    authError,
+    lang,
+    updateRobotState,
+    resetRobotState,
+  ]);
+
+  useEffect(() => {
+    return () => resetRobotState('login');
+  }, [resetRobotState]);
+
   // Logged-Out Authentication Views (Login, Sign Up, Forgot Password)
   if (isCustomerPreview || !user) {
     const hasAnySocial =
@@ -574,7 +621,7 @@ export const CustomerAccountPage: React.FC = () => {
 
     return (
       <main className="min-h-[72vh] bg-gradient-to-b from-[#F0F6FD] via-[#F9FCFF] to-white px-4 py-8 sm:py-12">
-        <div className="max-w-4xl mx-auto space-y-5">
+        <div className="max-w-5xl mx-auto space-y-5">
           <Breadcrumbs items={[{ label: t.account.title }]} />
 
           {authView === 'login' && (
@@ -596,31 +643,21 @@ export const CustomerAccountPage: React.FC = () => {
                   </div>
 
                   {interactiveExperience.pipEnabled && (
-                    <div className="rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-[#F7FBFF] to-white border border-[#DCE8F5] p-3 sm:p-3.5 flex items-center gap-3.5">
-                      <PipRobotCompanion
-                        expression={resolvedLoginPipExpr}
-                        gazeX={loginPipGazeX}
-                        gazeY={loginPipGazeY}
-                        headMotion={loginPipMotion}
-                        motionNonce={loginPipNonce}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
-                          Pip Companion
-                        </div>
-                        <p
-                          className={`text-xs font-medium leading-snug mt-0.5 ${
-                            authError || loginPipTone === 'error'
-                              ? 'text-red-700'
-                              : loginPipTone === 'success'
-                              ? 'text-emerald-800'
-                              : 'text-[#334155]'
-                          }`}
-                        >
-                          {resolvedPipCaption}
-                        </p>
+                    <div className="rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-[#F7FBFF] to-white border border-[#DCE8F5] px-4 py-3">
+                      <div className="text-[11px] font-semibold text-[#1677FF]">
+                        DHR Bot
                       </div>
+                      <p
+                        className={`text-xs font-medium leading-snug mt-0.5 ${
+                          authError || loginPipTone === 'error'
+                            ? 'text-red-700'
+                            : loginPipTone === 'success'
+                            ? 'text-emerald-800'
+                            : 'text-[#334155]'
+                        }`}
+                      >
+                        {resolvedPipCaption}
+                      </p>
                     </div>
                   )}
 
@@ -771,13 +808,24 @@ export const CustomerAccountPage: React.FC = () => {
                             onFocus={() => {
                               setAuthError('');
                               setLoginPipGazeX(0);
-                              triggerAuthPip(
-                                'covering-eyes',
-                                'none',
-                                'চোখ ঢেকে রাখছি, নিশ্চিন্তে পাসওয়ার্ড দিন!',
-                                'Covering eyes for your password!',
-                                'neutral'
-                              );
+                              if (showLoginPass) {
+                                triggerAuthPip(
+                                  'looking',
+                                  'none',
+                                  'পাসওয়ার্ড দেখা যাচ্ছে — নিরাপদে রাখুন!',
+                                  'Password visible — keep it safe!',
+                                  'neutral',
+                                  0.4
+                                );
+                              } else {
+                                triggerAuthPip(
+                                  'covering-eyes',
+                                  'none',
+                                  'পাসওয়ার্ডটি গোপন রাখছি!',
+                                  'Your password is safe!',
+                                  'neutral'
+                                );
+                              }
                             }}
                             onBlur={() => {
                               restoreAuthRestingPip('login');
@@ -785,13 +833,24 @@ export const CustomerAccountPage: React.FC = () => {
                             onChange={(e) => {
                               setLoginPassword(e.target.value);
                               setAuthError('');
-                              triggerAuthPip(
-                                'covering-eyes',
-                                'none',
-                                'চোখ ঢেকে রাখছি, নিশ্চিন্তে পাসওয়ার্ড দিন!',
-                                'Covering eyes for your password!',
-                                'neutral'
-                              );
+                              if (showLoginPass) {
+                                triggerAuthPip(
+                                  'looking',
+                                  'none',
+                                  'পাসওয়ার্ড দেখা যাচ্ছে — নিরাপদে রাখুন!',
+                                  'Password visible — keep it safe!',
+                                  'neutral',
+                                  0.4
+                                );
+                              } else {
+                                triggerAuthPip(
+                                  'covering-eyes',
+                                  'none',
+                                  'পাসওয়ার্ডটি গোপন রাখছি!',
+                                  'Your password is safe!',
+                                  'neutral'
+                                );
+                              }
                             }}
                             placeholder="আপনার পাসওয়ার্ড লিখুন"
                             className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1677FF] transition-colors"
@@ -799,14 +858,36 @@ export const CustomerAccountPage: React.FC = () => {
                           <button
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => setShowLoginPass((v) => !v)}
+                            onClick={() => {
+                              setShowLoginPass((v) => {
+                                const next = !v;
+                                if (next) {
+                                  triggerAuthPip(
+                                    'surprised',
+                                    'nod',
+                                    'পাসওয়ার্ড দেখা যাচ্ছে — নিরাপদে রাখুন!',
+                                    'Password visible — keep it safe!',
+                                    'neutral'
+                                  );
+                                } else {
+                                  triggerAuthPip(
+                                    'covering-eyes',
+                                    'none',
+                                    'পাসওয়ার্ডটি গোপন রাখছি!',
+                                    'Your password is safe!',
+                                    'neutral'
+                                  );
+                                }
+                                return next;
+                              });
+                            }}
                             aria-label={showLoginPass ? 'Hide password' : 'Show password'}
                             className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F1E33] cursor-pointer"
                           >
                             {showLoginPass ? (
-                              <EyeOff className="w-4 h-4" />
+                              <EyeOff className="w-4 h-4 dhr-icon" />
                             ) : (
-                              <Eye className="w-4 h-4" />
+                              <Eye className="w-4 h-4 dhr-icon" />
                             )}
                           </button>
                         </div>
@@ -952,31 +1033,21 @@ export const CustomerAccountPage: React.FC = () => {
               </div>
 
               {interactiveExperience.pipEnabled && (
-                <div className="rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-[#F7FBFF] to-white border border-[#DCE8F5] p-3 sm:p-3.5 flex items-center gap-3.5">
-                  <PipRobotCompanion
-                    expression={resolvedLoginPipExpr}
-                    gazeX={loginPipGazeX}
-                    gazeY={loginPipGazeY}
-                    headMotion={loginPipMotion}
-                    motionNonce={loginPipNonce}
-                    size="sm"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
-                      Pip Companion
-                    </div>
-                    <p
-                      className={`text-xs font-medium leading-snug mt-0.5 ${
-                        authError || loginPipTone === 'error'
-                          ? 'text-red-700'
-                          : loginPipTone === 'success'
-                          ? 'text-emerald-800'
-                          : 'text-[#334155]'
-                      }`}
-                    >
-                      {resolvedPipCaption}
-                    </p>
+                <div className="rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-[#F7FBFF] to-white border border-[#DCE8F5] px-4 py-3">
+                  <div className="text-[11px] font-semibold text-[#1677FF]">
+                    DHR Bot
                   </div>
+                  <p
+                    className={`text-xs font-medium leading-snug mt-0.5 ${
+                      authError || loginPipTone === 'error'
+                        ? 'text-red-700'
+                        : loginPipTone === 'success'
+                        ? 'text-emerald-800'
+                        : 'text-[#334155]'
+                    }`}
+                  >
+                    {resolvedPipCaption}
+                  </p>
                 </div>
               )}
 
@@ -1196,18 +1267,29 @@ export const CustomerAccountPage: React.FC = () => {
                         value={signupPassword}
                         onFocus={() => {
                           setLoginPipGazeX(0);
-                          triggerAuthPip(
-                            'covering-eyes',
-                            'none',
-                            'চোখ ঢেকে আছি — কমপক্ষে ৬ অক্ষর দিন!',
-                            'Covering eyes — min 6 chars!',
-                            'neutral'
-                          );
+                          if (showSignupPass) {
+                            triggerAuthPip(
+                              'looking',
+                              'none',
+                              'পাসওয়ার্ড দেখা যাচ্ছে — কমপক্ষে ৬ অক্ষর দিন!',
+                              'Password visible — min 6 chars!',
+                              'neutral',
+                              0.4
+                            );
+                          } else {
+                            triggerAuthPip(
+                              'covering-eyes',
+                              'none',
+                              'পাসওয়ার্ডটি গোপন রাখছি — কমপক্ষে ৬ অক্ষর!',
+                              'Your password is safe — min 6 chars!',
+                              'neutral'
+                            );
+                          }
                         }}
                         onBlur={() => {
                           setSignupTouched((p) => ({ ...p, password: true }));
                           if (!signupPassword) {
-                            triggerAuthPip('confused', 'none', 'পাসওয়ার্ড দেওয়া বাকি আছে!', 'Password is required!', 'neutral');
+                            triggerAuthPip('confused', 'none', 'পাসওয়ার্ড দেওয়া বাকি আছে!', 'Password is required!', 'neutral');
                           } else if (signupPassword.length < 6) {
                             triggerAuthPip('cross-eyed', 'shake', 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে!', 'Password too short!', 'error');
                           } else {
@@ -1217,13 +1299,24 @@ export const CustomerAccountPage: React.FC = () => {
                         onChange={(e) => {
                           setSignupPassword(e.target.value);
                           setAuthError('');
-                          triggerAuthPip(
-                            'covering-eyes',
-                            'none',
-                            'চোখ ঢেকে আছি — কমপক্ষে ৬ অক্ষর দিন!',
-                            'Covering eyes — min 6 chars!',
-                            'neutral'
-                          );
+                          if (showSignupPass) {
+                            triggerAuthPip(
+                              'looking',
+                              'none',
+                              'পাসওয়ার্ড দেখা যাচ্ছে — নিরাপদে রাখুন!',
+                              'Password visible — keep it safe!',
+                              'neutral',
+                              0.4
+                            );
+                          } else {
+                            triggerAuthPip(
+                              'covering-eyes',
+                              'none',
+                              'পাসওয়ার্ডটি গোপন রাখছি — কমপক্ষে ৬ অক্ষর!',
+                              'Your password is safe — min 6 chars!',
+                              'neutral'
+                            );
+                          }
                         }}
                         placeholder="কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড"
                         className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4E2F0] bg-[#F8FBFF] text-sm text-[#0F1E33] focus:bg-white focus:outline-none focus:border-[#1677FF]"
@@ -1231,14 +1324,36 @@ export const CustomerAccountPage: React.FC = () => {
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowSignupPass((v) => !v)}
+                        onClick={() => {
+                          setShowSignupPass((v) => {
+                            const next = !v;
+                            if (next) {
+                              triggerAuthPip(
+                                'surprised',
+                                'nod',
+                                'পাসওয়ার্ড দেখা যাচ্ছে — নিরাপদে রাখুন!',
+                                'Password visible — keep it safe!',
+                                'neutral'
+                              );
+                            } else {
+                              triggerAuthPip(
+                                'covering-eyes',
+                                'none',
+                                'পাসওয়ার্ডটি গোপন রাখছি!',
+                                'Your password is safe!',
+                                'neutral'
+                              );
+                            }
+                            return next;
+                          });
+                        }}
                         aria-label={showSignupPass ? 'Hide password' : 'Show password'}
                         className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F1E33] cursor-pointer"
                       >
                         {showSignupPass ? (
-                          <EyeOff className="w-4 h-4" />
+                          <EyeOff className="w-4 h-4 dhr-icon" />
                         ) : (
-                          <Eye className="w-4 h-4" />
+                          <Eye className="w-4 h-4 dhr-icon" />
                         )}
                       </button>
                     </div>
@@ -1263,12 +1378,21 @@ export const CustomerAccountPage: React.FC = () => {
                           setLoginPipGazeX(0);
                           if (signupConfirmPassword && signupConfirmPassword !== signupPassword && signupConfirmPassword.length >= signupPassword.length) {
                             triggerAuthPip('cross-eyed', 'shake', 'পাসওয়ার্ড মিলছে না!', 'Passwords mismatch!', 'error');
+                          } else if (showSignupConfirmPass) {
+                            triggerAuthPip(
+                              'looking',
+                              'none',
+                              'পাসওয়ার্ড দেখা যাচ্ছে — আবার মিলিয়ে দিন!',
+                              'Password visible — confirm it!',
+                              'neutral',
+                              0.4
+                            );
                           } else {
                             triggerAuthPip(
                               'covering-eyes',
                               'none',
-                              'চোখ ঢেকে আছি — পাসওয়ার্ড আবার মিলিয়ে দিন!',
-                              'Covering eyes — confirm your password!',
+                              'পাসওয়ার্ডটি গোপন রাখছি — আবার মিলিয়ে দিন!',
+                              'Your password is safe — confirm it!',
                               'neutral'
                             );
                           }
@@ -1278,7 +1402,7 @@ export const CustomerAccountPage: React.FC = () => {
                           if (!signupConfirmPassword) {
                             triggerAuthPip('confused', 'none', 'পাসওয়ার্ড নিশ্চিত করা বাকি আছে!', 'Please confirm your password!', 'neutral');
                           } else if (signupConfirmPassword !== signupPassword) {
-                            triggerAuthPip('cross-eyed', 'shake', 'দুটি পাসওয়ার্ড মিলছে না!', 'Passwords do not match!', 'error');
+                            triggerAuthPip('cross-eyed', 'shake', 'দুটি পাসওয়ার্ড মিলছে না!', 'Passwords do not match!', 'error');
                           } else {
                             triggerAuthPip('happy', 'nod', 'পাসওয়ার্ড মিলেছে ✓', 'Passwords match ✓', 'success');
                           }
@@ -1291,12 +1415,21 @@ export const CustomerAccountPage: React.FC = () => {
                             triggerAuthPip('cross-eyed', 'shake', 'পাসওয়ার্ড মিলছে না!', 'Passwords mismatch!', 'error');
                           } else if (v && v === signupPassword) {
                             triggerAuthPip('happy', 'nod', 'পাসওয়ার্ড মিলেছে ✓', 'Passwords match ✓', 'success');
+                          } else if (showSignupConfirmPass) {
+                            triggerAuthPip(
+                              'looking',
+                              'none',
+                              'পাসওয়ার্ড দেখা যাচ্ছে — আবার মিলিয়ে দিন!',
+                              'Password visible — confirm it!',
+                              'neutral',
+                              0.4
+                            );
                           } else {
                             triggerAuthPip(
                               'covering-eyes',
                               'none',
-                              'চোখ ঢেকে আছি — পাসওয়ার্ড আবার মিলিয়ে দিন!',
-                              'Covering eyes — confirm your password!',
+                              'পাসওয়ার্ডটি গোপন রাখছি — আবার মিলিয়ে দিন!',
+                              'Your password is safe — confirm it!',
                               'neutral'
                             );
                           }
@@ -1307,14 +1440,36 @@ export const CustomerAccountPage: React.FC = () => {
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowSignupConfirmPass((v) => !v)}
+                        onClick={() => {
+                          setShowSignupConfirmPass((v) => {
+                            const next = !v;
+                            if (next) {
+                              triggerAuthPip(
+                                'surprised',
+                                'nod',
+                                'পাসওয়ার্ড দেখা যাচ্ছে — নিরাপদে রাখুন!',
+                                'Password visible — keep it safe!',
+                                'neutral'
+                              );
+                            } else {
+                              triggerAuthPip(
+                                'covering-eyes',
+                                'none',
+                                'পাসওয়ার্ডটি গোপন রাখছি!',
+                                'Your password is safe!',
+                                'neutral'
+                              );
+                            }
+                            return next;
+                          });
+                        }}
                         aria-label={showSignupConfirmPass ? 'Hide password' : 'Show password'}
                         className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F1E33] cursor-pointer"
                       >
                         {showSignupConfirmPass ? (
-                          <EyeOff className="w-4 h-4" />
+                          <EyeOff className="w-4 h-4 dhr-icon" />
                         ) : (
-                          <Eye className="w-4 h-4" />
+                          <Eye className="w-4 h-4 dhr-icon" />
                         )}
                       </button>
                     </div>
@@ -1372,31 +1527,21 @@ export const CustomerAccountPage: React.FC = () => {
               </div>
 
               {interactiveExperience.pipEnabled && (
-                <div className="rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-[#F7FBFF] to-white border border-[#DCE8F5] p-3 sm:p-3.5 flex items-center gap-3.5">
-                  <PipRobotCompanion
-                    expression={resolvedLoginPipExpr}
-                    gazeX={loginPipGazeX}
-                    gazeY={loginPipGazeY}
-                    headMotion={loginPipMotion}
-                    motionNonce={loginPipNonce}
-                    size="sm"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1677FF]">
-                      Pip Companion
-                    </div>
-                    <p
-                      className={`text-xs font-medium leading-snug mt-0.5 ${
-                        authError || loginPipTone === 'error'
-                          ? 'text-red-700'
-                          : loginPipTone === 'success'
-                          ? 'text-emerald-800'
-                          : 'text-[#334155]'
-                      }`}
-                    >
-                      {resolvedPipCaption}
-                    </p>
+                <div className="rounded-2xl bg-gradient-to-r from-[#F0F7FF] via-[#F7FBFF] to-white border border-[#DCE8F5] px-4 py-3">
+                  <div className="text-[11px] font-semibold text-[#1677FF]">
+                    DHR Bot
                   </div>
+                  <p
+                    className={`text-xs font-medium leading-snug mt-0.5 ${
+                      authError || loginPipTone === 'error'
+                        ? 'text-red-700'
+                        : loginPipTone === 'success'
+                        ? 'text-emerald-800'
+                        : 'text-[#334155]'
+                    }`}
+                  >
+                    {resolvedPipCaption}
+                  </p>
                 </div>
               )}
 
@@ -1513,7 +1658,7 @@ export const CustomerAccountPage: React.FC = () => {
     .join(' · ');
 
   return (
-    <main className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 py-6 md:py-10 space-y-6 min-w-0">
+    <main className="dhr-container px-3 sm:px-4 md:px-6 py-6 md:py-10 space-y-6 min-w-0">
       <Breadcrumbs items={[{ label: t.account.title }]} />
       {/* Header Profile Card */}
       <div className="bg-[var(--dhr-surface)] border border-[var(--dhr-border)] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

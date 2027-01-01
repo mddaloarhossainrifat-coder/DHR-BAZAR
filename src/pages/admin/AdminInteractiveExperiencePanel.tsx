@@ -35,17 +35,25 @@ const EXPRESSION_LIST: {
   labelBn: string;
 }[] = [
   { key: 'idle', labelEn: 'Idle (Ready)', labelBn: 'প্রস্তুত (Idle)' },
+  { key: 'greeting', labelEn: 'Welcome Greeting', labelBn: 'স্বাগতম (Greeting)' },
+  { key: 'wink', labelEn: 'Playful Wink', labelBn: 'কিউট উইঙ্ক (Wink)' },
+  { key: 'curious', labelEn: 'Curious Look', labelBn: 'কৌতূহলী (Curious)' },
   { key: 'looking', labelEn: 'Looking at Field', labelBn: 'ফিল্ড দেখছে (Looking)' },
   { key: 'happy', labelEn: 'Validated & Happy', labelBn: 'সঠিক ও খুশি (Happy)' },
+  { key: 'excited', labelEn: 'Excited (Order Success)', labelBn: 'উচ্ছ্বসিত (Excited)' },
+  { key: 'waving', labelEn: 'Waving Greeting', labelBn: 'হ্যালো! হাত নাড়ছে (Wave)' },
   { key: 'confused', labelEn: 'Missing Info (Confused)', labelBn: 'তথ্য বাকি (Confused)' },
+  { key: 'sad', labelEn: 'Sad', labelBn: 'মন খারাপ (Sad)' },
+  { key: 'angry', labelEn: 'Playfully Grumpy', labelBn: 'কিউট রাগী (Angry)' },
   { key: 'cross-eyed', labelEn: 'Invalid Input (Cross-Eyed)', labelBn: 'ভুল তথ্য — চোখ বাঁকা (Cross-Eyed)' },
-  { key: 'covering-eyes', labelEn: 'Covering Eyes (Password)', labelBn: 'চোখ ঢাকা — পাসওয়ার্ড (Privacy)' },
+  { key: 'covering-eyes', labelEn: 'Covering Eyes (Password)', labelBn: 'চোখ ঢাকা — পাসওয়ার্ড (Privacy)' },
   { key: 'thinking', labelEn: 'Checking / Thinking', labelBn: 'যাচাই করছে (Thinking)' },
   { key: 'loading', labelEn: 'Processing / Loading', labelBn: 'প্রসেসিং চলছে (Loading)' },
   { key: 'success', labelEn: 'Confirmed Success', labelBn: 'সফল সমাপ্তি (Success)' },
   { key: 'error', labelEn: 'Action Failed (Error)', labelBn: 'ত্রুটি / ব্যর্থ (Error)' },
   { key: 'star', labelEn: 'Star Highlight', labelBn: 'হাইলাইট (Star)' },
   { key: 'surprised', labelEn: 'Surprised', labelBn: 'বিস্মিত (Surprised)' },
+  { key: 'sleepy', labelEn: 'Sleepy / Resting', labelBn: 'ঘুমন্ত / বিশ্রামে (Sleepy)' },
 ];
 
 const ACTIVE_PLACEMENTS: {
@@ -91,7 +99,7 @@ export const AdminInteractiveExperiencePanel: React.FC<{
   const [previewExpr, setPreviewExpr] = useState<PipExpression>('idle');
   const [previewGazeX, setPreviewGazeX] = useState(0);
   const [previewGazeY, setPreviewGazeY] = useState(0);
-  const [previewMotion, setPreviewMotion] = useState<'none' | 'nod' | 'shake' | 'rise'>('none');
+  const [previewMotion, setPreviewMotion] = useState<'none' | 'nod' | 'shake' | 'rise' | 'jump' | 'wave'>('none');
   const [previewNonce, setPreviewNonce] = useState(0);
   const [previewMsg, setPreviewMsg] = useState('');
   const [previewTone, setPreviewTone] = useState<'neutral' | 'error' | 'success'>('neutral');

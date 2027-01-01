@@ -759,7 +759,7 @@ export const VisualCustomizerBridge: React.FC = () => {
 
       {/* Flow custom elements (inserted cleanly inside page flow container) */}
       {flowCustomElements.length > 0 && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+        <div className="dhr-container px-4 sm:px-6 lg:px-8 py-4 space-y-4">
           {flowCustomElements.map(renderCustomElement)}
         </div>
       )}

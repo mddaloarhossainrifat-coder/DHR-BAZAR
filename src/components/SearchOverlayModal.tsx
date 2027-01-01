@@ -84,13 +84,13 @@ export const SearchOverlayModal: React.FC = () => {
             aria-label={t.common.close}
             className="w-8 h-8 rounded-full hover:bg-[var(--dhr-surface)] flex items-center justify-center cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 dhr-icon dhr-icon-close" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="px-4 pb-3">
           <div className="flex items-center gap-2 rounded-2xl border-2 border-[var(--dhr-accent)] bg-[var(--dhr-card)] px-3.5 py-2">
-            <Search className="w-4 h-4 text-[var(--dhr-accent)] shrink-0" />
+            <Search className="w-4 h-4 text-[var(--dhr-accent)] shrink-0 dhr-icon dhr-icon-search" />
             <input
               ref={inputRef}
               type="text"
@@ -159,7 +159,7 @@ export const SearchOverlayModal: React.FC = () => {
                   className="w-full py-2.5 text-center text-xs font-semibold text-[var(--dhr-accent)] hover:bg-[var(--dhr-surface)]/40 inline-flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <span>{t.search.viewAll}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5 dhr-icon dhr-icon-arrow-r" />
                 </button>
               </div>
             ) : (
