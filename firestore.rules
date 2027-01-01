@@ -382,8 +382,38 @@ service cloud.firestore {
         (!('authType' in data) || data.authType in ['google', 'mobile_password']) &&
         (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 10)) &&
         (!('wishlistIds' in data) || (data.wishlistIds is list && data.wishlistIds.size() <= 100)) &&
+        (!('rewardPoints' in data) || (data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 10000000)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidRewardTransaction(data) {
+      return data.keys().hasAll(['id', 'userId', 'delta', 'type', 'reason', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'customerName', 'delta', 'type', 'reason', 'orderId', 'createdBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 120)) &&
+        data.delta is number && data.delta >= -1000000 && data.delta <= 1000000 &&
+        data.type in ['earn', 'redeem', 'admin_adjust'] &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240 &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 120)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCustomerNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'titleEn', 'titleBn', 'messageEn', 'messageBn', 'type', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'titleEn', 'titleBn', 'messageEn', 'messageBn', 'type', 'link', 'createdBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160 &&
+        data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 160 &&
+        data.messageEn is string && data.messageEn.size() >= 1 && data.messageEn.size() <= 600 &&
+        data.messageBn is string && data.messageBn.size() >= 1 && data.messageBn.size() <= 600 &&
+        data.type in ['order_update', 'promo', 'reward', 'system'] &&
+        (!('link' in data) || (data.link is string && data.link.size() <= 240)) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 120)) &&
+        data.createdAt is timestamp;
     }
 
     function isValidHandleReservation(data) {
@@ -697,13 +727,16 @@ service cloud.firestore {
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
           'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
           'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'publishMeta', 'versionControl',
-          'menuDesign', 'storefrontTheme', 'interactiveExperience', 'loadingExperience', 'layoutSize'
+          'menuDesign', 'storefrontTheme', 'interactiveExperience', 'loadingExperience', 'layoutSize',
+          'rewardSettings', 'aiShoppingAssistant'
         ] &&
         (
           hasPermission(settingKey) ||
           (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
           (settingKey == 'storefrontTheme' && (hasPermission('theme') || hasPermission('sections') || hasPermission('builder'))) ||
+          (settingKey == 'rewardSettings' && (hasPermission('rewards') || hasPermission('orders') || hasPermission('customers'))) ||
+          (settingKey == 'aiShoppingAssistant' && (hasPermission('aiAssistant') || hasPermission('ai') || hasPermission('website'))) ||
           (settingKey == 'layoutSize' && (hasPermission('layoutSize') || hasPermission('builder') || hasPermission('sections'))) ||
           (settingKey in ['menuDesign', 'interactiveExperience'] && (hasPermission('menuDesign') || hasPermission('interactiveExperience') || hasPermission('sections'))) ||
           (settingKey == 'loadingExperience' && (hasPermission('loadingExperience') || hasPermission('animations') || hasPermission('theme') || hasPermission('sections'))) ||
@@ -800,14 +833,30 @@ service cloud.firestore {
       allow create: if isValidId(userId) &&
         isOwner(userId) &&
         isValidCustomerProfile(incoming(), userId) &&
+        (!('rewardPoints' in incoming()) || incoming().rewardPoints == 0) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isValidId(userId) &&
-        isOwner(userId) &&
-        isValidCustomerProfile(incoming(), userId) &&
-        incoming().uid == existing().uid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && (
+        (
+          isOwner(userId) &&
+          isValidCustomerProfile(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            !('rewardPoints' in incoming()) ||
+            ('rewardPoints' in existing() && incoming().rewardPoints <= existing().rewardPoints) ||
+            (!('rewardPoints' in existing()) && incoming().rewardPoints == 0)
+          )
+        ) || (
+          (hasPermission('customers') || hasPermission('rewards') || hasPermission('wishlists') || isSuperAdmin()) &&
+          isValidCustomerProfile(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['rewardPoints', 'wishlistIds', 'updatedAt'])
+        )
+      );
       allow delete: if isValidId(userId) && isSuperAdmin();
     }
 
@@ -1150,6 +1199,33 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    match /rewardTransactions/{txId} {
+      allow get: if isValidId(txId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(txId) &&
+        isValidRewardTransaction(incoming()) &&
+        incoming().id == txId &&
+        incoming().createdAt == request.time &&
+        (
+          (hasPermission('rewards') || hasPermission('customers') || hasPermission('orders') || isSuperAdmin()) ||
+          (isSignedIn() && incoming().userId == request.auth.uid && incoming().type == 'redeem' && incoming().delta < 0)
+        );
+      allow update: if false;
+      allow delete: if isValidId(txId) && isSuperAdmin();
+    }
+
+    match /customerNotifications/{notifId} {
+      allow get: if isValidId(notifId) && (isAdmin() || existing().userId == 'all' || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || resource.data.userId == 'all' || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(notifId) &&
+        (hasPermission('notifications') || hasPermission('orders') || hasPermission('rewards') || isSuperAdmin()) &&
+        isValidCustomerNotification(incoming()) &&
+        incoming().id == notifId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(notifId) && (hasPermission('notifications') || isSuperAdmin());
     }
   }
 }

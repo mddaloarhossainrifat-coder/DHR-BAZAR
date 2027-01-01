@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   BarChart3,
   Bell,
   Bot,
@@ -16,6 +17,7 @@ import {
   Eye,
   FolderTree,
   Globe,
+  Heart,
   History,
   Image as ImageIcon,
   ImagePlus,
@@ -134,6 +136,10 @@ import { AdminNotificationsPanel } from './admin/AdminNotificationsPanel';
 import { AdminOrderDetailsDrawer } from './admin/AdminOrderDetailsDrawer';
 import { AdminAddressManagementPanel } from './admin/AdminAddressManagementPanel';
 import { AdminAppearanceThemesPanel } from './admin/AdminAppearanceThemesPanel';
+import { AdminWishlistsPanel } from './admin/AdminWishlistsPanel';
+import { AdminRewardsPanel } from './admin/AdminRewardsPanel';
+import { AdminAiAssistantPanel } from './admin/AdminAiAssistantPanel';
+import { CustomerNotificationsTab } from './admin/CustomerNotificationsTab';
 import { DhrAiManagerPanel } from '../components/admin/DhrAiManagerPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -227,6 +233,7 @@ export const AdminDashboardPage: React.FC = () => {
       // ignore
     }
     return {
+      websiteManagement: true,
       overview: true,
       design: true,
       marketing: true,
@@ -267,6 +274,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<CustomerProfile[]>([]);
+  const [notificationsTab, setNotificationsTab] = useState<'admin' | 'customer'>('admin');
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [notifsLoading, setNotifsLoading] = useState(true);
   const [ordersRealtimeHealthy, setOrdersRealtimeHealthy] = useState(true);
@@ -619,12 +627,32 @@ export const AdminDashboardPage: React.FC = () => {
 
   const navGroups: NavGroupDef[] = [
     {
+      id: 'websiteManagement',
+      labelEn: 'WEBSITE MANAGEMENT',
+      labelBn: 'WEBSITE MANAGEMENT',
+      items: [
+        { key: 'appearanceThemes', label: lang === 'bn' ? '1. অ্যাপিয়ারেন্স ও থিম' : '1. Appearance & Themes', icon: LayoutTemplate },
+        { key: 'products', label: lang === 'bn' ? '2. পণ্য ম্যানেজমেন্ট' : '2. Product Management', icon: Box },
+        { key: 'categories', label: lang === 'bn' ? '3. ক্যাটাগরি ম্যানেজমেন্ট' : '3. Category Management', icon: FolderTree },
+        { key: 'orders', label: lang === 'bn' ? '4. অর্ডার ম্যানেজমেন্ট' : '4. Order Management', icon: Package },
+        { key: 'customers', label: lang === 'bn' ? '5. গ্রাহক ম্যানেজমেন্ট' : '5. Customer Management', icon: Users },
+        { key: 'wishlists', label: lang === 'bn' ? '6. উইশলিস্ট ম্যানেজমেন্ট' : '6. Wishlist Management', icon: Heart },
+        { key: 'reviews', label: lang === 'bn' ? '7. প্রোডাক্ট রিভিউ' : '7. Product Reviews', icon: MessageSquare },
+        { key: 'coupons', label: lang === 'bn' ? '8. কুপন ম্যানেজমেন্ট' : '8. Coupon Management', icon: Percent },
+        { key: 'flashSale', label: lang === 'bn' ? '9. ফ্ল্যাশ সেল ম্যানেজমেন্ট' : '9. Flash Sale Management', icon: Zap },
+        { key: 'inventory', label: lang === 'bn' ? '10. ইনভেন্টরি ম্যানেজমেন্ট' : '10. Inventory Management', icon: Layers },
+        { key: 'rewards', label: lang === 'bn' ? '11. রিওয়ার্ড পয়েন্ট' : '11. Reward Points', icon: Award },
+        { key: 'reports', label: lang === 'bn' ? '12. অ্যানালিটিক্স ও রিপোর্ট' : '12. Analytics & Reports', icon: BarChart3 },
+        { key: 'notifications', label: lang === 'bn' ? '13. নোটিফিকেশন ম্যানেজমেন্ট' : '13. Notification Management', icon: Bell },
+        { key: 'aiAssistant', label: lang === 'bn' ? '14. AI শপিং অ্যাসিস্ট্যান্ট' : '14. AI Shopping Assistant Settings', icon: Bot },
+      ],
+    },
+    {
       id: 'overview',
       labelEn: 'ওভারভিউ ও প্রিভিউ',
       labelBn: 'ওভারভিউ ও প্রিভিউ',
       items: [
         { key: 'overview', label: 'ওভারভিউ', icon: LayoutDashboard },
-        { key: 'reports', label: 'বিক্রয় ও রিপোর্ট', icon: BarChart3 },
         { key: 'preview', label: 'মোবাইল প্রিভিউ', icon: Monitor },
       ],
     },
@@ -641,7 +669,6 @@ export const AdminDashboardPage: React.FC = () => {
         { key: 'banners', label: 'হিরো ব্যানার', icon: ImageIcon },
         { key: 'sections', label: 'হোমপেজ ও মেনু', icon: Layout },
         { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং', icon: ImagePlus },
-        { key: 'appearanceThemes', label: lang === 'bn' ? 'অ্যাপিয়ারেন্স ও থিম' : 'Appearance & Themes', icon: LayoutTemplate },
         { key: 'theme', label: 'থিম ও রঙ', icon: Palette },
         { key: 'animations', label: 'অ্যানিমেশন স্টুডিও', icon: Sparkles },
         { key: 'history', label: 'পরিবর্তনের ইতিহাস', icon: History },
@@ -654,31 +681,15 @@ export const AdminDashboardPage: React.FC = () => {
       labelBn: 'মার্কেটিং ও অফার',
       items: [
         { key: 'popups', label: 'প্রোমো পপআপ', icon: Megaphone },
-        { key: 'flashSale', label: 'ঘোষণা ও ফ্ল্যাশ সেল', icon: Zap },
-        { key: 'coupons', label: 'ডিসকাউন্ট ও কুপন', icon: Percent },
-      ],
-    },
-    {
-      id: 'catalog',
-      labelEn: 'পণ্য ও স্টক',
-      labelBn: 'পণ্য ও স্টক',
-      items: [
-        { key: 'products', label: 'পণ্যসমূহ', icon: Box },
-        { key: 'categories', label: 'ক্যাটাগরি', icon: FolderTree },
-        { key: 'inventory', label: 'স্টক ও ইনভেন্টরি', icon: Layers },
-        { key: 'reviews', label: 'রিভিউ ও রেটিং', icon: MessageSquare },
       ],
     },
     {
       id: 'orders',
-      labelEn: 'অর্ডার ও ট্র্যাকিং',
-      labelBn: 'অর্ডার ও ট্র্যাকিং',
+      labelEn: 'অর্ডার টুলস',
+      labelBn: 'অর্ডার টুলস',
       items: [
-        { key: 'orders', label: 'অর্ডারসমূহ', icon: Package },
-        { key: 'notifications', label: lang === 'bn' ? 'নোটিফিকেশন' : 'Notifications', icon: Bell },
         { key: 'tracking', label: 'ট্র্যাকিং স্টুডিও', icon: Navigation },
         { key: 'memos', label: 'অর্ডার মেমো (৫৮মিমি)', icon: Printer },
-        { key: 'customers', label: 'ক্রেতা তালিকা', icon: Users },
       ],
     },
     {
@@ -721,7 +732,16 @@ export const AdminDashboardPage: React.FC = () => {
                   (n.key === 'appearanceThemes' &&
                     (adminAccount.permissions.includes('theme') ||
                       adminAccount.permissions.includes('sections') ||
-                      adminAccount.permissions.includes('builder'))))
+                      adminAccount.permissions.includes('builder'))) ||
+                  (n.key === 'wishlists' &&
+                    (adminAccount.permissions.includes('customers') ||
+                      adminAccount.permissions.includes('products'))) ||
+                  (n.key === 'rewards' &&
+                    (adminAccount.permissions.includes('customers') ||
+                      adminAccount.permissions.includes('orders'))) ||
+                  (n.key === 'aiAssistant' &&
+                    (adminAccount.permissions.includes('ai') ||
+                      adminAccount.permissions.includes('website'))))
             ),
     }))
     .filter((grp) => grp.items.length > 0);
@@ -2609,30 +2629,65 @@ export const AdminDashboardPage: React.FC = () => {
             />
           )}
           {effectiveModule === 'notifications' && (
-            <AdminNotificationsPanel
-              lang={lang}
-              notifications={notifications}
-              orders={orders}
-              realtimeHealthy={ordersRealtimeHealthy && notifsRealtimeHealthy}
-              soundEnabled={notifSoundEnabled}
-              loading={notifsLoading}
-              onToggleSound={handleToggleNotifSound}
-              onRefresh={handleRefreshOrdersAndNotifs}
-              onMarkRead={async (notifId) => {
-                await markNotificationReadAdmin(notifId);
-              }}
-              onMarkAllRead={handleMarkAllNotifsRead}
-              onDelete={async (notifId) => {
-                await deleteNotificationAdmin(notifId);
-                showToast(lang === 'bn' ? 'নোটিফিকেশন ডিলিট হয়েছে' : 'Alert deleted', 'info');
-              }}
-              onClearRead={async () => {
-                const readIds = notifications.filter((n) => n.read).map((n) => n.id);
-                await clearNotificationsAdmin(readIds);
-                showToast(lang === 'bn' ? 'পঠিত নোটিফিকেশন মুছে ফেলা হয়েছে' : 'Cleared read alerts', 'info');
-              }}
-              onOpenOrder={handleOpenOrderFromNotification}
-            />
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2 bg-[var(--dhr-card)] border border-[var(--dhr-border)] rounded-xl p-1.5 w-fit">
+                <button
+                  type="button"
+                  onClick={() => setNotificationsTab('admin')}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    notificationsTab === 'admin'
+                      ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)]'
+                      : 'text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)]'
+                  }`}
+                >
+                  {lang === 'bn' ? 'অ্যাডমিন অর্ডার অ্যালার্ট' : 'Admin Order Alerts'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotificationsTab('customer')}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    notificationsTab === 'customer'
+                      ? 'bg-[var(--dhr-accent)] text-[var(--dhr-accent-fg)]'
+                      : 'text-[var(--dhr-muted)] hover:text-[var(--dhr-ink)]'
+                  }`}
+                >
+                  {lang === 'bn' ? 'গ্রাহক নোটিফিকেশন পাঠান' : 'Send Customer Notifications'}
+                </button>
+              </div>
+              {notificationsTab === 'admin' ? (
+                <AdminNotificationsPanel
+                  lang={lang}
+                  notifications={notifications}
+                  orders={orders}
+                  realtimeHealthy={ordersRealtimeHealthy && notifsRealtimeHealthy}
+                  soundEnabled={notifSoundEnabled}
+                  loading={notifsLoading}
+                  onToggleSound={handleToggleNotifSound}
+                  onRefresh={handleRefreshOrdersAndNotifs}
+                  onMarkRead={async (notifId) => {
+                    await markNotificationReadAdmin(notifId);
+                  }}
+                  onMarkAllRead={handleMarkAllNotifsRead}
+                  onDelete={async (notifId) => {
+                    await deleteNotificationAdmin(notifId);
+                    showToast(lang === 'bn' ? 'নোটিফিকেশন ডিলিট হয়েছে' : 'Alert deleted', 'info');
+                  }}
+                  onClearRead={async () => {
+                    const readIds = notifications.filter((n) => n.read).map((n) => n.id);
+                    await clearNotificationsAdmin(readIds);
+                    showToast(lang === 'bn' ? 'পঠিত নোটিফিকেশন মুছে ফেলা হয়েছে' : 'Cleared read alerts', 'info');
+                  }}
+                  onOpenOrder={handleOpenOrderFromNotification}
+                />
+              ) : (
+                <CustomerNotificationsTab
+                  lang={lang}
+                  customers={customers}
+                  actorName={adminAccount?.name || adminAccount?.email || 'Admin'}
+                  onNotify={(msg, type) => showToast(msg, type || 'info')}
+                />
+              )}
+            </div>
           )}
           {effectiveModule === 'tracking' && <AdminTrackingPanel />}
           {effectiveModule === 'products' && (
@@ -2651,6 +2706,27 @@ export const AdminDashboardPage: React.FC = () => {
           )}
           {effectiveModule === 'coupons' && <AdminCouponsPanel />}
           {effectiveModule === 'inventory' && <AdminInventoryPanel />}
+          {effectiveModule === 'wishlists' && (
+            <AdminWishlistsPanel
+              lang={lang}
+              customers={customers}
+              products={products}
+              onNotify={(msg, type) => showToast(msg, type || 'info')}
+            />
+          )}
+          {effectiveModule === 'rewards' && (
+            <AdminRewardsPanel
+              lang={lang}
+              customers={customers}
+              onDirtyChange={setHasUnsavedChanges}
+            />
+          )}
+          {effectiveModule === 'aiAssistant' && (
+            <AdminAiAssistantPanel
+              lang={lang}
+              onDirtyChange={setHasUnsavedChanges}
+            />
+          )}
           {effectiveModule === 'reviews' && <AdminReviewsPanel />}
           {effectiveModule === 'locations' && (
             <AdminAddressManagementPanel

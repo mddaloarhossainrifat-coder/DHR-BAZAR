@@ -22,6 +22,7 @@ import {
   handleSendOrderPush,
 } from './server/orderNotifications.js';
 import { generateRobotsTxt, generateSitemapXml } from './server/seoFeed.js';
+import { handleShopAssistantChat } from './server/shopAssistant.js';
 
 // Load local .env.local / .env when running locally without overriding platform-injected secrets
 const envLocalPath = path.resolve(process.cwd(), '.env.local');
@@ -201,6 +202,17 @@ async function startServer() {
       'AIRA proactive check-in failed.',
       'AI_PROACTIVE_FAILED',
       () => handleAiProactiveCheckIn(req.headers.authorization, req.body || {})
+    )
+  );
+
+  app.post('/api/ai/shop-assistant', (req, res) =>
+    runExpressApi(
+      req,
+      res,
+      '/api/ai/shop-assistant',
+      'Shopping assistant is temporarily unavailable.',
+      'SHOP_ASSISTANT_FAILED',
+      () => handleShopAssistantChat(req.body || {})
     )
   );
 

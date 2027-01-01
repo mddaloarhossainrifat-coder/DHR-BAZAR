@@ -3,6 +3,8 @@ import {
   AlertCircle,
   ArrowLeft,
   AtSign,
+  Bell,
+  Coins,
   Eye,
   EyeOff,
   Gift,
@@ -19,7 +21,13 @@ import {
 import { useStore } from '../context/StoreContext';
 import { DEFAULT_CUSTOMER_AUTH } from '../data/initialData';
 import { STATUS_LABELS, useT } from '../i18n/translations';
-import { fetchCustomerOrders, saveCustomerAddress } from '../services/firestoreService';
+import {
+  fetchCustomerOrders,
+  saveCustomerAddress,
+  subscribeCustomerNotifications,
+  subscribeRewardTransactionsForUser,
+  toEpochMs,
+} from '../services/firestoreService';
 import {
   buildWhatsappRecoveryUrl,
   isValidBdPhoneClient,
@@ -30,7 +38,7 @@ import {
   sanitizeAuthErrorMessage,
 } from '../services/authService';
 import { isSuperAdminEmail } from '../firebase';
-import { Order, PipExpression } from '../types';
+import { CustomerNotification, Order, PipExpression, RewardTransaction } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { BoxDelAnim, BoxOpenAnim, CheckboxAnim } from '../components/Animations';
@@ -238,7 +246,23 @@ export const CustomerAccountPage: React.FC = () => {
   };
 
   // Signed-in Dashboard State
-  const [tab, setTab] = useState<'orders' | 'wishlist' | 'addresses' | 'benefits'>('orders');
+  const [tab, setTab] = useState<'orders' | 'wishlist' | 'addresses' | 'benefits' | 'notifications'>('orders');
+  const [rewardTxs, setRewardTxs] = useState<RewardTransaction[]>([]);
+  const [custNotifications, setCustNotifications] = useState<CustomerNotification[]>([]);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setRewardTxs([]);
+      setCustNotifications([]);
+      return;
+    }
+    const unsubRewards = subscribeRewardTransactionsForUser(user.uid, setRewardTxs);
+    const unsubNotifs = subscribeCustomerNotifications(user.uid, setCustNotifications);
+    return () => {
+      unsubRewards();
+      unsubNotifs();
+    };
+  }, [user?.uid]);
   const [myOrders, setMyOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
@@ -1711,7 +1735,16 @@ export const CustomerAccountPage: React.FC = () => {
           { key: 'orders', label: t.account.ordersTab, icon: Package },
           { key: 'wishlist', label: `${t.account.wishlistTab} (${wishlistProducts.length})`, icon: Heart },
           { key: 'addresses', label: t.account.addressesTab, icon: MapPin },
-          { key: 'benefits', label: t.account.benefitsTab, icon: Gift },
+          {
+            key: 'benefits',
+            label: `${lang === 'bn' ? 'রিওয়ার্ড পয়েন্ট' : 'Rewards'} (${Math.max(0, Number(customerProfile?.rewardPoints || 0))})`,
+            icon: Gift,
+          },
+          {
+            key: 'notifications',
+            label: `${lang === 'bn' ? 'নোটিফিকেশন' : 'Notifications'} (${custNotifications.length})`,
+            icon: Bell,
+          },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -1863,9 +1896,92 @@ export const CustomerAccountPage: React.FC = () => {
       )}
 
       {tab === 'benefits' && (
-        <div className="p-6 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-2">
-          <h2 className="font-display text-lg font-bold">{t.account.benefitsTab}</h2>
-          <p className="text-sm text-[var(--dhr-muted)] leading-relaxed">{t.account.benefitsDesc}</p>
+        <div className="space-y-4">
+          <div className="p-6 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-lg font-bold">
+                {lang === 'bn' ? 'রিওয়ার্ড পয়েন্ট ব্যালেন্স' : 'Reward Points Balance'}
+              </h2>
+              <p className="text-sm text-[var(--dhr-muted)] leading-relaxed">{t.account.benefitsDesc}</p>
+            </div>
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-5 py-3 text-amber-900 shrink-0">
+              <div className="text-[11px] font-semibold">
+                {lang === 'bn' ? 'ব্যবহারযোগ্য পয়েন্ট' : 'Available Points'}
+              </div>
+              <div className="text-2xl font-bold tabular-nums flex items-center gap-1.5">
+                <Coins className="w-5 h-5" />
+                {Math.max(0, Number(customerProfile?.rewardPoints || 0)).toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-3">
+            <h3 className="text-sm font-bold text-[var(--dhr-ink)]">
+              {lang === 'bn' ? 'পয়েন্ট ইতিহাস' : 'Points History'}
+            </h3>
+            {rewardTxs.length === 0 ? (
+              <p className="text-xs text-[var(--dhr-muted)] py-4 text-center">
+                {lang === 'bn' ? 'এখনো কোনো পয়েন্ট লেনদেন হয়নি।' : 'No reward transactions yet.'}
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--dhr-border)]/70">
+                {rewardTxs.map((tx) => (
+                  <div key={tx.id} className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm">
+                    <div className="min-w-0">
+                      <div className="font-medium text-[var(--dhr-ink)] truncate">{tx.reason}</div>
+                      <div className="text-[11px] text-[var(--dhr-muted)]">
+                        {toEpochMs(tx.createdAt) ? new Date(toEpochMs(tx.createdAt)).toLocaleString() : 'Just now'}
+                      </div>
+                    </div>
+                    <span className={`font-bold tabular-nums shrink-0 ${tx.delta >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                      {tx.delta >= 0 ? `+${tx.delta}` : tx.delta} pts
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'notifications' && (
+        <div className="p-5 rounded-2xl bg-[var(--dhr-card)] border border-[var(--dhr-border)] space-y-3">
+          <h2 className="font-display text-lg font-bold flex items-center gap-2">
+            <Bell className="w-5 h-5 text-[var(--dhr-accent)]" />
+            <span>{lang === 'bn' ? 'আপনার নোটিফিকেশন' : 'Your Notifications'}</span>
+          </h2>
+          {custNotifications.length === 0 ? (
+            <p className="text-sm text-[var(--dhr-muted)] py-6 text-center">
+              {lang === 'bn' ? 'কোনো নতুন নোটিফিকেশন নেই।' : 'No notifications right now.'}
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--dhr-border)]/70">
+              {custNotifications.map((n) => (
+                <div key={n.id} className="py-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[var(--dhr-ink)]">
+                      {lang === 'bn' ? n.titleBn : n.titleEn}
+                    </span>
+                    <span className="text-[10px] text-[var(--dhr-muted)] shrink-0">
+                      {toEpochMs(n.createdAt) ? new Date(toEpochMs(n.createdAt)).toLocaleDateString() : 'Today'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--dhr-muted)] leading-relaxed">
+                    {lang === 'bn' ? n.messageBn : n.messageEn}
+                  </p>
+                  {n.link && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(n.link!)}
+                      className="text-xs font-semibold text-[var(--dhr-accent)] hover:underline cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'বিস্তারিত দেখুন →' : 'View details →'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </main>

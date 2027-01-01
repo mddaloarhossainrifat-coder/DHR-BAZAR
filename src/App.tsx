@@ -24,6 +24,9 @@ import { StaticPages } from './pages/StaticPages';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { ComparePage } from './pages/ComparePage';
+import { CompareBar } from './components/CompareBar';
+import { AiShoppingAssistantWidget } from './components/AiShoppingAssistantWidget';
 import { getStorefrontThemeMeta } from './data/storefrontThemes';
 
 const AppRouter: React.FC = () => {
@@ -44,6 +47,7 @@ const AppRouter: React.FC = () => {
       return <ShopPage mode="shop" categorySlug={slug} />;
     }
     if (currentPath === '/wishlist') return <ShopPage mode="wishlist" />;
+    if (currentPath === '/compare') return <ComparePage />;
     if (currentPath.startsWith('/product/')) {
       const id = decodeURIComponent(currentPath.replace('/product/', '').split('/')[0]);
       return <ProductDetailPage productId={id} />;
@@ -84,6 +88,8 @@ const AppRouter: React.FC = () => {
       </div>
       {!isAdminDashboard && !isAdminLogin && <Footer />}
       {!isAdminDashboard && !isAdminLogin && <WhatsAppButton />}
+      {!isAdminDashboard && !isAdminLogin && <CompareBar />}
+      {!isAdminDashboard && !isAdminLogin && <AiShoppingAssistantWidget />}
       <FloatingRobotOverlay />
       {!isAdminDashboard && <CartDrawer />}
       {!isAdminDashboard && <SearchOverlayModal />}

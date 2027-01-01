@@ -356,6 +356,7 @@ export interface CustomerProfile {
   authType?: 'google' | 'mobile_password';
   savedAddresses: SavedAddress[];
   wishlistIds: string[];
+  rewardPoints?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -1146,6 +1147,56 @@ export interface AllSettings {
   loadingExperience?: LoadingExperienceSettings;
   layoutSize?: LayoutSizeSettings;
   storefrontTheme?: StorefrontThemeConfig;
+  rewardSettings?: RewardSettings;
+  aiShoppingAssistant?: AiShoppingAssistantSettings;
+}
+
+export interface RewardSettings {
+  enabled: boolean;
+  pointsPer100Bdt: number;
+  pointValueBdt: number;
+  minRedeemPoints: number;
+  maxRedeemPercent: number;
+  welcomeBonusPoints: number;
+}
+
+export interface RewardTransaction {
+  id: string;
+  userId: string;
+  customerName?: string;
+  delta: number;
+  type: 'earn' | 'redeem' | 'admin_adjust';
+  reason: string;
+  orderId?: string;
+  createdBy?: string;
+  createdAt?: unknown;
+}
+
+export interface CustomerNotification {
+  id: string;
+  userId: string; // customer uid or 'all' for broadcast
+  titleEn: string;
+  titleBn: string;
+  messageEn: string;
+  messageBn: string;
+  type: 'order_update' | 'promo' | 'reward' | 'system';
+  link?: string;
+  createdBy?: string;
+  createdAt?: unknown;
+}
+
+export interface AiShoppingAssistantSettings {
+  enabled: boolean;
+  assistantNameEn: string;
+  assistantNameBn: string;
+  welcomeEn: string;
+  welcomeBn: string;
+  tone: 'friendly' | 'concise' | 'expert';
+  allowProductSearch: boolean;
+  allowOrderHelp: boolean;
+  customInstructions: string;
+  quickPromptsEn: string[];
+  quickPromptsBn: string[];
 }
 
 export type StorefrontThemeId = 'classic' | 'marketplace' | 'premium';
@@ -1180,9 +1231,12 @@ export type AdminModuleKey =
   | 'notifications'
   | 'tracking'
   | 'customers'
+  | 'wishlists'
   | 'reviews'
   | 'coupons'
   | 'inventory'
+  | 'rewards'
+  | 'aiAssistant'
   | 'banners'
   | 'sections'
   | 'logo'

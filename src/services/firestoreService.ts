@@ -8,6 +8,7 @@ import {
   getDocFromServer,
   getDocs,
   getDocsFromServer,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -32,6 +33,7 @@ import {
   Category,
   Coupon,
   CustomOrderStatus,
+  CustomerNotification,
   CustomerProfile,
   Language,
   LocationDivision,
@@ -44,6 +46,7 @@ import {
   Product,
   PublishMetaSettings,
   Review,
+  RewardTransaction,
   RiderInfo,
   TrackingIconKey,
   TrackingLookup,
@@ -2453,4 +2456,244 @@ export function seedInitialStorefrontData(force = false): Promise<boolean> {
     });
   }
   return run;
+}
+
+// ------------------------------------------------------------------
+// Admin Wishlist Management, Reward Points & Customer Notifications
+// ------------------------------------------------------------------
+
+export async function updateCustomerWishlistAdmin(uid: string, wishlistIds: string[]) {
+  const path = `customers/${uid}`;
+  try {
+    const clean = Array.from(new Set(wishlistIds.filter(Boolean))).slice(0, 100);
+    await updateDoc(doc(db, 'customers', uid), {
+      wishlistIds: clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeAllRewardTransactionsAdmin(
+  onData: (txs: RewardTransaction[]) => void
+) {
+  const q = query(
+    collection(db, 'rewardTransactions'),
+    orderBy('createdAt', 'desc'),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as RewardTransaction));
+    },
+    (error) => {
+      console.warn('Reward transactions subscription skipped:', error?.message || error);
+      onData([]);
+    }
+  );
+}
+
+export function subscribeRewardTransactionsForUser(
+  uid: string,
+  onData: (txs: RewardTransaction[]) => void
+) {
+  const q = query(
+    collection(db, 'rewardTransactions'),
+    where('userId', '==', uid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as RewardTransaction)
+        .sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
+      onData(items);
+    },
+    (error) => {
+      console.warn('User reward transactions error:', error?.message || error);
+      onData([]);
+    }
+  );
+}
+
+export async function adjustCustomerRewardPointsAdmin(params: {
+  customer: CustomerProfile;
+  delta: number;
+  type: 'earn' | 'redeem' | 'admin_adjust';
+  reason: string;
+  orderId?: string;
+  createdBy?: string;
+}) {
+  const { customer, delta, type, reason, orderId, createdBy } = params;
+  const currentPoints = Math.max(0, Number(customer.rewardPoints || 0));
+  const nextPoints = Math.max(0, Math.round(currentPoints + delta));
+  const txId = orderId && type === 'earn'
+    ? `earn_${orderId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    : `rw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const txDoc: Record<string, unknown> = {
+    id: txId,
+    userId: customer.uid,
+    customerName: (customer.name || customer.email || 'Customer').slice(0, 120),
+    delta: Math.round(delta),
+    type,
+    reason: reason.slice(0, 240),
+    createdAt: serverTimestamp(),
+  };
+  if (orderId) txDoc.orderId = orderId.slice(0, 128);
+  if (createdBy) txDoc.createdBy = createdBy.slice(0, 120);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'customers', customer.uid), {
+      rewardPoints: nextPoints,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'rewardTransactions', txId), txDoc);
+    await batch.commit();
+    return nextPoints;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `rewardTransactions/${txId}`);
+  }
+}
+
+export async function redeemRewardPointsForOrder(params: {
+  uid: string;
+  customerName: string;
+  currentPoints: number;
+  pointsToRedeem: number;
+  orderId: string;
+}) {
+  const redeem = Math.max(0, Math.floor(params.pointsToRedeem));
+  if (redeem <= 0) return params.currentPoints;
+  const nextPoints = Math.max(0, Math.floor(params.currentPoints) - redeem);
+  const txId = `redeem_${params.orderId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'customers', params.uid), {
+      rewardPoints: nextPoints,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'rewardTransactions', txId), {
+      id: txId,
+      userId: params.uid,
+      customerName: params.customerName.slice(0, 120),
+      delta: -redeem,
+      type: 'redeem',
+      reason: `Redeemed on order ${params.orderId}`,
+      orderId: params.orderId.slice(0, 128),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return nextPoints;
+  } catch (error) {
+    console.warn('Reward redemption failed:', error);
+    throw error;
+  }
+}
+
+export function subscribeCustomerNotifications(
+  uid: string | null,
+  onData: (items: CustomerNotification[]) => void
+) {
+  let broadcast: CustomerNotification[] = [];
+  let personal: CustomerNotification[] = [];
+  const emit = () => {
+    const merged = new Map<string, CustomerNotification>();
+    [...broadcast, ...personal].forEach((n) => merged.set(n.id, n));
+    onData(
+      Array.from(merged.values()).sort(
+        (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt)
+      )
+    );
+  };
+
+  const unsubAll = onSnapshot(
+    query(collection(db, 'customerNotifications'), where('userId', '==', 'all'), limit(40)),
+    (snap) => {
+      broadcast = snap.docs.map((d) => d.data() as CustomerNotification);
+      emit();
+    },
+    () => {
+      broadcast = [];
+      emit();
+    }
+  );
+
+  const unsubOwn = uid
+    ? onSnapshot(
+        query(collection(db, 'customerNotifications'), where('userId', '==', uid), limit(40)),
+        (snap) => {
+          personal = snap.docs.map((d) => d.data() as CustomerNotification);
+          emit();
+        },
+        () => {
+          personal = [];
+          emit();
+        }
+      )
+    : () => {};
+
+  return () => {
+    unsubAll();
+    unsubOwn();
+  };
+}
+
+export function subscribeAllCustomerNotificationsAdmin(
+  onData: (items: CustomerNotification[]) => void
+) {
+  return onSnapshot(
+    query(collection(db, 'customerNotifications'), orderBy('createdAt', 'desc'), limit(120)),
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as CustomerNotification));
+    },
+    (error) => {
+      console.warn('Customer notifications admin subscription skipped:', error?.message || error);
+      onData([]);
+    }
+  );
+}
+
+export async function createCustomerNotificationAdmin(params: {
+  userId: string;
+  titleEn: string;
+  titleBn: string;
+  messageEn: string;
+  messageBn: string;
+  type: CustomerNotification['type'];
+  link?: string;
+  createdBy?: string;
+}) {
+  const id = `cn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const docData: Record<string, unknown> = {
+    id,
+    userId: params.userId.trim() || 'all',
+    titleEn: params.titleEn.trim().slice(0, 160),
+    titleBn: params.titleBn.trim().slice(0, 160),
+    messageEn: params.messageEn.trim().slice(0, 600),
+    messageBn: params.messageBn.trim().slice(0, 600),
+    type: params.type,
+    createdAt: serverTimestamp(),
+  };
+  if (params.link?.trim()) docData.link = params.link.trim().slice(0, 240);
+  if (params.createdBy?.trim()) docData.createdBy = params.createdBy.trim().slice(0, 120);
+
+  try {
+    await setDoc(doc(db, 'customerNotifications', id), docData);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `customerNotifications/${id}`);
+  }
+}
+
+export async function deleteCustomerNotificationAdmin(notifId: string) {
+  try {
+    await deleteDoc(doc(db, 'customerNotifications', notifId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `customerNotifications/${notifId}`);
+  }
 }

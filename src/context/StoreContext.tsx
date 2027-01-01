@@ -124,6 +124,11 @@ interface StoreContextValue {
   loadingExperience: LoadingExperienceSettings;
   layoutSize: LayoutSizeSettings;
 
+  // Product Comparison
+  compareIds: string[];
+  toggleCompare: (productId: string) => void;
+  clearCompare: () => void;
+
   // Auth & Admin
   user: User | null;
   authReady: boolean;
@@ -879,6 +884,49 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     document.documentElement.setAttribute('data-dhr-storefront-theme', effectiveStorefrontTheme);
   }, [effectiveStorefrontTheme]);
 
+  // Product Comparison (up to 4 items, persisted locally)
+  const [compareIds, setCompareIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('dhr_bazar_compare_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string').slice(0, 4) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('dhr_bazar_compare_v1', JSON.stringify(compareIds));
+    } catch {
+      // ignore storage errors
+    }
+  }, [compareIds]);
+
+  const toggleCompare = useCallback(
+    (productId: string) => {
+      setCompareIds((prev) => {
+        if (prev.includes(productId)) {
+          return prev.filter((id) => id !== productId);
+        }
+        if (prev.length >= 4) {
+          showToast(
+            lang === 'bn'
+              ? 'সর্বোচ্চ ৪টি পণ্য একসাথে তুলনা করা যায়'
+              : 'You can compare up to 4 products at once',
+            'info'
+          );
+          return prev;
+        }
+        return [...prev, productId];
+      });
+    },
+    [lang, showToast]
+  );
+
+  const clearCompare = useCallback(() => setCompareIds([]), []);
+
   // Theme Preview & CSS Variable Application
   const [previewTheme, setPreviewTheme] = useState<ThemeConfig | null>(null);
   const activeTheme = previewTheme || settings.theme;
@@ -1053,6 +1101,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     interactiveExperience,
     loadingExperience,
     layoutSize,
+    compareIds,
+    toggleCompare,
+    clearCompare,
     user,
     authReady,
     isCustomerPreview,

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
-import { placeOrderAtomic } from '../services/firestoreService';
+import { placeOrderAtomic, redeemRewardPointsForOrder } from '../services/firestoreService';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CartLottieAnim, CheckboxAnim } from '../components/Animations';
 import { useRobotCompanion } from '../context/RobotCompanionContext';
@@ -102,6 +102,7 @@ export const CartAndCheckoutPage: React.FC = () => {
 
   const [step, setStep] = useState<'form' | 'review'>('form');
   const [couponInput, setCouponInput] = useState('');
+  const [useRewardPoints, setUseRewardPoints] = useState(false);
 
   // Form Fields (restored from sessionStorage if present)
   const [customerName, setCustomerName] = useState(
@@ -452,7 +453,23 @@ export const CartAndCheckoutPage: React.FC = () => {
       ? settings.delivery.insideDhakaCharge
       : settings.delivery.outsideDhakaCharge;
 
-  const grandTotal = Math.max(0, cartSubtotal - cartDiscount + deliveryCharge);
+  const rewardCfg = settings.rewardSettings;
+  const availablePoints = Math.max(0, Math.floor(Number(customerProfile?.rewardPoints || 0)));
+  const canUseRewards =
+    Boolean(user?.uid) &&
+    Boolean(rewardCfg?.enabled) &&
+    availablePoints >= (rewardCfg?.minRedeemPoints ?? 50) &&
+    cartSubtotal > 0;
+  const maxRedeemDiscount = canUseRewards
+    ? Math.floor((cartSubtotal * (rewardCfg?.maxRedeemPercent ?? 25)) / 100)
+    : 0;
+  const pointValue = Math.max(0.1, Number(rewardCfg?.pointValueBdt || 1));
+  const pointsNeededForMax = Math.floor(maxRedeemDiscount / pointValue);
+  const pointsToRedeem =
+    useRewardPoints && canUseRewards ? Math.min(availablePoints, pointsNeededForMax) : 0;
+  const rewardDiscount = Math.round(pointsToRedeem * pointValue);
+
+  const grandTotal = Math.max(0, cartSubtotal - cartDiscount - rewardDiscount + deliveryCharge);
 
   const resolvedAreaLabel =
     areaId === CUSTOM_AREA_VALUE
@@ -873,7 +890,7 @@ export const CartAndCheckoutPage: React.FC = () => {
           image: c.image,
         })),
         subtotal: cartSubtotal,
-        discount: cartDiscount,
+        discount: cartDiscount + rewardDiscount,
         couponCode: appliedCoupon?.code,
         deliveryCharge,
         deliveryMethod: deliveryMethodLabel,
@@ -881,6 +898,16 @@ export const CartAndCheckoutPage: React.FC = () => {
         paymentMethod: 'COD',
         paymentStatus: 'Pending',
       });
+
+      if (user?.uid && pointsToRedeem > 0) {
+        redeemRewardPointsForOrder({
+          uid: user.uid,
+          customerName: nameValidation.normalized,
+          currentPoints: availablePoints,
+          pointsToRedeem,
+          orderId: savedOrder.id,
+        }).catch(() => {});
+      }
 
       // ONLY after Firestore confirms order creation -> Pip celebrates with success!
       sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
@@ -1851,6 +1878,27 @@ export const CartAndCheckoutPage: React.FC = () => {
               </div>
             )}
 
+            {canUseRewards && (
+              <label className="flex items-center justify-between gap-2 text-xs px-3 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 cursor-pointer">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useRewardPoints}
+                    onChange={(e) => setUseRewardPoints(e.target.checked)}
+                    className="w-4 h-4 accent-amber-600"
+                  />
+                  <span>
+                    {lang === 'bn'
+                      ? `রিওয়ার্ড পয়েন্ট ব্যবহার করুন (${availablePoints} উপলব্ধ)`
+                      : `Use reward points (${availablePoints} available)`}
+                  </span>
+                </div>
+                {useRewardPoints && rewardDiscount > 0 && (
+                  <span className="font-bold tabular-nums">-৳{rewardDiscount.toLocaleString()}</span>
+                )}
+              </label>
+            )}
+
             <div className="space-y-2 pt-3 border-t border-[var(--dhr-border)] text-sm tabular-nums">
               <div className="flex justify-between">
                 <span className="text-[var(--dhr-muted)]">{t.cart.subtotal}</span>
@@ -1860,6 +1908,12 @@ export const CartAndCheckoutPage: React.FC = () => {
                 <div className="flex justify-between text-emerald-700">
                   <span>{t.cart.discount}</span>
                   <span>-৳{cartDiscount.toLocaleString()}</span>
+                </div>
+              )}
+              {rewardDiscount > 0 && (
+                <div className="flex justify-between text-amber-700">
+                  <span>{lang === 'bn' ? 'রিওয়ার্ড ছাড়' : 'Reward Discount'}</span>
+                  <span>-৳{rewardDiscount.toLocaleString()}</span>
                 </div>
               )}
               <div className="flex justify-between items-center">

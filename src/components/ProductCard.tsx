@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, ShoppingCart, Star } from 'lucide-react';
+import { Heart, Scale, ShoppingCart, Star } from 'lucide-react';
 import { Product, StorefrontThemeId } from '../types';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
@@ -10,8 +10,17 @@ export const ProductCard: React.FC<{ product: Product; variant?: StorefrontTheme
   product,
   variant,
 }) => {
-  const { lang, navigate, wishlistIds, toggleWishlist, addToCart, showToast, effectiveStorefrontTheme } =
-    useStore();
+  const {
+    lang,
+    navigate,
+    wishlistIds,
+    toggleWishlist,
+    compareIds,
+    toggleCompare,
+    addToCart,
+    showToast,
+    effectiveStorefrontTheme,
+  } = useStore();
   const t = useT(lang);
   const [imgError, setImgError] = useState(false);
   const [heartAnim, setHeartAnim] = useState(false);
@@ -19,6 +28,11 @@ export const ProductCard: React.FC<{ product: Product; variant?: StorefrontTheme
 
   const activeVariant: StorefrontThemeId = variant || effectiveStorefrontTheme || 'classic';
   const isWishlisted = wishlistIds.includes(product.id);
+  const isCompared = compareIds.includes(product.id);
+  const handleCompare = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    toggleCompare(product.id);
+  };
   const effectivePrice = product.discountPrice ?? product.price;
   const hasDiscount = product.discountPrice !== undefined && product.discountPrice < product.price;
   const discountPct = hasDiscount
@@ -106,6 +120,20 @@ export const ProductCard: React.FC<{ product: Product; variant?: StorefrontTheme
                 isWishlisted ? 'fill-red-600 text-red-600' : 'text-slate-700'
               }`}
             />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCompare}
+            aria-label="Compare product"
+            title={lang === 'bn' ? 'তুলনা করুন' : 'Compare'}
+            className={`absolute top-9 right-1.5 w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+              isCompared
+                ? 'bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] border-transparent'
+                : 'bg-white/90 text-slate-700 border-black/10 hover:border-slate-500'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -202,6 +230,20 @@ export const ProductCard: React.FC<{ product: Product; variant?: StorefrontTheme
 
             <button
               type="button"
+              onClick={handleCompare}
+              aria-label="Compare product"
+              title={lang === 'bn' ? 'তুলনা করুন' : 'Compare'}
+              className={`absolute top-14 right-3 w-9 h-9 rounded-full backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer ${
+                isCompared
+                  ? 'bg-[var(--dhr-ink)] text-[var(--dhr-canvas)]'
+                  : 'bg-[var(--dhr-canvas)]/85 text-[var(--dhr-ink)] opacity-80 group-hover:opacity-100'
+              }`}
+            >
+              <Scale className="w-4 h-4" strokeWidth={1.6} />
+            </button>
+
+            <button
+              type="button"
               onClick={handleQuickAdd}
               disabled={product.totalStock <= 0}
               className="absolute inset-x-3 bottom-3 h-10 bg-[var(--dhr-canvas)]/95 text-[var(--dhr-ink)] border border-[var(--dhr-border)] text-[11px] uppercase tracking-[0.14em] font-semibold opacity-100 md:opacity-0 md:group-hover:opacity-100 hover:bg-[var(--dhr-ink)] hover:text-[var(--dhr-canvas)] transition-all disabled:opacity-40 cursor-pointer"
@@ -279,6 +321,21 @@ export const ProductCard: React.FC<{ product: Product; variant?: StorefrontTheme
               isWishlisted ? 'fill-red-600 text-red-600' : 'text-[var(--dhr-ink)]'
             }`}
           />
+        </button>
+
+        {/* Compare Button */}
+        <button
+          type="button"
+          onClick={handleCompare}
+          aria-label="Compare product"
+          title={lang === 'bn' ? 'তুলনা করুন' : 'Compare'}
+          className={`absolute top-12 sm:top-13 right-2 min-h-[30px] min-w-[30px] sm:min-h-[34px] sm:min-w-[34px] rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+            isCompared
+              ? 'bg-[var(--dhr-ink)] text-[var(--dhr-canvas)] border-transparent'
+              : 'bg-[var(--dhr-canvas)]/90 backdrop-blur-xs border-[var(--dhr-border)] text-[var(--dhr-ink)] hover:border-[var(--dhr-accent)]'
+          }`}
+        >
+          <Scale className="w-3.5 h-3.5" />
         </button>
       </div>
 
