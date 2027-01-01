@@ -86,11 +86,14 @@ export async function registerCustomerAccount(
   });
   const data = (await res.json().catch(() => ({}))) as CustomerAuthResponse & {
     error?: string;
+    code?: string;
   };
   if (!res.ok || !data.ok || !data.syntheticEmail) {
-    throw new Error(
+    const err = new Error(
       data.error || 'অ্যাকাউন্ট তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
-    );
+    ) as Error & { code?: string };
+    err.code = data.code;
+    throw err;
   }
   await signInCustomerWithEmailPassword(data.syntheticEmail, payload.password);
   return data;
@@ -107,11 +110,14 @@ export async function loginCustomerWithMobile(
   });
   const data = (await res.json().catch(() => ({}))) as CustomerAuthResponse & {
     error?: string;
+    code?: string;
   };
   if (!res.ok || !data.ok || !data.syntheticEmail) {
-    throw new Error(
+    const err = new Error(
       data.error || 'মোবাইল নম্বর অথবা পাসওয়ার্ড সঠিক নয়।'
-    );
+    ) as Error & { code?: string };
+    err.code = data.code;
+    throw err;
   }
   await signInCustomerWithEmailPassword(data.syntheticEmail, password);
   return data;

@@ -377,9 +377,21 @@ export const CustomerAccountPage: React.FC = () => {
         navigate(safeRedirect);
       }
     } catch (err) {
-      const cleanMsg = sanitizeAuthErrorMessage(err, 'মোবাইল নম্বর অথবা পাসওয়ার্ড সঠিক নয়।');
-      setAuthError(cleanMsg);
-      triggerAuthPip('error', 'shake', cleanMsg, 'Invalid mobile or password.', 'error');
+      const code = (err as { code?: string } | null)?.code;
+      if (code === 'AUTH_PROVIDER_DISABLED') {
+        const bnMsg = authCfg.googleLoginEnabled
+          ? 'মোবাইল + পাসওয়ার্ড লগইন বর্তমানে বন্ধ আছে (Firebase Console-এ Email/Password চালু করুন)। এখন Google দিয়ে সাইন ইন করতে পারেন।'
+          : 'মোবাইল + পাসওয়ার্ড লগইন সক্রিয় করতে Firebase Console-এ Email/Password চালু থাকা প্রয়োজন।';
+        const enMsg = authCfg.googleLoginEnabled
+          ? 'Mobile/password login requires enabling Email/Password in Firebase Console. You can sign in with Google right now.'
+          : 'Enable Email/Password in Firebase Console to activate mobile/password login.';
+        setAuthError(lang === 'bn' ? bnMsg : enMsg);
+        triggerAuthPip('confused', 'shake', bnMsg, enMsg, 'error');
+      } else {
+        const cleanMsg = sanitizeAuthErrorMessage(err, 'মোবাইল নম্বর অথবা পাসওয়ার্ড সঠিক নয়।');
+        setAuthError(cleanMsg);
+        triggerAuthPip('error', 'shake', cleanMsg, cleanMsg, 'error');
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -485,12 +497,24 @@ export const CustomerAccountPage: React.FC = () => {
         navigate(safeRedirect);
       }
     } catch (err) {
-      const cleanMsg = sanitizeAuthErrorMessage(
-        err,
-        'অ্যাকাউন্ট তৈরি করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করে আবার চেষ্টা করুন।'
-      );
-      setAuthError(cleanMsg);
-      triggerAuthPip('error', 'shake', cleanMsg, 'Registration failed. Check inputs.', 'error');
+      const code = (err as { code?: string } | null)?.code;
+      if (code === 'AUTH_PROVIDER_DISABLED') {
+        const bnMsg = authCfg.googleLoginEnabled
+          ? 'মোবাইল + পাসওয়ার্ড রেজিস্ট্রেশন বর্তমানে বন্ধ আছে (Firebase Console-এ Email/Password চালু করুন)। এখন Google দিয়ে সাইন ইন করতে পারেন।'
+          : 'মোবাইল + পাসওয়ার্ড রেজিস্ট্রেশন সক্রিয় করতে Firebase Console-এ Email/Password চালু থাকা প্রয়োজন।';
+        const enMsg = authCfg.googleLoginEnabled
+          ? 'Mobile/password signup requires enabling Email/Password in Firebase Console. You can sign in with Google right now.'
+          : 'Enable Email/Password in Firebase Console to activate mobile/password signup.';
+        setAuthError(lang === 'bn' ? bnMsg : enMsg);
+        triggerAuthPip('confused', 'shake', bnMsg, enMsg, 'error');
+      } else {
+        const cleanMsg = sanitizeAuthErrorMessage(
+          err,
+          'অ্যাকাউন্ট তৈরি করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করে আবার চেষ্টা করুন।'
+        );
+        setAuthError(cleanMsg);
+        triggerAuthPip('error', 'shake', cleanMsg, cleanMsg, 'error');
+      }
     } finally {
       setAuthBusy(false);
     }

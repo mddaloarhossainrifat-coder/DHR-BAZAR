@@ -34,9 +34,12 @@ import {
   normalizeBannerImageUrl,
 } from '../utils/heroBannerUtils';
 
+import { MarketplaceHome } from '../components/themes/marketplace/MarketplaceHome';
+import { PremiumHome } from '../components/themes/premium/PremiumHome';
+
 type HomeTab = 'featured' | 'specialOffers' | 'newArrivals' | 'bestSellers' | 'recommended';
 
-export const HomePage: React.FC = () => {
+const ClassicHomePage: React.FC = () => {
   const {
     lang,
     navigate,
@@ -1520,4 +1523,11 @@ export const HomePage: React.FC = () => {
       {orderedBuilderSections.map((sec) => wrapPreviewSelectable(sec, renderBuilderSection(sec)))}
     </main>
   );
+};
+
+export const HomePage: React.FC = () => {
+  const { effectiveStorefrontTheme } = useStore();
+  if (effectiveStorefrontTheme === 'marketplace') return <MarketplaceHome />;
+  if (effectiveStorefrontTheme === 'premium') return <PremiumHome />;
+  return <ClassicHomePage />;
 };

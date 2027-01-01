@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   CheckCheck,
   CheckCircle2,
   Clock,
   Eye,
+  Mail,
   RefreshCw,
   Search,
   ShoppingBag,
@@ -71,6 +73,42 @@ export const AdminNotificationsPanel: React.FC<AdminNotificationsPanelProps> = (
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [emailConfigStatus, setEmailConfigStatus] = useState<{
+    loaded: boolean;
+    emailConfigured: boolean;
+    emailWarning: string | null;
+    adminAlertEmailMasked: string | null;
+    missingEmailEnvVars: string[];
+  }>({
+    loaded: false,
+    emailConfigured: true,
+    emailWarning: null,
+    adminAlertEmailMasked: null,
+    missingEmailEnvVars: [],
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/push/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setEmailConfigStatus({
+          loaded: true,
+          emailConfigured: Boolean(data.emailConfigured),
+          emailWarning: typeof data.emailWarning === 'string' ? data.emailWarning : null,
+          adminAlertEmailMasked:
+            typeof data.adminAlertEmailMasked === 'string' ? data.adminAlertEmailMasked : null,
+          missingEmailEnvVars: Array.isArray(data.missingEmailEnvVars)
+            ? data.missingEmailEnvVars
+            : [],
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const ordersById = useMemo(() => {
     const map = new Map<string, Order>();
@@ -226,6 +264,46 @@ export const AdminNotificationsPanel: React.FC<AdminNotificationsPanelProps> = (
           )}
         </div>
       </div>
+
+      {/* Email Configuration Warning (Graceful Disable) */}
+      {emailConfigStatus.loaded && !emailConfigStatus.emailConfigured && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex items-start gap-3 text-amber-900"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span>
+                {lang === 'bn'
+                  ? 'ইমেইল অ্যালার্ট কনফিগারেশন অসম্পূর্ণ (ইমেইল সাময়িকভাবে বন্ধ)'
+                  : 'Email Alert Configuration Incomplete (Gracefully Disabled)'}
+              </span>
+              {emailConfigStatus.missingEmailEnvVars.length > 0 && (
+                <span className="font-mono text-[11px] font-medium text-amber-800/90">
+                  {emailConfigStatus.missingEmailEnvVars.join(', ')}
+                </span>
+              )}
+            </div>
+            <p className="text-xs leading-relaxed text-amber-800">
+              {lang === 'bn'
+                ? 'সার্ভারে যাচাইকৃত EMAIL_FROM অথবা RESEND_API_KEY সেট না থাকায় অর্ডার ইমেইল পাঠানো বন্ধ রাখা হয়েছে। এতে অর্ডার প্লেসমেন্ট বা লাইভ অর্ডার নোটিফিকেশনে কোনো সমস্যা হবে না।'
+                : emailConfigStatus.emailWarning ||
+                  'Order alert emails are gracefully disabled until a verified EMAIL_FROM sender and RESEND_API_KEY are configured. Order placement and live notifications continue normally.'}
+            </p>
+            {emailConfigStatus.adminAlertEmailMasked && (
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-900/90">
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'bn'
+                    ? `ভবিষ্যতের সেটআপের জন্য ADMIN_ALERT_EMAIL সংরক্ষিত আছে: ${emailConfigStatus.adminAlertEmailMasked}`
+                    : `ADMIN_ALERT_EMAIL saved for future setup: ${emailConfigStatus.adminAlertEmailMasked}`}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

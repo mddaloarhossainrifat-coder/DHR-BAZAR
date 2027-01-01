@@ -93,8 +93,9 @@ export function logApiFailure(params: {
 
   const diag = getGeminiConfigDiagnostic();
 
+  const isExpectedConfigWarning = params.code === 'AUTH_PROVIDER_DISABLED';
   const entry: StructuredApiLog = {
-    level: params.status >= 500 ? 'error' : 'warn',
+    level: isExpectedConfigWarning ? 'warn' : params.status >= 500 ? 'error' : 'warn',
     timestamp: new Date().toISOString(),
     requestId: params.requestId,
     route: params.route,
@@ -112,10 +113,16 @@ export function logApiFailure(params: {
       vercelEnv: diag.vercelEnv,
       nodeVersion: process.version,
     },
-    ...(params.status >= 500 && rawStack ? { stack: sanitizeLogText(rawStack).slice(0, 1500) } : {}),
+    ...(!isExpectedConfigWarning && params.status >= 500 && rawStack
+      ? { stack: sanitizeLogText(rawStack).slice(0, 1500) }
+      : {}),
   };
 
-  console.error('[DHR-API-ERROR]', JSON.stringify(entry));
+  if (isExpectedConfigWarning) {
+    console.warn('[DHR-API-CONFIG]', JSON.stringify(entry));
+  } else {
+    console.error('[DHR-API-ERROR]', JSON.stringify(entry));
+  }
 }
 
 export async function runVercelApiRoute(

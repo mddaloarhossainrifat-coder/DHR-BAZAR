@@ -87,14 +87,68 @@ export function isAllowedPushEndpoint(rawUrl: string): boolean {
   );
 }
 
+function maskEmailAddress(email: string): string {
+  const parts = email.trim().split('@');
+  if (parts.length !== 2) return '';
+  const local = parts[0];
+  const domain = parts[1];
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+
+export function validateResendSender(rawFrom: string): {
+  valid: boolean;
+  address: string | null;
+  reason: string | null;
+} {
+  const trimmed = stripQuotes(rawFrom);
+  if (!trimmed) {
+    return {
+      valid: false,
+      address: null,
+      reason:
+        'EMAIL_FROM is not configured. Set EMAIL_FROM to a verified Resend sender address (e.g., "DHR Bazar <orders@yourdomain.com>").',
+    };
+  }
+
+  const angleMatch = trimmed.match(/<([^<>]+)>/);
+  const candidateEmail = (angleMatch ? angleMatch[1] : trimmed).trim().toLowerCase();
+  const emailRegex = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+  if (!emailRegex.test(candidateEmail)) {
+    return {
+      valid: false,
+      address: null,
+      reason: 'EMAIL_FROM is not a valid email address format.',
+    };
+  }
+
+  const domain = candidateEmail.split('@')[1] || '';
+  if (
+    candidateEmail === 'onboarding@resend.dev' ||
+    domain === 'resend.dev' ||
+    domain === 'example.com' ||
+    domain === 'yourdomain.com' ||
+    domain === 'test.com'
+  ) {
+    return {
+      valid: false,
+      address: candidateEmail,
+      reason:
+        'EMAIL_FROM uses an unverified or placeholder sender domain (e.g., resend.dev). Verify your custom domain in Resend and set EMAIL_FROM before enabling email alerts.',
+    };
+  }
+
+  return { valid: true, address: trimmed, reason: null };
+}
+
 export function getPushAndEmailConfigStatus() {
   const vapidPublicKey = stripQuotes(process.env.VAPID_PUBLIC_KEY);
   const vapidPrivateKey = stripQuotes(process.env.VAPID_PRIVATE_KEY);
   const vapidSubject =
     stripQuotes(process.env.VAPID_SUBJECT) || `mailto:${DEFAULT_ADMIN_EMAIL}`;
   const resendApiKey = stripQuotes(process.env.RESEND_API_KEY);
-  const emailFrom =
-    stripQuotes(process.env.EMAIL_FROM) || 'DHR Bazar <onboarding@resend.dev>';
+  const rawEmailFrom = stripQuotes(process.env.EMAIL_FROM);
+  const senderCheck = validateResendSender(rawEmailFrom);
   const adminAlertEmail =
     stripQuotes(process.env.ADMIN_ALERT_EMAIL) || DEFAULT_ADMIN_EMAIL;
 
@@ -104,17 +158,31 @@ export function getPushAndEmailConfigStatus() {
 
   const missingEmailEnvVars: string[] = [];
   if (!resendApiKey) missingEmailEnvVars.push('RESEND_API_KEY');
+  if (!senderCheck.valid) missingEmailEnvVars.push('EMAIL_FROM');
 
   const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey);
-  const emailConfigured = Boolean(resendApiKey && adminAlertEmail);
+  const emailConfigured = Boolean(resendApiKey && senderCheck.valid && adminAlertEmail);
+
+  const emailWarning = emailConfigured
+    ? null
+    : !resendApiKey && !senderCheck.valid
+    ? 'Email alerts are disabled because RESEND_API_KEY and a verified EMAIL_FROM sender are not configured yet. Order placement and in-app notifications continue normally, and ADMIN_ALERT_EMAIL remains saved.'
+    : !senderCheck.valid
+    ? `${senderCheck.reason} Order placement and in-app notifications continue normally, and ADMIN_ALERT_EMAIL remains saved.`
+    : 'Email alerts are disabled because RESEND_API_KEY is not configured yet. Order placement and in-app notifications continue normally, and ADMIN_ALERT_EMAIL remains saved.';
 
   return {
     vapidPublicKey: vapidPublicKey || null,
     pushConfigured,
     emailConfigured,
+    emailDisabledGracefully: !emailConfigured,
+    emailWarning,
     vapidSubjectConfigured: Boolean(vapidSubject),
     adminAlertEmailConfigured: Boolean(adminAlertEmail),
-    emailFromConfigured: Boolean(emailFrom),
+    adminAlertEmailSaved: Boolean(adminAlertEmail),
+    adminAlertEmailMasked: adminAlertEmail ? maskEmailAddress(adminAlertEmail) : null,
+    emailFromConfigured: senderCheck.valid,
+    emailFromReason: senderCheck.reason,
     missingPushEnvVars,
     missingEmailEnvVars,
   };
@@ -176,20 +244,27 @@ export async function handleNewOrderEmailNotify(
   const resendApiKey = stripQuotes(process.env.RESEND_API_KEY);
   const adminAlertEmail =
     stripQuotes(process.env.ADMIN_ALERT_EMAIL) || DEFAULT_ADMIN_EMAIL;
-  const emailFrom =
-    stripQuotes(process.env.EMAIL_FROM) || 'DHR Bazar <onboarding@resend.dev>';
+  const senderCheck = validateResendSender(stripQuotes(process.env.EMAIL_FROM));
 
-  if (!resendApiKey) {
+  if (!resendApiKey || !senderCheck.valid || !senderCheck.address) {
+    const missingEnvVars: string[] = [];
+    if (!resendApiKey) missingEnvVars.push('RESEND_API_KEY');
+    if (!senderCheck.valid) missingEnvVars.push('EMAIL_FROM');
+
     return {
       ok: true,
       sent: false,
       configured: false,
+      disabledGracefully: true,
       provider: 'resend',
-      missingEnvVars: ['RESEND_API_KEY'],
+      adminAlertEmailSaved: Boolean(adminAlertEmail),
+      missingEnvVars,
       reason:
-        'RESEND_API_KEY is not configured on the server. Add RESEND_API_KEY (and optional ADMIN_ALERT_EMAIL, EMAIL_FROM) in environment variables to enable live order alert emails.',
+        senderCheck.reason ||
+        'RESEND_API_KEY is not configured on the server. Email alerts are disabled gracefully without affecting order placement or in-app notifications.',
     };
   }
+  const emailFrom = senderCheck.address;
 
   if (sentNewOrderEmails.has(orderId)) {
     return {
@@ -304,28 +379,49 @@ export async function handleNewOrderEmailNotify(
     </body>
   </html>`;
 
-  const resendRes = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: emailFrom,
-      to: [adminAlertEmail],
-      subject: 'New Order – DHR Bazar',
-      html,
-    }),
-    signal: AbortSignal.timeout(10000),
-  });
+  let resendRes: Response;
+  try {
+    resendRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: emailFrom,
+        to: [adminAlertEmail],
+        subject: 'New Order – DHR Bazar',
+        html,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (err) {
+    console.warn('[DHR-EMAIL-DISABLED] Network error while sending order alert email:', err);
+    return {
+      ok: true,
+      sent: false,
+      configured: false,
+      disabledGracefully: true,
+      provider: 'resend',
+      adminAlertEmailSaved: Boolean(adminAlertEmail),
+      reason: 'Email provider unreachable. Order placement and notifications were not affected.',
+    };
+  }
 
   if (!resendRes.ok) {
     const errText = await resendRes.text().catch(() => '');
-    throw new ApiHttpError(
-      502,
-      `Email provider rejected the alert (${resendRes.status}). ${errText.slice(0, 140)}`,
-      'EMAIL_SEND_FAILED'
+    console.warn(
+      `[DHR-EMAIL-DISABLED] Resend rejected order email (${resendRes.status}): ${errText.slice(0, 160)}`
     );
+    return {
+      ok: true,
+      sent: false,
+      configured: false,
+      disabledGracefully: true,
+      provider: 'resend',
+      adminAlertEmailSaved: Boolean(adminAlertEmail),
+      reason: `Email sender rejected by Resend (${resendRes.status}). Verify EMAIL_FROM domain in Resend; orders and in-app notifications continue normally.`,
+    };
   }
 
   rememberBounded(sentNewOrderEmails, orderId);
@@ -333,6 +429,7 @@ export async function handleNewOrderEmailNotify(
     ok: true,
     sent: true,
     configured: true,
+    disabledGracefully: false,
     provider: 'resend',
     to: adminAlertEmail,
   };

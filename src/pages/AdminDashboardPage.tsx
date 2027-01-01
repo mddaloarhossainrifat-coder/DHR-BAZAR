@@ -23,6 +23,7 @@ import {
   Layers,
   Layout,
   LayoutDashboard,
+  LayoutTemplate,
   Loader2,
   LogOut,
   MapPin,
@@ -132,6 +133,7 @@ import { AdminLayoutSizeManagerPanel } from './admin/AdminLayoutSizeManagerPanel
 import { AdminNotificationsPanel } from './admin/AdminNotificationsPanel';
 import { AdminOrderDetailsDrawer } from './admin/AdminOrderDetailsDrawer';
 import { AdminAddressManagementPanel } from './admin/AdminAddressManagementPanel';
+import { AdminAppearanceThemesPanel } from './admin/AdminAppearanceThemesPanel';
 import { DhrAiManagerPanel } from '../components/admin/DhrAiManagerPanel';
 import { WebsiteLivePreviewPanel } from '../components/admin/WebsiteLivePreviewPanel';
 import { AdminGlobalSearchModal } from '../components/admin/AdminGlobalSearchModal';
@@ -639,6 +641,7 @@ export const AdminDashboardPage: React.FC = () => {
         { key: 'banners', label: 'হিরো ব্যানার', icon: ImageIcon },
         { key: 'sections', label: 'হোমপেজ ও মেনু', icon: Layout },
         { key: 'logo', label: 'লোগো ও ব্র্যান্ডিং', icon: ImagePlus },
+        { key: 'appearanceThemes', label: lang === 'bn' ? 'অ্যাপিয়ারেন্স ও থিম' : 'Appearance & Themes', icon: LayoutTemplate },
         { key: 'theme', label: 'থিম ও রঙ', icon: Palette },
         { key: 'animations', label: 'অ্যানিমেশন স্টুডিও', icon: Sparkles },
         { key: 'history', label: 'পরিবর্তনের ইতিহাস', icon: History },
@@ -712,7 +715,13 @@ export const AdminDashboardPage: React.FC = () => {
         adminAccount.role === 'super_admin'
           ? grp.items
           : grp.items.filter(
-              (n) => n.key !== 'admins' && adminAccount.permissions.includes(n.key)
+              (n) =>
+                n.key !== 'admins' &&
+                (adminAccount.permissions.includes(n.key) ||
+                  (n.key === 'appearanceThemes' &&
+                    (adminAccount.permissions.includes('theme') ||
+                      adminAccount.permissions.includes('sections') ||
+                      adminAccount.permissions.includes('builder'))))
             ),
     }))
     .filter((grp) => grp.items.length > 0);
@@ -2655,6 +2664,9 @@ export const AdminDashboardPage: React.FC = () => {
                 );
               }}
             />
+          )}
+          {effectiveModule === 'appearanceThemes' && (
+            <AdminAppearanceThemesPanel onDirtyChange={setHasUnsavedChanges} />
           )}
           {effectiveModule === 'theme' && (
             <AdminThemePanel onDirtyChange={setHasUnsavedChanges} />

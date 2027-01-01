@@ -5,8 +5,10 @@ import { useT } from '../i18n/translations';
 import { BrandLogo } from './BrandLogo';
 import { WhatsAppLottieAnim } from './Animations';
 import { isExternalHref, isSafeHref, sanitizeHref } from '../utils/urlSafety';
+import { MarketplaceFooter } from './themes/marketplace/MarketplaceFooter';
+import { PremiumFooter } from './themes/premium/PremiumFooter';
 
-export const Footer: React.FC = () => {
+const ClassicFooter: React.FC = () => {
   const { lang, settings, activeBuilderConfig, navigate, isCustomerPreview, selectPreviewTarget, selectedPreviewElement } = useStore();
   const t = useT(lang);
   const { contact, footer, website, logo } = settings;
@@ -339,4 +341,11 @@ export const Footer: React.FC = () => {
       </div>
     </footer>
   );
+};
+
+export const Footer: React.FC = () => {
+  const { effectiveStorefrontTheme } = useStore();
+  if (effectiveStorefrontTheme === 'marketplace') return <MarketplaceFooter />;
+  if (effectiveStorefrontTheme === 'premium') return <PremiumFooter />;
+  return <ClassicFooter />;
 };

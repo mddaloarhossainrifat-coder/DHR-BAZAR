@@ -21,6 +21,8 @@ import {
   RecycleBinItem,
   Review,
   SiteVersionSnapshot,
+  StorefrontThemeConfig,
+  StorefrontThemeId,
   ThemeConfig,
   VisualDraftOverrides,
   VisualOverridesConfig,
@@ -38,6 +40,10 @@ import {
   INITIAL_COUPONS,
   INITIAL_PRODUCTS,
 } from '../data/initialData';
+import {
+  DEFAULT_STOREFRONT_THEME,
+  resolveStorefrontThemeId,
+} from '../data/storefrontThemes';
 import {
   BANGLADESH_DIVISIONS,
   mergeLocationsWithFirestoreOverrides,
@@ -108,7 +114,11 @@ interface StoreContextValue {
   setPreviewTheme: (theme: ThemeConfig | null) => void;
   activeTheme: ThemeConfig;
 
-  // Interactive UI & Global Menu Design
+  // Interactive UI, Storefront Theme & Global Menu Design
+  storefrontTheme: StorefrontThemeConfig;
+  previewStorefrontTheme: StorefrontThemeId | null;
+  setPreviewStorefrontTheme: (themeId: StorefrontThemeId | null) => void;
+  effectiveStorefrontTheme: StorefrontThemeId;
   activeMenuDesign: MenuDesignId;
   interactiveExperience: InteractiveExperienceSettings;
   loadingExperience: LoadingExperienceSettings;
@@ -821,6 +831,54 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [canGlobalRedo, isUndoRedoBusy, siteVersions, baseSettings.versionControl, showToast, lang]);
 
+  // Storefront 3-Theme Management (Classic DHR, Modern Marketplace, Premium DHR)
+  // Does NOT alter existing language or font settings.
+  const [previewStorefrontTheme, setPreviewStorefrontTheme] = useState<StorefrontThemeId | null>(null);
+  const storefrontTheme: StorefrontThemeConfig = useMemo(() => {
+    const raw = fsSettings.storefrontTheme;
+    if (raw && raw.activeTheme) {
+      return {
+        activeTheme: resolveStorefrontThemeId(raw.activeTheme),
+        previousTheme: resolveStorefrontThemeId(raw.previousTheme),
+        updatedAtIso: raw.updatedAtIso,
+        updatedBy: raw.updatedBy,
+      };
+    }
+    try {
+      const cached = localStorage.getItem('dhr_bazar_storefront_theme_v1');
+      if (cached) {
+        return {
+          activeTheme: resolveStorefrontThemeId(cached),
+          previousTheme: 'classic',
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_STOREFRONT_THEME;
+  }, [fsSettings.storefrontTheme]);
+
+  const effectiveStorefrontTheme: StorefrontThemeId =
+    previewStorefrontTheme || storefrontTheme.activeTheme || 'classic';
+
+  useEffect(() => {
+    if (fsSettings.storefrontTheme?.activeTheme) {
+      try {
+        localStorage.setItem(
+          'dhr_bazar_storefront_theme_v1',
+          resolveStorefrontThemeId(fsSettings.storefrontTheme.activeTheme)
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [fsSettings.storefrontTheme?.activeTheme]);
+
+  // Expose active storefront theme as a semantic data attribute (without changing fonts/language)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-dhr-storefront-theme', effectiveStorefrontTheme);
+  }, [effectiveStorefrontTheme]);
+
   // Theme Preview & CSS Variable Application
   const [previewTheme, setPreviewTheme] = useState<ThemeConfig | null>(null);
   const activeTheme = previewTheme || settings.theme;
@@ -987,6 +1045,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     previewTheme,
     setPreviewTheme,
     activeTheme,
+    storefrontTheme,
+    previewStorefrontTheme,
+    setPreviewStorefrontTheme,
+    effectiveStorefrontTheme,
     activeMenuDesign,
     interactiveExperience,
     loadingExperience,

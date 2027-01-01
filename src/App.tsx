@@ -24,9 +24,10 @@ import { StaticPages } from './pages/StaticPages';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { getStorefrontThemeMeta } from './data/storefrontThemes';
 
 const AppRouter: React.FC = () => {
-  const { currentPath, toast, isCustomerPreview } = useStore();
+  const { currentPath, toast, isCustomerPreview, previewStorefrontTheme, setPreviewStorefrontTheme, navigate, lang } = useStore();
 
   const isAdminDashboard = !isCustomerPreview && currentPath === '/admin';
   const isAdminLogin = !isCustomerPreview && currentPath === '/admin/login';
@@ -87,6 +88,34 @@ const AppRouter: React.FC = () => {
       {!isAdminDashboard && <CartDrawer />}
       {!isAdminDashboard && <SearchOverlayModal />}
       {!isAdminDashboard && !isAdminLogin && <PromoPopupModal />}
+
+      {!isAdminDashboard && previewStorefrontTheme && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-slate-900/95 text-white px-4 py-2 text-xs shadow-xl border border-white/15 backdrop-blur-md"
+        >
+          <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+          <span className="whitespace-nowrap">
+            {lang === 'bn'
+              ? `প্রিভিউ: ${getStorefrontThemeMeta(previewStorefrontTheme).nameBn}`
+              : `Previewing: ${getStorefrontThemeMeta(previewStorefrontTheme).nameEn}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/admin')}
+            className="ml-1 rounded-full bg-white/15 hover:bg-white/25 px-2.5 py-0.5 font-semibold cursor-pointer whitespace-nowrap"
+          >
+            {lang === 'bn' ? 'অ্যাডমিনে ফিরুন' : 'Admin'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPreviewStorefrontTheme(null)}
+            className="rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 px-2.5 py-0.5 font-bold cursor-pointer whitespace-nowrap"
+          >
+            {lang === 'bn' ? 'বন্ধ' : 'Exit'}
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div

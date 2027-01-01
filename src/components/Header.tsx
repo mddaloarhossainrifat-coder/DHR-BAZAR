@@ -22,6 +22,8 @@ import { AnnouncementBar } from './AnnouncementBar';
 import { CartLottieAnim, SearchLottieAnim, ShoppingBagAnim } from './Animations';
 import { GlassPillMenu } from './GlassPillMenu';
 import { isExternalHref, sanitizeHref } from '../utils/urlSafety';
+import { MarketplaceHeader } from './themes/marketplace/MarketplaceHeader';
+import { PremiumHeader } from './themes/premium/PremiumHeader';
 
 function getNavIcon(path: string, label: string) {
   const p = path.toLowerCase();
@@ -42,7 +44,7 @@ function getNavIcon(path: string, label: string) {
   return <Package className="w-3.5 h-3.5 shrink-0 dhr-icon dhr-icon-bag" />;
 }
 
-export const Header: React.FC = () => {
+const ClassicHeader: React.FC = () => {
   const {
     lang,
     toggleLang,
@@ -698,4 +700,11 @@ export const Header: React.FC = () => {
       </nav>
     </>
   );
+};
+
+export const Header: React.FC = () => {
+  const { effectiveStorefrontTheme } = useStore();
+  if (effectiveStorefrontTheme === 'marketplace') return <MarketplaceHeader />;
+  if (effectiveStorefrontTheme === 'premium') return <PremiumHeader />;
+  return <ClassicHeader />;
 };

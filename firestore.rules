@@ -697,12 +697,13 @@ service cloud.firestore {
           'animations', 'website', 'sections', 'navigation', 'trackingStatuses',
           'promotions', 'announcement', 'flashSale', 'popups', 'seo', 'customerAuth',
           'builderDraft', 'builderPublished', 'builderHistory', 'visualDraft', 'publishMeta', 'versionControl',
-          'menuDesign', 'interactiveExperience', 'loadingExperience', 'layoutSize'
+          'menuDesign', 'storefrontTheme', 'interactiveExperience', 'loadingExperience', 'layoutSize'
         ] &&
         (
           hasPermission(settingKey) ||
           (settingKey == 'trackingStatuses' && hasPermission('tracking')) ||
           ((settingKey == 'navigation' || settingKey == 'promotions') && hasPermission('sections')) ||
+          (settingKey == 'storefrontTheme' && (hasPermission('theme') || hasPermission('sections') || hasPermission('builder'))) ||
           (settingKey == 'layoutSize' && (hasPermission('layoutSize') || hasPermission('builder') || hasPermission('sections'))) ||
           (settingKey in ['menuDesign', 'interactiveExperience'] && (hasPermission('menuDesign') || hasPermission('interactiveExperience') || hasPermission('sections'))) ||
           (settingKey == 'loadingExperience' && (hasPermission('loadingExperience') || hasPermission('animations') || hasPermission('theme') || hasPermission('sections'))) ||

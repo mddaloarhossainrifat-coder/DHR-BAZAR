@@ -31,6 +31,7 @@ function createFirestoreInstance() {
       app,
       {
         experimentalForceLongPolling: true,
+        ignoreUndefinedProperties: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -101,19 +102,36 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<boolean> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    console.warn('Device appears offline; Firestore will reconnect automatically when back online.');
+    return false;
+  }
+
+  const delays = [1000, 2500];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       await getDocFromServer(doc(db, 'test', 'connection'));
       return true;
     } catch (error) {
+      const code = (error as { code?: string } | null)?.code || '';
       const msg = error instanceof Error ? error.message : String(error);
-      const isOffline = msg.includes('the client is offline') || msg.includes('unavailable');
-      if (isOffline && attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 800));
+      const isTransientOffline =
+        code === 'unavailable' ||
+        msg.includes('the client is offline') ||
+        msg.includes('unavailable') ||
+        msg.includes('Could not reach Cloud Firestore');
+
+      if (isTransientOffline && attempt < delays.length) {
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
         continue;
       }
-      if (msg.includes('the client is offline')) {
-        console.error('Please check your Firebase configuration.');
+
+      if (code === 'invalid-argument' || code === 'failed-precondition' || code === 'not-found') {
+        console.error('Please check your Firebase configuration.', code || msg);
+      } else if (isTransientOffline) {
+        console.warn(
+          'Firestore backend temporarily unreachable; app continues in offline cache mode and will sync when connectivity resumes.'
+        );
       }
       return false;
     }
@@ -121,7 +139,11 @@ export async function testConnection(): Promise<boolean> {
   return false;
 }
 
-testConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testConnection();
+  }, 400);
+}
 
 export async function signInWithGooglePopup() {
   const provider = new GoogleAuthProvider();

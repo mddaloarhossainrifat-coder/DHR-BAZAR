@@ -1145,6 +1145,16 @@ export interface AllSettings {
   interactiveExperience?: InteractiveExperienceSettings;
   loadingExperience?: LoadingExperienceSettings;
   layoutSize?: LayoutSizeSettings;
+  storefrontTheme?: StorefrontThemeConfig;
+}
+
+export type StorefrontThemeId = 'classic' | 'marketplace' | 'premium';
+
+export interface StorefrontThemeConfig {
+  activeTheme: StorefrontThemeId;
+  previousTheme: StorefrontThemeId;
+  updatedAtIso?: string;
+  updatedBy?: string;
 }
 
 export type AdminRole = 'super_admin' | 'admin' | 'manager' | 'staff';
@@ -1156,6 +1166,7 @@ export type AdminModuleKey =
   | 'builder'
   | 'layoutSize'
   | 'menuDesign'
+  | 'appearanceThemes'
   | 'interactiveExperience'
   | 'loadingExperience'
   | 'popups'
